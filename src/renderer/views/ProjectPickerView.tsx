@@ -6,6 +6,7 @@ import { projectTrashExpiresAt, useProject, type ProjectSummary } from '../useca
 import type { Project } from '../domain/project';
 import { useAuthStore } from '../store/auth';
 import { Button } from '../components/ui/Button';
+import { AnchoredPopover } from '../components/ui/AnchoredPopover';
 import { EmptyState } from '../components/ui/EmptyState';
 import { GhostIconButton } from '../components/ui/GhostIconButton';
 import { LoadingStatus } from '../components/ui/LoadingStatus';
@@ -33,7 +34,7 @@ import { useBuiltInSampleStore } from '../services/built-in-sample/first-run';
 import { exportBookToFile, importBookFromFile } from '../services/book-transfer/book-transfer.service';
 import { BookImportError } from '../services/book-transfer/import-book';
 import { HostedQuotaExceededError } from '../sync/hosted/quota';
-import { BrushIcon } from '../components/ui/BrushIcon';
+import { BrushIcon, type BrushIconName } from '../components/ui/BrushIcon';
 import { useCharSeaEnabled, useCharSeaHold, useCharSeaShape } from '../components/char-sea/useCharSea';
 import { markSampleLanded, noteBookOpened, useFirstRunArrival, useSampleOnShelf } from '../components/first-run/first-run-shelf';
 import { charSeaRegistry } from '../lib/char-sea/char-sea-registry';
@@ -124,7 +125,7 @@ function displayMetaFor(kvJson: string): ProjectDisplayMeta {
   };
 }
 
-export function ProjectPickerView() {
+export function ProjectPickerView({ compact = false }: { compact?: boolean }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   // The shelf lies on the sea of characters: its own ground is left clear,
@@ -393,6 +394,7 @@ export function ProjectPickerView() {
   const openCreate = () => {
     if (!preparingSample) setCreateOpen(true);
   };
+  const writingYear = year && <WritingHeatmap year={year} books={heatBooks} focusId={focusId} />;
 
   return (
     <div className={shelfClass}>
@@ -410,14 +412,19 @@ export function ProjectPickerView() {
         <div className="pp__inner">
           <HostedRestoreBanner />
 
-          {/* ─── A year of writing days, every book together ─── */}
-          {year && <WritingHeatmap year={year} books={heatBooks} focusId={focusId} />}
+          {compact ? (
+            <Button className="pp-mobile-create" variant="primary" onClick={openCreate} disabled={preparingSample}>
+              <BrushIcon name="plus" size={18} />
+              {t('projectPicker.desk.newCard')}
+            </Button>
+          ) : writingYear}
 
           {/* ─── The books, and a slip to start the next one ─── */}
           <div className="pp-grid">
             {decorated.map((row) => (
               <ProjectCard
                 key={row.project.id}
+                compact={compact}
                 row={row}
                 onOpen={() => handleOpen(row.project.id)}
                 onEdit={() => setEditing(row.project)}
@@ -438,21 +445,25 @@ export function ProjectPickerView() {
                 <LoadingStatus label={t('projectPicker.desk.importing')} />
               </div>
             )}
-            <SandCell
-              ref={newSlipRef}
-              selected={false}
-              className="pp-card pp-card--new"
-              onClick={openCreate}
-              onKeyDown={(event) => activateOnEnterOrSpace(event, openCreate)}
-              role="button"
-              tabIndex={0}
-              aria-disabled={preparingSample || undefined}
-            >
-              <BrushIcon name="plus" size={22} />
-              <span>{t('projectPicker.desk.newCard')}</span>
-              <small>{t('projectPicker.desk.newCardSub')}</small>
-            </SandCell>
+            {!compact && (
+              <SandCell
+                ref={newSlipRef}
+                selected={false}
+                className="pp-card pp-card--new"
+                onClick={openCreate}
+                onKeyDown={(event) => activateOnEnterOrSpace(event, openCreate)}
+                role="button"
+                tabIndex={0}
+                aria-disabled={preparingSample || undefined}
+              >
+                <BrushIcon name="plus" size={22} />
+                <span>{t('projectPicker.desk.newCard')}</span>
+                <small>{t('projectPicker.desk.newCardSub')}</small>
+              </SandCell>
+            )}
           </div>
+
+          {compact && writingYear}
 
           {/* ─── At the foot: turns every cover to the next style ─── */}
           <div className="pp-cover-style">
@@ -587,6 +598,7 @@ function BookCover({ row }: { row: DecoratedRow }) {
 }
 
 interface CardProps {
+  compact: boolean;
   row: DecoratedRow;
   onOpen: () => void;
   onEdit: () => void;
@@ -599,44 +611,76 @@ interface CardProps {
   onPointAt: (pointed: boolean) => void;
 }
 
-function RowActions({ onEdit, onExport, exporting, onDelete }: Pick<CardProps, 'onEdit' | 'onExport' | 'exporting' | 'onDelete'>) {
+function RowActions({ compact, onEdit, onExport, exporting, onDelete }: Pick<CardProps, 'compact' | 'onEdit' | 'onExport' | 'exporting' | 'onDelete'>) {
   const { t } = useTranslation();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const more = t('common.more');
+  const actions: Array<{
+    key: string;
+    icon: BrushIconName;
+    label: string;
+    run: () => void;
+    busy?: boolean;
+    danger?: boolean;
+  }> = [
+    { key: 'edit', icon: 'edit', label: t('common.edit'), run: onEdit },
+    { key: 'export', icon: exporting ? 'loader' : 'arrow-out', label: t('projectPicker.desk.exportBook'), run: onExport, busy: exporting },
+    { key: 'delete', icon: 'trash', label: t('projectPicker.desk.moveToTrash'), run: onDelete, danger: true },
+  ];
+  const buttons = actions.map(({ key, icon, label, run, busy, danger }) => {
+    const className = compact ? 'menu-surface__item' : 'pp-act';
+    return (
+      <button
+        key={key}
+        type="button"
+        role={compact ? 'menuitem' : undefined}
+        className={danger ? `${className} ${className}--danger` : className}
+        disabled={busy}
+        aria-busy={busy || undefined}
+        title={compact ? undefined : label}
+        aria-label={compact ? undefined : label}
+        onClick={() => {
+          if (compact) setOpen(false);
+          run();
+        }}
+      >
+        <BrushIcon name={icon} size={compact ? 16 : 15} className={busy ? 'ui-spin' : undefined} />
+        {compact && <span>{label}</span>}
+      </button>
+    );
+  });
   return (
-    <div className="pp-acts" onClick={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        className="pp-act"
-        onClick={onEdit}
-        title={t('common.edit')}
-        aria-label={t('common.edit')}
-      >
-        <BrushIcon name="edit" size={15} />
-      </button>
-      <button
-        type="button"
-        className="pp-act"
-        onClick={onExport}
-        disabled={exporting}
-        aria-busy={exporting || undefined}
-        title={t('projectPicker.desk.exportBook')}
-        aria-label={t('projectPicker.desk.exportBook')}
-      >
-        <BrushIcon name={exporting ? 'loader' : 'arrow-out'} size={15} className={exporting ? 'ui-spin' : undefined} />
-      </button>
-      <button
-        type="button"
-        className="pp-act pp-act--danger"
-        onClick={onDelete}
-        title={t('projectPicker.desk.moveToTrash')}
-        aria-label={t('projectPicker.desk.moveToTrash')}
-      >
-        <BrushIcon name="trash" size={15} />
-      </button>
+    <div className={compact ? 'pp-acts pp-acts--compact' : 'pp-acts'} onClick={(e) => e.stopPropagation()}>
+      {compact ? (
+        <>
+          <GhostIconButton
+            ref={triggerRef}
+            className="pp-act pp-act--more"
+            icon={<BrushIcon name="more" />}
+            aria-label={more}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => setOpen((previous) => !previous)}
+          />
+          <AnchoredPopover
+            anchorRef={triggerRef}
+            open={open}
+            onClose={() => setOpen(false)}
+            placement="bottom-end"
+            className="menu-surface menu-surface--standard pp-mobile-menu"
+            role="menu"
+            ariaLabel={more}
+          >
+            {buttons}
+          </AnchoredPopover>
+        </>
+      ) : buttons}
     </div>
   );
 }
 
-function ProjectCard({ row, onOpen, onEdit, onExport, exporting, onDelete, recent, onPointAt }: CardProps) {
+function ProjectCard({ compact, row, onOpen, onEdit, onExport, exporting, onDelete, recent, onPointAt }: CardProps) {
   const { t, i18n } = useTranslation();
   const { project, meta, status, lastEditedRel, wordProgress, wordTarget } = row;
   const stats = project.stats;
@@ -688,7 +732,7 @@ function ProjectCard({ row, onOpen, onEdit, onExport, exporting, onDelete, recen
             <h3 className="pp-card__title">{title}</h3>
             {meta.subtitle && <div className="pp-card__subtitle">{meta.subtitle}</div>}
           </div>
-          <RowActions onEdit={onEdit} onExport={onExport} exporting={exporting} onDelete={onDelete} />
+          <RowActions compact={compact} onEdit={onEdit} onExport={onExport} exporting={exporting} onDelete={onDelete} />
         </div>
         {project.summary && <p className="pp-card__summary">{project.summary}</p>}
         <div className="pp-card__meta">

@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { build, preview } from 'vite';
+import CDP from 'chrome-remote-interface';
+import { closeHeadlessSession, launchHeadlessBrowser, removeTemporaryDirectory } from './renderer-headless-browser.mjs';
+
+const root = path.resolve(import.meta.dirname, '..');
+process.chdir(root);
+const temporary = mkdtempSync(path.join(tmpdir(), 'drifting-mobile-interface-'));
+const screenshots = '.qa/mobile-interface';
+const entry = 'scripts/mobile-interface-ui.html';
+const outDir = path.join(temporary, 'dist');
+const browserExecutable = process.env.DRIFTING_PERF_CHROME;
+const now = '2026-12-01T00:00:00.000Z';
+const books = [
+  { id: 'synthetic-1', name: '山间来信', summary: '雾从河面升起，一封没有寄出的信把她带回了故乡。' },
+  { id: 'synthetic-2', name: '潮汐之外那些没有被写进航海日志里的夜晚', summary: '关于海岸、灯塔和没有归来的船。' },
+].map((book, index) => ({
+  ...book, kvJson: '[]', createdAt: now, updatedAt: now,
+  stats: { wordsReady: true, words: 18050, chapters: 12, storylines: 3, elements: 8 },
+  cover: { words: [950, 1400, 1100, 2100, 0, 1900, 1650, 720, 1420, 1850, 640, 700], storylines: [
+    { color: index === 0 ? '#716357' : '#536472', chapters: [0, 1, 2, 3, 7, 8] },
+    { color: '#806954', chapters: [4, 5, 6, 9, 10, 11] },
+  ] },
+}));
+
+function syntheticData() {
+  return {
+    name: 'mobile-interface-synthetic-data',
+    enforce: 'pre',
+    transform(_code, id) {
+      if (id.endsWith('/usecase/useProject.ts')) return `
+        const projects = ${JSON.stringify(books)};
+        const useCases = {
+          loadProjectSummaries: async () => projects,
+          loadTrashedProjects: async () => [],
+          purgeExpiredTrashedProjects: async () => [],
+        };
+        export const useProject = () => useCases;
+        export const projectTrashExpiresAt = () => new Date(0);
+      `;
+      if (id.endsWith('/views/shelf/useShelfWritingYear.ts')) return `
+        import { deriveWritingYear } from '../../store/writing-stats-store';
+        const year = deriveWritingYear([], '2026-12-01');
+        export const useShelfWritingYear = () => year;
+      `;
+      if (id.endsWith('/desk/mobile-paper-marks.ts')) return `
+        export const useMobilePaperMarks = targets => targets.map(({ id }) => ({
+          kind: 'chapter', seed: id, title: '第 ' + (Number(id) + 1) + ' 章 · 从山间寄出的第一封信',
+        }));
+      `;
+    },
+  };
+}
+
+let browser, client, server;
+try {
+  process.env.VITE_LOCAL_ONLY_MODE = 'true';
+  process.env.VITE_API_BASE_URL = 'http://localhost:3000';
+  await build({
+    root, configFile: 'vite.renderer.config.ts', envDir: false, logLevel: 'error',
+    plugins: [syntheticData()],
+    build: { outDir, rollupOptions: { input: path.join(root, entry) } },
+  });
+  server = await preview({ root, configFile: false, logLevel: 'warn', build: { outDir }, preview: { host: '127.0.0.1', port: 0 } });
+  browser = await launchHeadlessBrowser({ executable: browserExecutable, profile: path.join(temporary, 'profile') });
+  client = await CDP({ port: browser.port, target: await CDP.New({ port: browser.port }) });
+  await client.Page.enable();
+  await client.Runtime.enable();
+  const errors = [];
+  client.Runtime.exceptionThrown(({ exceptionDetails }) => errors.push(exceptionDetails.exception?.description ?? exceptionDetails.text));
+  const evaluate = async expression => {
+    const result = await client.Runtime.evaluate({ expression, awaitPromise: true, returnByValue: true });
+    assert.equal(result.exceptionDetails, undefined, JSON.stringify(result.exceptionDetails));
+    return result.result.value;
+  };
+  const waitFor = selector => evaluate(`new Promise((resolve, reject) => {
+    let tries = 0;
+    const check = () => {
+      if (document.querySelector(${JSON.stringify(selector)})) resolve(true);
+      else if (++tries === 120) reject(new Error('Missing ' + ${JSON.stringify(selector)}));
+      else setTimeout(check, 50);
+    };
+    check();
+  })`);
+  const settle = () => evaluate('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
+  const open = async (width, query, ready) => {
+    const mobile = width < 1000;
+    await client.Emulation.setDeviceMetricsOverride({ width, height: 820, deviceScaleFactor: 1, mobile });
+    await client.Emulation.setTouchEmulationEnabled({ enabled: mobile });
+    await client.Emulation.setEmulatedMedia({ features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    const loaded = client.Page.loadEventFired();
+    await client.Page.navigate({ url: server.resolvedUrls.local[0] + entry + query });
+    await loaded;
+    try {
+      await waitFor(ready);
+    } catch (error) {
+      const page = await evaluate('({ url: location.href, text: document.body.innerText.slice(0, 400) })');
+      throw new Error(`Browser fixture did not render ${ready}: ${JSON.stringify({ page, errors })}`, { cause: error });
+    }
+    await settle();
+  };
+  const screenshot = async name => {
+    mkdirSync(screenshots, { recursive: true });
+    const { data } = await client.Page.captureScreenshot();
+    writeFileSync(path.join(screenshots, name + '.png'), Buffer.from(data, 'base64'));
+  };
+  const tap = async selector => {
+    const point = await evaluate(`(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    })()`);
+    await client.Input.dispatchTouchEvent({ type: 'touchStart', touchPoints: [point] });
+    await client.Input.dispatchTouchEvent({ type: 'touchEnd', touchPoints: [] });
+    await settle();
+  };
+  const samples = [];
+  for (const width of [320, 375, 430, 1280]) {
+    const desktop = width === 1280;
+    const dark = width === 430;
+    await open(width, desktop ? '?desktop' : dark ? '?dark' : '', '.pp-card__title');
+    const layout = await evaluate(`(() => {
+      const grid = document.querySelector('.pp-grid');
+      const year = document.querySelector('.pp-heat');
+      const create = document.querySelector('.pp-mobile-create, .pp-card--new');
+      const title = document.querySelectorAll('.pp-card__title')[1];
+      return {
+        columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+        createBeforeBooks: create.getBoundingClientRect().bottom <= grid.getBoundingClientRect().top,
+        booksBeforeYear: grid.getBoundingClientRect().bottom <= year.getBoundingClientRect().top,
+        createHeight: create.offsetHeight,
+        titleWraps: title.offsetHeight > parseFloat(getComputedStyle(title).lineHeight) + 1,
+        overflow: document.querySelector('.pp').scrollWidth > innerWidth,
+      };
+    })()`);
+    await screenshot(`shelf-${width}`);
+    assert.equal(layout.columns, desktop ? 2 : 1);
+    assert.equal(layout.createBeforeBooks, !desktop);
+    assert.equal(layout.booksBeforeYear, !desktop);
+    assert(!layout.overflow && layout.createHeight >= 44, JSON.stringify({ width, ...layout }));
+    assert.equal(layout.titleWraps, !desktop);
+    if (!desktop) {
+      await tap('.pp-mobile-create');
+      await waitFor('[role=dialog] .pp-dialog input');
+      await tap('[role=dialog] .ui-button--ghost');
+      await tap('.pp-act--more');
+      const menu = await evaluate(`(() => {
+        const element = document.querySelector('.pp-mobile-menu');
+        const { left, right } = element.getBoundingClientRect();
+        return {
+          portaled: element.parentElement === document.body && getComputedStyle(element).position === 'fixed',
+          fits: left >= 0 && right <= innerWidth,
+          rowHeights: Array.from(element.querySelectorAll('[role=menuitem]'), item => item.offsetHeight),
+        };
+      })()`);
+      assert(menu.portaled && menu.fits);
+      assert.equal(menu.rowHeights.length, 3);
+      assert(menu.rowHeights.every(height => height >= 44));
+      if (width === 375) await screenshot('book-actions-375');
+      await tap('.pp-mobile-menu [role=menuitem]');
+      await waitFor('[role=dialog] .pp-dialog input');
+      await tap('[role=dialog] .ui-button--ghost');
+      await tap('.pp-hit');
+      assert.equal(await evaluate("document.querySelector('#opened-book')?.textContent"), '/project/synthetic-1');
+    }
+    samples.push({ screen: 'shelf', width, theme: dark ? 'dark' : 'light', ...layout });
+  }
+
+  await open(320, '?dock', '.m-dock__row [aria-selected=true]');
+  const currentVisible = () => evaluate(`(() => {
+    const row = document.querySelector('.m-dock__row').getBoundingClientRect();
+    const active = document.querySelector('[data-dock-current=true]').getBoundingClientRect();
+    return active.left >= row.left - 1 && active.right <= row.right + 1;
+  })()`);
+  assert(await currentVisible());
+  assert(await evaluate("document.querySelector('.m-dock__row').scrollLeft > 0"));
+  await screenshot('dock-320');
+  await tap('[data-debug-id=mobile-open-left-desk]');
+  assert.equal(await evaluate("document.querySelector('.m-root').dataset.testDrawer"), 'left');
+  await tap('.m-dock__row [aria-selected=true]');
+  await waitFor('.m-dock[data-spread]');
+  assert(await currentVisible());
+  const track = await evaluate(`(() => {
+    const row = document.querySelector('.m-dock__row');
+    const { x, y, width, height } = row.getBoundingClientRect();
+    return { x: Math.round(x + width / 4), y: Math.round(y + height / 2), scrollLeft: row.scrollLeft };
+  })()`);
+  await client.Input.dispatchTouchEvent({ type: 'touchStart', touchPoints: [{ x: track.x, y: track.y }] });
+  for (let dx = 12; dx <= 120; dx += 12) {
+    await client.Input.dispatchTouchEvent({ type: 'touchMove', touchPoints: [{ x: track.x + dx, y: track.y }] });
+    await settle();
+  }
+  await client.Input.dispatchTouchEvent({ type: 'touchEnd', touchPoints: [] });
+  await settle();
+  const afterSwipe = await evaluate("document.querySelector('.m-dock__row').scrollLeft");
+  assert(afterSwipe < track.scrollLeft, `Expanded papers should scroll horizontally under a finger (${track.scrollLeft} → ${afterSwipe})`);
+  samples.push({ screen: 'dock', width: 320, currentVisible: true, drawerOpened: true, expandedTouchScroll: true });
+
+  await open(320, '?settings&german', '.m-settings__index button');
+  await evaluate("document.documentElement.dataset.interfaceTextSize = 'largest'");
+  await settle();
+  await screenshot('settings-320');
+  await tap('.m-settings__index button:nth-of-type(2)');
+  await waitFor('.m-settings__content #editor');
+  await settle();
+  await screenshot('editor-settings-320');
+  const settingsLayout = await evaluate(`(() => {
+    const body = document.querySelector('.m-settings__body');
+    const content = document.querySelector('.m-settings__content');
+    body.scrollTop = body.scrollHeight;
+    return { scrollTop: body.scrollTop, scrollWidth: body.scrollWidth, clientWidth: body.clientWidth,
+      overflowY: getComputedStyle(content).overflowY };
+  })()`);
+  assert(settingsLayout.scrollTop > 0 && settingsLayout.scrollWidth === settingsLayout.clientWidth
+    && settingsLayout.overflowY === 'visible', JSON.stringify(settingsLayout));
+  await tap('.set-head__back');
+  await waitFor('.m-settings__index button');
+  samples.push({ screen: 'settings', width: 320, language: 'de', textSize: 'largest', scrollAndBack: true });
+
+  assert.deepEqual(errors, []);
+  writeFileSync('docs/qa/mobile-interface-browser.json', JSON.stringify({
+    kind: 'mobile-interface-browser', status: 'passed', samples,
+    limitations: ['Chromium with synthetic books and touch input. Native WebViews, system keyboard and physical devices are outside this run.'],
+  }, null, 2) + '\n');
+  console.log(`Passed ${samples.length} mobile and desktop browser samples.`);
+} finally {
+  await closeHeadlessSession({ client, browser, server });
+  await removeTemporaryDirectory(temporary);
+}

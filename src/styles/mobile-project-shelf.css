@@ -3,9 +3,9 @@
 /* The phone's shelf (docs/mobile-ui-foundation.md): the desktop's shelf in
  * one column. The rail that stands at the desktop's left becomes the shelf's
  * head (its name and the account first, import and Recently Deleted on one
- * line under it); the writing year scrolls sideways under the thumb; each
- * book is a card a whole phone wide, its cover on the left. The sea of
- * characters still lies under it all. */
+ * line under it). The new-book button and book cards come first, followed by
+ * the horizontally scrollable writing year. Use the shared glass controls,
+ * type scale and 44px touch rows for secondary book actions. */
 
 html[data-shell-mode='mobile'] .pp {
   height: 100%;
@@ -95,6 +95,7 @@ html[data-shell-mode='mobile'] .pp-rail__status {
 /* ── The writing year ─────────────────────────────────────────────── */
 html[data-shell-mode='mobile'] .pp-heat {
   max-width: 100%;
+  margin-top: 24px;
 }
 
 html[data-shell-mode='mobile'] .pp-heat__scroll {
@@ -112,6 +113,12 @@ html[data-shell-mode='mobile'] .pp-grid {
   gap: 12px;
 }
 
+html[data-shell-mode='mobile'] .pp-mobile-create.ui-button {
+  align-self: flex-start;
+  min-height: var(--ui-row-height, 44px);
+  margin-block: 8px 16px;
+}
+
 html[data-shell-mode='mobile'] .pp-card {
   min-height: 0;
   gap: 14px;
@@ -124,18 +131,46 @@ html[data-shell-mode='mobile'] .pp-cover {
 }
 
 html[data-shell-mode='mobile'] .pp-card__title {
-  font-size: 19px;
+  display: -webkit-box;
+  font-size: var(--ui-font-heading);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 html[data-shell-mode='mobile'] .pp-card__summary {
+  overflow-wrap: anywhere;
   -webkit-line-clamp: 3;
   line-clamp: 3;
 }
 
-/* The card's own actions (edit, export, delete) live in its held card on a
-   phone; the corner icons that wait for a hover stay hidden. */
-html[data-shell-mode='mobile'] .pp-acts {
+html[data-shell-mode='mobile'] .pp-acts--compact {
   opacity: 1;
+}
+
+html[data-shell-mode='mobile'] .pp-act--more.ghost-icon-button {
+  width: var(--ui-row-height, 44px);
+  height: var(--ui-row-height, 44px);
+}
+
+html[data-shell-mode='mobile'] .pp-mobile-menu .menu-surface__item {
+  min-height: var(--ui-row-height, 44px);
+}
+
+html[data-shell-mode='mobile'] .pp-rail__cell {
+  max-width: 100%;
+}
+
+html[data-shell-mode='mobile'] .pp-rail__meta {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 375px) {
+  html[data-shell-mode='mobile'] .pp-rail__import-format {
+    display: none;
+  }
 }
 
 html[data-shell-mode='mobile'] .pp-cover-style {

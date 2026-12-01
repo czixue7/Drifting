@@ -97,7 +97,6 @@
     transform var(--motion-structural) var(--motion-structural-ease),
     bottom var(--motion-structural) var(--motion-structural-ease),
     box-shadow var(--motion-structural) ease-out;
-  touch-action: pan-y;
   will-change: transform;
 }
 
@@ -121,6 +120,7 @@
   display: flex;
   flex-direction: column;
   background: hsl(var(--page));
+  touch-action: pan-y;
 }
 
 /* A page turn: the new page dissolves in over a still copy of the old one. */
@@ -285,6 +285,8 @@
 }
 
 .m-dock__row {
+  position: relative;
+  container-type: inline-size;
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -293,8 +295,14 @@
   gap: 2px;
   overflow-x: auto;
   overflow-y: hidden;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
   border-radius: 999px;
+  touch-action: none;
+}
+
+.m-dock[data-spread] :is(.m-dock__track, .m-dock__row) {
+  touch-action: pan-x;
 }
 
 .m-dock__row::-webkit-scrollbar { display: none; }
@@ -322,12 +330,12 @@
 }
 
 .m-dock__item.is-pill .m-dock__mark {
-  max-width: min(58vw, 220px);
+  max-width: min(100cqi, 220px);
   padding: 0 14px 0 12px;
 }
 
 .m-dock[data-spread] .m-dock__item.is-pill .m-dock__mark {
-  max-width: 168px;
+  max-width: min(100cqi, 168px);
   padding-right: 30px;
 }
 

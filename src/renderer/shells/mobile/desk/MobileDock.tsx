@@ -55,8 +55,9 @@ export function MobileDock({
   const activeIndex = homeShown ? -1 : papers.findIndex((paper) => paper.key === activeKey);
   const [preview, setPreview] = useState<number | null>(null);
   const [spread, setSpread] = useState(false);
-  const gestureRef = useRef<{ id: number; x: number; y: number; axis: 'x' | 'y' | null; start: number; moved: boolean } | null>(null);
+  const gestureRef = useRef<{ id: number; x: number; y: number; axis: 'x' | 'y' | null; start: number } | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const rowRef = useRef<HTMLDivElement | null>(null);
   const shown = preview ?? activeIndex;
 
   // A spread dock folds back once the author turns elsewhere.
@@ -68,22 +69,18 @@ export function MobileDock({
     window.addEventListener('pointerdown', fold, true);
     return () => window.removeEventListener('pointerdown', fold, true);
   }, [spread]);
-  useEffect(() => {
-    if (papers.length === 0) setSpread(false);
-  }, [papers.length]);
-
   // Keep the pill in front in view as the selection travels.
   useEffect(() => {
-    const track = trackRef.current;
-    const pill = track?.querySelector<HTMLElement>('[data-dock-current="true"]');
-    if (!track || !pill) return;
-    const left = pill.offsetLeft - track.clientWidth / 2 + pill.offsetWidth / 2;
-    track.scrollTo({ left, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const row = rowRef.current;
+    const pill = row?.querySelector<HTMLElement>('[data-dock-current="true"]');
+    if (!row || !pill) return;
+    const left = pill.offsetLeft - (row.clientWidth - pill.offsetWidth) / 2;
+    row.scrollTo({ left, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }, [shown, spread, papers.length]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (spread) return;
-    gestureRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null, start: Math.max(0, activeIndex), moved: false };
+    gestureRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null, start: Math.max(0, activeIndex) };
   };
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const gesture = gestureRef.current;
@@ -95,7 +92,6 @@ export function MobileDock({
       gesture.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
       event.currentTarget.setPointerCapture?.(event.pointerId);
     }
-    gesture.moved = true;
     if (gesture.axis === 'x' && papers.length > 1) {
       const next = Math.min(papers.length - 1, Math.max(0, gesture.start + Math.round(dx / SCRUB_STEP_PX)));
       setPreview(next);
@@ -147,7 +143,7 @@ export function MobileDock({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
       >
-        <div className="m-dock__row" role="tablist">
+        <div ref={rowRef} className="m-dock__row" role="tablist">
           {papers.map((paper, index) => {
             const mark = marks[index];
             const current = index === shown;
@@ -167,7 +163,6 @@ export function MobileDock({
                   data-debug-id={`mobile-dock-paper-${index}`}
                   aria-label={mark?.title}
                   onClick={() => {
-                    if (gestureRef.current?.moved) return;
                     if (index === activeIndex && !spread) setSpread(true);
                     else onActivate(paper);
                   }}
@@ -180,7 +175,10 @@ export function MobileDock({
                     type="button"
                     className="m-dock__close"
                     aria-label={t('common.close')}
-                    onClick={() => onClose(paper)}
+                    onClick={() => {
+                      if (papers.length === 1) setSpread(false);
+                      onClose(paper);
+                    }}
                   >
                     <BrushIcon name="close" size={14} />
                   </button>

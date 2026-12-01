@@ -71,7 +71,7 @@ export function ShelfRail({ books, words, trashCount, importing, onImport, onOpe
         <BrushIcon name={importing ? 'loader' : 'arrow-in'} size={16} className={importing ? 'ui-spin' : undefined} />
         <span className="pp-rail__text">
           <span className="pp-rail__label">{t('projectPicker.rail.import')}</span>
-          <span className="pp-rail__meta">.driftingbook</span>
+          <span className="pp-rail__meta pp-rail__import-format">.driftingbook</span>
         </span>
       </button>
       <button type="button" className="pp-rail__cell glass" onClick={onOpenTrash}>

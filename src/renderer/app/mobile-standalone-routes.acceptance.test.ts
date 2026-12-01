@@ -30,7 +30,7 @@ describe('mobile standalone routes', () => {
     // The phone's shelf is the desktop's: the same first run and the same shelf.
     const mobileShelf = rendererSource('shells/mobile/standalone/MobileProjectShelfView.tsx');
     expect(mobileShelf).toContain('<PreAlphaFirstRunGate>');
-    expect(mobileShelf).toContain('<ProjectPickerView />');
+    expect(mobileShelf).toContain('<ProjectPickerView compact />');
     const shell = rendererSource('shells/mobile/MobileAppShell.tsx');
     expect(shell).toContain('<ProjectRuntimeProvider');
     expect(shell).toContain('<MobileDesk projectId={projectId} />');

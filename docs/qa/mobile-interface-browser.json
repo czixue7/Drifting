@@ -1,0 +1,67 @@
+{
+  "kind": "mobile-interface-browser",
+  "status": "passed",
+  "samples": [
+    {
+      "screen": "shelf",
+      "width": 320,
+      "theme": "light",
+      "columns": 1,
+      "createBeforeBooks": true,
+      "booksBeforeYear": true,
+      "createHeight": 44,
+      "titleWraps": true,
+      "overflow": false
+    },
+    {
+      "screen": "shelf",
+      "width": 375,
+      "theme": "light",
+      "columns": 1,
+      "createBeforeBooks": true,
+      "booksBeforeYear": true,
+      "createHeight": 44,
+      "titleWraps": true,
+      "overflow": false
+    },
+    {
+      "screen": "shelf",
+      "width": 430,
+      "theme": "dark",
+      "columns": 1,
+      "createBeforeBooks": true,
+      "booksBeforeYear": true,
+      "createHeight": 44,
+      "titleWraps": true,
+      "overflow": false
+    },
+    {
+      "screen": "shelf",
+      "width": 1280,
+      "theme": "light",
+      "columns": 2,
+      "createBeforeBooks": false,
+      "booksBeforeYear": false,
+      "createHeight": 250,
+      "titleWraps": false,
+      "overflow": false
+    },
+    {
+      "screen": "dock",
+      "width": 320,
+      "currentVisible": true,
+      "drawerOpened": true,
+      "expandedTouchScroll": true
+    },
+    {
+      "screen": "settings",
+      "width": 320,
+      "language": "de",
+      "textSize": "largest",
+      "scrollAndBack": true
+    }
+  ],
+  "limitations": [
+    "Chromium with synthetic books and touch input. Native WebViews, system keyboard and physical devices are outside this run."
+  ]
+}

@@ -80,8 +80,10 @@ moons open the left and right desks; between them each open paper is its sand
 mark (`KindMark`) and the one in front a glass pill with its name. Sliding the
 thumb along the marks runs the selection across them and turns to the paper
 under it on release; tapping a mark turns to it; tapping the pill in front
-spreads every mark into its pill with its own close. The plus goes to Project
-Home with its create row floating.
+spreads every mark into its pill with its own close. The row scrolls to keep
+the current pill in view. When expanded, it scrolls horizontally under the
+finger to reach the other open papers. The plus goes to Project Home with
+its create row floating.
 
 A paper turn dissolves the new page in over a still copy of the old one
 (`usePageTurn`); each paper reopens where it was scrolled
@@ -168,7 +170,9 @@ a hardware keyboard stops at the paper.
 
 - `/` — the desktop's shelf in one column (`MobileProjectShelfView`:
   `PreAlphaFirstRunGate` + `ProjectPickerView`, `mobile-project-shelf.css`),
-  with the same first run and sea of characters.
+  with the same first run and sea of characters. The new-book button and book
+  cards appear before the writing year. Each card's more button opens the
+  edit, export and trash actions in a touch-sized menu.
 - `/login`, `/register` — `MobileAuthPage` renders the shared `AuthFlow` as a
   page.
 - `/settings` — `MobileSettingsView` renders the shared settings panels
@@ -176,7 +180,15 @@ a hardware keyboard stops at the paper.
   desktop rail's brush icons (no shortcut section on a phone); it returns to
   the page it came from. The mobile Editor Settings section is the desktop's
   panel with its live `--editor-*` preview, its rows stacked and its preview
-  scaled to the phone's width.
+  scaled to the phone's width. The index and each section use a single vertical
+  scroll surface, with wrapping labels and safe-area padding.
+
+Browser checks for these layouts are reproducible with
+`node scripts/run-mobile-interface.mjs` (set `DRIFTING_PERF_CHROME` to the
+Chromium executable if it is not automatically found). The script saves
+[structured results](qa/mobile-interface-browser.json) and screenshots under
+`.qa/mobile-interface/`. Device checks are tracked separately in
+[mobile-device-acceptance.md](mobile-device-acceptance.md).
 
 ## Styles
 

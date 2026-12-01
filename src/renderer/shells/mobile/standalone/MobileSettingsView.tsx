@@ -127,7 +127,7 @@ export function MobileSettingsView() {
         </div>
       </header>
 
-      <div className="m-settings__body set-body">
+      <div key={active ?? 'index'} className="m-settings__body set-body">
         {active ? (
           <main
             className="m-settings__content set-main"
