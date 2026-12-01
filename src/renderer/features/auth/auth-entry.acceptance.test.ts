@@ -38,7 +38,7 @@ describe('account sign-in entry', () => {
     const css = read('src/styles/auth.css');
 
     expect(routes).toMatch(/<PreAlphaFirstRunGate>\s*<ProjectPickerView \/>\s*<\/PreAlphaFirstRunGate>/);
-    expect(phoneShelf).toMatch(/<PreAlphaFirstRunGate>\s*<ProjectPickerView \/>\s*<\/PreAlphaFirstRunGate>/);
+    expect(phoneShelf).toMatch(/<PreAlphaFirstRunGate>\s*<ProjectPickerView compact \/>\s*<\/PreAlphaFirstRunGate>/);
     // Nothing to ask: the shelf as it is; otherwise it mounts only once the card is done.
     expect(guide).toContain("if (stage === 'done' && !throughCard) return <>{children}</>;");
     expect(guide).toContain("const shelf = stage === 'leaving' || stage === 'done' ? (");

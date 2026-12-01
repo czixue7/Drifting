@@ -12,7 +12,7 @@ describe('Project Home cross-platform acceptance', () => {
     const desk = read('src/renderer/shells/mobile/desk/MobileDesk.tsx');
     const shelf = read('src/renderer/shells/mobile/standalone/MobileProjectShelfView.tsx');
     expect(desk).toContain('<ProjectDashboard />');
-    expect(shelf).toContain('<ProjectPickerView />');
+    expect(shelf).toContain('<ProjectPickerView compact />');
     expect(desk).toContain("<MobileProjectTrashView onClose={() => dispatch({ type: 'close-sheet' })} />");
   });
   it('keeps Home outside the shared content target and exposes explicit navigation', () => {

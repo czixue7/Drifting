@@ -57,15 +57,15 @@ describe('the bookshelf in sand and glass', () => {
   });
 
   it('holds only the rail, the heatmap, the books and the cover-style button at its foot', () => {
-    // A writer’s shelf never grows long enough to need a toolbar, a list
-    // view or a footer: no filters, search, view switch or 新建作品 button.
+    // The shelf has no separate toolbar, list view, filters or view switch.
     for (const gone of ['pp-bar', 'pp-foot', 'pp-list', 'pp-row', 'ProjectListRow', '<GlassSlider', 'pp-empty-state']) {
       expect(view, gone).not.toContain(gone);
       expect(css, gone).not.toContain(gone);
     }
-    // Every book, then the slip to start the next one; an empty shelf is that slip alone.
+    // The desktop has a new-book slip at the end. The phone has a button before the books.
     expect(view).toContain('{decorated.map((row) => (');
     expect(view).toContain('className="pp-card pp-card--new"');
+    expect(view.indexOf('className="pp-mobile-create"')).toBeLessThan(view.indexOf('{decorated.map((row) => ('));
     // The rail, like the workspace's left column: import, Recently Deleted
     // and the account cell with the library's sync state, opening the
     // account menu upward. Import and Recently Deleted left the menu.
@@ -74,7 +74,7 @@ describe('the bookshelf in sand and glass', () => {
     expect(view).toContain('onOpenTrash={() => setTrashOpen(true)}');
     expect(view).toContain('onImport={() => void handleImport()}');
     const rail = read('src/renderer/views/shelf/ShelfRail.tsx');
-    expect(rail).toContain('<span className="pp-rail__meta">.driftingbook</span>');
+    expect(rail).toContain('<span className="pp-rail__meta pp-rail__import-format">.driftingbook</span>');
     expect(rail).toContain("title={t('userMenu.importBook')}");
     expect(rail).toContain("{t('projectPicker.desk.trashEntry')}");
     expect(rail).toContain('const corner = syncLibraryCornerFor(health);');
@@ -96,9 +96,10 @@ describe('the bookshelf in sand and glass', () => {
     const menu = read('src/renderer/components/topBars/UserMenu.tsx');
     expect(menu).not.toContain('onOpenTrash');
     expect(menu).not.toContain("t('userMenu.importBook')");
-    // A year of writing days above the books: sand masks coloured in CSS, a
-    // still glass card the sea draws, the book under the pointer alone.
-    expect(view).toContain('{year && <WritingHeatmap year={year} books={heatBooks} focusId={focusId} />}');
+    // A year of writing days above the books on desktop and below on mobile.
+    expect(view).toContain('year && <WritingHeatmap year={year} books={heatBooks} focusId={focusId} />');
+    expect(view.indexOf(') : writingYear}')).toBeLessThan(view.indexOf('className="pp-grid"'));
+    expect(view.indexOf('{compact && writingYear}')).toBeGreaterThan(view.indexOf('className="pp-grid"'));
     const heat = read('src/renderer/views/shelf/WritingHeatmap.tsx');
     expect(heat).toContain("className={`pp-heat glass glass--rest glass--still${drawn ? ' pp-heat--sea' : ''}`}");
     expect(heat).toContain('className="sand pp-heat__layer"');
@@ -166,7 +167,7 @@ describe('the bookshelf in sand and glass', () => {
     expect(view).not.toContain('function ProjectFormModal(');
     expect(view).not.toContain('pp-modal');
     expect(view).not.toContain('MobileProjectShelfContent');
-    expect(view).toContain('export function ProjectPickerView() {');
+    expect(view).toContain('export function ProjectPickerView({ compact = false }');
   });
 });
 
