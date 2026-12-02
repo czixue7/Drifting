@@ -5,6 +5,8 @@ import { KindMark } from '../../../components/ui/KindMark';
 import { BrushIcon } from '../../../components/ui/BrushIcon';
 import { GhostIconButton } from '../../../components/ui/GhostIconButton';
 import { useMobilePaperMarks } from './mobile-paper-marks';
+import type { MobileLeftPanel, MobileRightPanel } from './mobile-desk-controller';
+import { mobileLeftPanelLabels, mobileRightPanelLabels } from './mobile-desk-panel-labels';
 
 /** One open paper further along the dock for every this many px the thumb travels. */
 const SCRUB_STEP_PX = 40;
@@ -17,6 +19,8 @@ interface MobileDockProps {
   /** Project Home is in front: no pill is current, and the plus stands selected. */
   homeShown: boolean;
   drawer: 'none' | 'left' | 'right';
+  leftPanel: MobileLeftPanel;
+  rightPanel: MobileRightPanel;
   bottomOpen: boolean;
   onActivate: (paper: MobilePaper) => void;
   onClose: (paper: MobilePaper) => void;
@@ -41,6 +45,8 @@ export function MobileDock({
   activeKey,
   homeShown,
   drawer,
+  leftPanel,
+  rightPanel,
   bottomOpen,
   onActivate,
   onClose,
@@ -132,7 +138,12 @@ export function MobileDock({
         data-debug-id="mobile-open-left-desk"
         aria-pressed={drawer === 'left'}
         aria-label={t('mobileDesk.dock.leftDesk')}
-        icon={<BrushIcon name={drawer === 'left' ? 'moon-left' : 'moon-left-hollow'} />}
+        icon={(
+          <>
+            <BrushIcon name={drawer === 'left' ? 'moon-left' : 'moon-left-hollow'} />
+            <span className="m-dock__side-label" aria-hidden="true">{t(mobileLeftPanelLabels[leftPanel])}</span>
+          </>
+        )}
         onClick={() => onToggleDrawer('left')}
       />
       <div
@@ -203,7 +214,12 @@ export function MobileDock({
         data-debug-id="mobile-open-right-desk"
         aria-pressed={drawer === 'right'}
         aria-label={t('mobileDesk.dock.rightDesk')}
-        icon={<BrushIcon name={drawer === 'right' ? 'moon-right' : 'moon-right-hollow'} />}
+        icon={(
+          <>
+            <BrushIcon name={drawer === 'right' ? 'moon-right' : 'moon-right-hollow'} />
+            <span className="m-dock__side-label" aria-hidden="true">{t(mobileRightPanelLabels[rightPanel])}</span>
+          </>
+        )}
         onClick={() => onToggleDrawer('right')}
       />
     </nav>

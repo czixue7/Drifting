@@ -394,7 +394,9 @@ export function ProjectPickerView({ compact = false }: { compact?: boolean }) {
   const openCreate = () => {
     if (!preparingSample) setCreateOpen(true);
   };
-  const writingYear = year && <WritingHeatmap year={year} books={heatBooks} focusId={focusId} />;
+  const writingYear = year && (
+    <WritingHeatmap year={year} books={heatBooks} focusId={focusId} compact={compact} />
+  );
 
   return (
     <div className={shelfClass}>
@@ -421,6 +423,9 @@ export function ProjectPickerView({ compact = false }: { compact?: boolean }) {
 
           {/* ─── The books, and a slip to start the next one ─── */}
           <div className="pp-grid">
+            {compact && projects.length === 0 && !preparingSample && !importing && (
+              <EmptyState className="pp-mobile-empty m-surface" icon="books" message={t('projectPicker.desk.newCardSub')} />
+            )}
             {decorated.map((row) => (
               <ProjectCard
                 key={row.project.id}
@@ -463,23 +468,25 @@ export function ProjectPickerView({ compact = false }: { compact?: boolean }) {
             )}
           </div>
 
-          {compact && writingYear}
+          {compact && decorated.length > 0 && writingYear}
 
           {/* ─── At the foot: turns every cover to the next style ─── */}
-          <div className="pp-cover-style">
-            <GhostIconButton
-              glass="round"
-              className="pp-cover-style__turn"
-              icon={<BrushIcon name="rotate" size={16} />}
-              title={t('projectPicker.desk.coverStyle.turn', {
-                name: t(`projectPicker.desk.coverStyle.names.${coverStyle}`),
-              })}
-              aria-label={t('projectPicker.desk.coverStyle.turn', {
-                name: t(`projectPicker.desk.coverStyle.names.${coverStyle}`),
-              })}
-              onClick={() => turnCoverStyle()}
-            />
-          </div>
+          {(!compact || decorated.length > 0) && (
+            <div className="pp-cover-style">
+              <GhostIconButton
+                glass="round"
+                className="pp-cover-style__turn"
+                icon={<BrushIcon name="rotate" size={16} />}
+                title={t('projectPicker.desk.coverStyle.turn', {
+                  name: t(`projectPicker.desk.coverStyle.names.${coverStyle}`),
+                })}
+                aria-label={t('projectPicker.desk.coverStyle.turn', {
+                  name: t(`projectPicker.desk.coverStyle.names.${coverStyle}`),
+                })}
+                onClick={() => turnCoverStyle()}
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -695,8 +702,8 @@ function ProjectCard({ compact, row, onOpen, onEdit, onExport, exporting, onDele
   // On the sea the card's resting glass is drawn by the sea, so the water can
   // reach it; elsewhere it keeps its own CSS rim.
   const { attach: glassRef, drawn: seaDrawn, hoverProps: glassHover } = useCharSeaShape<HTMLElement>({
-    rest: 0.85,
-    radius: 2,
+    rest: compact ? 0 : 0.85,
+    radius: compact ? 16 : 2,
     arrive: arrives,
     waiting: sample.waiting,
   });
@@ -719,7 +726,7 @@ function ProjectCard({ compact, row, onOpen, onEdit, onExport, exporting, onDele
   return (
     <article
       ref={attachCard}
-      className={`pp-card glass glass--rest${sample.waiting ? ' glass--waiting' : ''}${seaDrawn ? ' pp-card--sea' : ''}`}
+      className={`pp-card glass glass--rest${sample.waiting ? ' glass--waiting' : ''}${seaDrawn ? ' pp-card--sea' : ''}${compact ? ' m-surface' : ''}`}
       data-char-sea-press=""
       {...glassHover}
       onMouseEnter={() => onPointAt(true)}

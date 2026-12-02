@@ -65,6 +65,18 @@
 
 ## 工作区级按钮
 
+手机端以本表的 React 组件为库。书架的新建用 `Button`，作品菜单用
+`GhostIconButton` 和 `AnchoredPopover`，写作桌的两侧入口用带面板名的
+`GhostIconButton`。书架作品、写作热力图和设置分组共用
+`mobile-foundation.css` 的 `.m-surface` 和 16px 圆角。触控行至少
+44px，标题和关键操作使用深一档的墨色。
+
+将来若为复杂控件引入无样式交互基元，
+[Radix Primitives](https://www.radix-ui.com/primitives/docs/overview/introduction)
+适合菜单与弹窗，[React Aria](https://react-aria.adobe.com/) 也覆盖复杂集合、
+触控和键盘交互。先在一个控件内验证 WebView 的焦点、系统返回和触控，再通过
+现有 Drifting 组件接口接入。
+
 工作区级控件是圆形玻璃——左右侧栏开关、双栏按钮、Project Home、通知、Dock 的锁与 `+`、时间线开关、稿纸工具栏里的每个按钮，以及进入全书视图的入口（通览全书、要素全景、审阅与素材、全屏故事图谱）。静止时只有细线，悬停流动，按住加深；开着的（锁住的 Dock、打开的时间线）是选中态。它们都是同一个尺寸：直径 `--glass-round-size`（`28px`），砂笔图标 `--glass-round-icon`（`16px`）居中，按钮各自不再写像素（见 [materials.md](materials.md) 的「尺寸」）；唯一放大的一族是面板 header 里的全书视图入口，随 header 放大 1.25 倍。侧栏收起时，它的开关单独浮在桌面上，和稿纸工具栏、时间线开关一样常驻静止细玻璃线并垫浮起的底色（`--glass-fill`，轻微模糊），悬停时底色不变、只有边流动；侧栏展开后开关落进 Tab 行，线和底色一起淡出（`0.24s`）。
 
 ## 面板与菜单里的图标按钮

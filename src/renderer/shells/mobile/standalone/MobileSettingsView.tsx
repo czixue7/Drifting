@@ -121,9 +121,9 @@ export function MobileSettingsView() {
             aria-label={t('navigation.back')}
             icon={<BrushIcon name="arrow-back" />}
           />
-          <span className="set-head__title">
+          <h1 className="set-head__title">
             {activeItem ? t(activeItem.labelKey) : t('settings.title')}
-          </span>
+          </h1>
         </div>
       </header>
 
@@ -140,20 +140,22 @@ export function MobileSettingsView() {
             {settingsGroups.map((group) => (
               <section className="set-rail__group" key={group.labelKey}>
                 <h2 className="set-rail__group-title">{t(group.labelKey)}</h2>
-                {group.items.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="set-rail__item"
-                    onClick={() => setSearchParams({ section: item.id }, { state: location.state })}
-                  >
-                    <span className="set-rail__icon" aria-hidden="true">
-                      {item.icon && <BrushIcon name={item.icon} />}
-                    </span>
-                    <span className="set-rail__label">{t(item.labelKey)}</span>
-                    <BrushIcon name="chevron-right" size={14} className="set-rail__more" />
-                  </button>
-                ))}
+                <div className="m-surface set-rail__rows">
+                  {group.items.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="set-rail__item"
+                      onClick={() => setSearchParams({ section: item.id }, { state: location.state })}
+                    >
+                      <span className="set-rail__icon" aria-hidden="true">
+                        {item.icon && <BrushIcon name={item.icon} />}
+                      </span>
+                      <span className="set-rail__label">{t(item.labelKey)}</span>
+                      <BrushIcon name="chevron-right" size={14} className="set-rail__more" />
+                    </button>
+                  ))}
+                </div>
               </section>
             ))}
           </nav>

@@ -50,14 +50,15 @@ function masksFor(year: WritingYear, key: string, paint: () => Masks): Masks {
  * map shows that book alone, in its colour, and the numbers are its own.
  * Pointing at a day opens a hover card with its words, book by book.
  */
-export function WritingHeatmap({ year, books, focusId }: {
+export function WritingHeatmap({ year, books, focusId, compact = false }: {
   year: WritingYear;
   books: readonly HeatmapBook[];
   focusId: string | null;
+  compact?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const { attach, drawn } = useCharSeaShape<HTMLElement>({ rest: 0.85, radius: 2, hover: false });
+  const { attach, drawn } = useCharSeaShape<HTMLElement>({ rest: compact ? 0 : 0.85, radius: 2, hover: false });
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [hot, setHot] = useState<number | null>(null);
   const [hotElement, setHotElement] = useState<HTMLElement | null>(null);
@@ -119,9 +120,10 @@ export function WritingHeatmap({ year, books, focusId }: {
   return (
     <section
       ref={attach}
-      className={`pp-heat glass glass--rest glass--still${drawn ? ' pp-heat--sea' : ''}`}
+      className={`pp-heat glass glass--rest glass--still${drawn ? ' pp-heat--sea' : ''}${compact ? ' m-surface' : ''}`}
       aria-label={t('projectPicker.heat.label')}
     >
+      {compact && <h2 className="pp-heat__heading">{t('projectPicker.heat.label')}</h2>}
       <div ref={scrollRef} className="pp-heat__scroll">
         <div className="pp-heat__months" style={{ width }} aria-hidden="true">
           {months.map((month) => (

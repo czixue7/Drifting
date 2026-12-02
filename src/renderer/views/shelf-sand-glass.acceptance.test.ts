@@ -97,11 +97,11 @@ describe('the bookshelf in sand and glass', () => {
     expect(menu).not.toContain('onOpenTrash');
     expect(menu).not.toContain("t('userMenu.importBook')");
     // A year of writing days above the books on desktop and below on mobile.
-    expect(view).toContain('year && <WritingHeatmap year={year} books={heatBooks} focusId={focusId} />');
+    expect(view).toContain('<WritingHeatmap year={year} books={heatBooks} focusId={focusId} compact={compact} />');
     expect(view.indexOf(') : writingYear}')).toBeLessThan(view.indexOf('className="pp-grid"'));
-    expect(view.indexOf('{compact && writingYear}')).toBeGreaterThan(view.indexOf('className="pp-grid"'));
+    expect(view.indexOf('{compact && decorated.length > 0 && writingYear}')).toBeGreaterThan(view.indexOf('className="pp-grid"'));
     const heat = read('src/renderer/views/shelf/WritingHeatmap.tsx');
-    expect(heat).toContain("className={`pp-heat glass glass--rest glass--still${drawn ? ' pp-heat--sea' : ''}`}");
+    expect(heat).toContain("className={`pp-heat glass glass--rest glass--still${drawn ? ' pp-heat--sea' : ''}${compact ? ' m-surface' : ''}`}");
     expect(heat).toContain('className="sand pp-heat__layer"');
     expect(heat).toContain("const daily = focus ? (year.byProject[focus.id] ?? zeros) : year.total;");
     expect(heat).toContain('<HoverCardShell anchor={hotElement} placement="top-center"');
@@ -145,7 +145,7 @@ describe('the bookshelf in sand and glass', () => {
 
   it('makes a book a resting line of glass with a sand readout', () => {
     // On the desktop the sea of characters draws the resting glass (char-sea.acceptance.test.ts).
-    expect(view).toContain("className={`pp-card glass glass--rest${sample.waiting ? ' glass--waiting' : ''}${seaDrawn ? ' pp-card--sea' : ''}`}");
+    expect(view).toContain("className={`pp-card glass glass--rest${sample.waiting ? ' glass--waiting' : ''}${seaDrawn ? ' pp-card--sea' : ''}${compact ? ' m-surface' : ''}`}");
     expect(view).toContain('className="sand-track"');
     expect(view).toContain('<span className="sand-stroke"');
     expect(block(css, '.pp-card {', '}')).toMatch(/background: transparent;[\s\S]*box-shadow: none;/);

@@ -26,8 +26,24 @@ html[data-shell-mode='mobile'] {
   --super-view-bottom-inset: 0px;
   /* The menus and cards a finger opens: rows a fingertip tall. */
   --menu-row-height: 44px;
+  --m-gutter: 16px;
+  --m-card-padding: 12px;
+  --m-group-gap: 24px;
+  --m-card-radius: 16px;
+  --m-control-radius: 12px;
+  --m-surface: hsl(var(--page));
+  --m-surface-line: var(--workspace-local-border);
+  --m-pressed: hsl(var(--ink-1) / 0.06);
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
+}
+
+/* Primary content sits on paper. Use a quiet boundary and the same corner
+   scale for book cards, activity and grouped settings. */
+html[data-shell-mode='mobile'] .m-surface {
+  border-radius: var(--m-card-radius);
+  background: var(--m-surface);
+  box-shadow: inset 0 0 0 1px var(--m-surface-line);
 }
 
 html[data-shell-mode='mobile'] body {
@@ -78,4 +94,9 @@ html[data-shell-mode='mobile'] .hover-card-surface {
    own. Glass still answers :focus-visible from a hardware keyboard. */
 html[data-shell-mode='mobile'] :focus {
   outline: none;
+}
+
+html[data-shell-mode='mobile'] :is(.m-surface button, .pp-mobile-create, .m-dock__moon):focus-visible {
+  outline: 2px solid hsl(var(--accent));
+  outline-offset: -3px;
 }

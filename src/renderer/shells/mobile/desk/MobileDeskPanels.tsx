@@ -17,6 +17,7 @@ import { DesktopAgentPanel } from '../../../features/agent/desktop/DesktopAgentP
 import { MobilePaperStats } from '../workspace/MobilePaperStats';
 import { SidebarPaneContext } from '../../../lib/sidebar-pane-context';
 import { useAgentPaneId } from '../../../components/workspaceChrome/workspace-intents';
+import { mobileLeftPanelLabels, mobileRightPanelLabels } from './mobile-desk-panel-labels';
 import {
   MOBILE_LEFT_PANELS,
   MOBILE_RIGHT_PANELS,
@@ -111,11 +112,6 @@ export function MobileLeftDesk({ panel, target, onPanelChange, onLeaveBook, onSe
   onOpenTrash: () => void;
 }) {
   const { t } = useTranslation();
-  const labels: Record<MobileLeftPanel, string> = {
-    nodes: t('leftSidebar.tabs.chapters'),
-    elements: t('leftSidebar.tabs.elements'),
-    drift: t('leftSidebar.tabs.drifts'),
-  };
   const selectionFor = (candidate: MobileLeftPanel): WorkspaceTarget | null => {
     if (!target) return null;
     if (candidate === 'elements') return target.entityType === 'element' || target.entityType === 'category' ? target : null;
@@ -126,7 +122,7 @@ export function MobileLeftDesk({ panel, target, onPanelChange, onLeaveBook, onSe
       <DeskTabs
         panels={MOBILE_LEFT_PANELS}
         current={panel}
-        label={(candidate) => labels[candidate]}
+        label={(candidate) => t(mobileLeftPanelLabels[candidate])}
         onChange={onPanelChange}
         leading={
           <GhostIconButton
@@ -193,18 +189,12 @@ export function MobileRightSidebar({ projectId, panel, target, onPanelChange, on
   const agentPane = useAgentPaneId();
   const focused = focusedEntity(target);
   const materialId = target?.entityType === 'library_item' ? target.id : null;
-  const labels: Record<MobileRightPanel, string> = {
-    review: t('rightSidebar.tabs.review'),
-    library: t('rightSidebar.tabs.library'),
-    stats: t('rightSidebar.tabs.stats'),
-    companion: t('rightSidebar.tabs.companion'),
-  };
   return (
     <div className="m-desk m-desk--right" data-debug-id="mobile-right-desk">
       <DeskTabs
         panels={MOBILE_RIGHT_PANELS}
         current={panel}
-        label={(candidate) => labels[candidate]}
+        label={(candidate) => t(mobileRightPanelLabels[candidate])}
         onChange={onPanelChange}
       />
       <PanelBand

@@ -4,8 +4,9 @@
  * one column. The rail that stands at the desktop's left becomes the shelf's
  * head (its name and the account first, import and Recently Deleted on one
  * line under it). The new-book button and book cards come first, followed by
- * the horizontally scrollable writing year. Use the shared glass controls,
- * type scale and 44px touch rows for secondary book actions. */
+ * the horizontally scrollable writing year. Book titles lead, with reading
+ * activity and utilities in secondary ink. Use the shared mobile paper
+ * surface, insets, radius and touch targets. */
 
 html[data-shell-mode='mobile'] .pp {
   height: 100%;
@@ -19,17 +20,22 @@ html[data-shell-mode='mobile'] .pp {
 html[data-shell-mode='mobile'] .pp::-webkit-scrollbar { display: none; }
 html[data-shell-mode='mobile'] .pp__window-drag-strip { display: none; }
 
+html[data-shell-mode='mobile'] .pp:not(.pp--sea) {
+  background: var(--workspace-ui-bg);
+}
+
 html[data-shell-mode='mobile'] .pp__frame {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   min-height: 100%;
 }
 
 html[data-shell-mode='mobile'] .pp__inner,
 html[data-shell-mode='mobile'] .pp__frame > .pp__inner {
-  width: 100%;
+  width: min(100%, 680px);
   min-height: 0;
-  padding: 4px max(16px, env(safe-area-inset-left, 0px)) 28px max(16px, env(safe-area-inset-right, 0px));
+  padding: 0 max(var(--m-gutter), env(safe-area-inset-right)) var(--m-group-gap) max(var(--m-gutter), env(safe-area-inset-left));
 }
 
 /* ── The rail, laid across the top ────────────────────────────────── */
@@ -39,8 +45,10 @@ html[data-shell-mode='mobile'] .pp-rail {
   display: flex;
   flex-flow: row wrap;
   align-items: center;
-  gap: 0 6px;
-  padding: 14px max(16px, env(safe-area-inset-left, 0px)) 6px max(16px, env(safe-area-inset-right, 0px));
+  gap: 4px 8px;
+  width: min(100%, 680px);
+  margin-inline: auto;
+  padding: 20px max(var(--m-gutter), env(safe-area-inset-right)) 12px max(var(--m-gutter), env(safe-area-inset-left));
 }
 
 html[data-shell-mode='mobile'] .pp-rail .pp-head__title {
@@ -48,7 +56,9 @@ html[data-shell-mode='mobile'] .pp-rail .pp-head__title {
   flex: 1;
   min-width: 0;
   padding: 0;
-  font-size: 30px;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 html[data-shell-mode='mobile'] .pp-rail__foot {
@@ -58,23 +68,30 @@ html[data-shell-mode='mobile'] .pp-rail__foot {
   gap: 4px;
   padding: 0;
   border: 0;
+  margin: 0;
 }
 
 html[data-shell-mode='mobile'] .pp-rail__library {
   order: 2;
   flex-basis: 100%;
-  margin: 0 0 6px;
+  margin: 0 0 8px;
+  font-family: var(--font-sans);
 }
 
 html[data-shell-mode='mobile'] .pp-rail__grow { display: none; }
 
 html[data-shell-mode='mobile'] .pp-rail__cell {
   order: 3;
+  flex: 1 1 112px;
   width: auto;
-  min-height: 44px;
-  margin-left: -10px;
-  margin-right: 10px;
-  font-size: var(--ui-font-secondary);
+  min-height: var(--ui-row-height);
+  border-radius: var(--m-control-radius);
+  font-size: var(--ui-font-caption);
+  background: hsl(var(--ink-1) / 0.04);
+}
+
+html[data-shell-mode='mobile'] .pp-rail__cell:active {
+  background: var(--m-pressed);
 }
 
 html[data-shell-mode='mobile'] .pp-rail__text {
@@ -84,7 +101,10 @@ html[data-shell-mode='mobile'] .pp-rail__text {
 }
 
 html[data-shell-mode='mobile'] .pp-rail__account {
-  min-height: 44px;
+  justify-content: center;
+  width: var(--ui-row-height);
+  min-height: var(--ui-row-height);
+  padding: 0;
 }
 
 html[data-shell-mode='mobile'] .pp-rail__who,
@@ -95,7 +115,14 @@ html[data-shell-mode='mobile'] .pp-rail__status {
 /* ── The writing year ─────────────────────────────────────────────── */
 html[data-shell-mode='mobile'] .pp-heat {
   max-width: 100%;
-  margin-top: 24px;
+  margin-top: var(--m-group-gap);
+  padding: var(--m-gutter);
+}
+
+.pp-heat__heading {
+  flex-basis: 100%;
+  margin: 0;
+  font: 600 var(--ui-font-emphasis)/1.35 var(--font-structure);
 }
 
 html[data-shell-mode='mobile'] .pp-heat__scroll {
@@ -113,26 +140,60 @@ html[data-shell-mode='mobile'] .pp-grid {
   gap: 12px;
 }
 
-html[data-shell-mode='mobile'] .pp-mobile-create.ui-button {
-  align-self: flex-start;
+html[data-shell-mode='mobile'] .pp-mobile-create.ui-button.ui-button--glass {
+  justify-content: center;
   min-height: var(--ui-row-height, 44px);
-  margin-block: 8px 16px;
+  margin-block: 0 var(--m-gutter);
+  border-radius: var(--m-control-radius);
+  color: hsl(var(--ink-1));
+  background: color-mix(in srgb, hsl(var(--accent)) 12%, var(--m-surface));
+  font-weight: 600;
+}
+
+html[data-shell-mode='mobile'] .pp-mobile-create.ui-button:active:not(:disabled) {
+  background: color-mix(in srgb, hsl(var(--accent)) 20%, var(--m-surface));
+}
+
+html[data-shell-mode='mobile'] .pp-mobile-create.ui-button:disabled {
+  opacity: 0.55;
 }
 
 html[data-shell-mode='mobile'] .pp-card {
   min-height: 0;
-  gap: 14px;
-  padding: 10px;
+  gap: var(--m-card-padding);
+  padding: var(--m-card-padding);
+}
+
+html[data-shell-mode='mobile'] :is(.pp-card, .pp-heat).m-surface:not(.glass--waiting)::before {
+  opacity: 0;
+}
+
+html[data-shell-mode='mobile'] .pp-card:has(.pp-hit:active) {
+  background: color-mix(in srgb, var(--m-surface), hsl(var(--ink-1)) 4%);
 }
 
 html[data-shell-mode='mobile'] .pp-cover {
-  width: 92px;
-  height: 164px;
+  width: clamp(64px, 21vw, 88px);
+  height: auto;
+  aspect-ratio: 5 / 8;
+  align-self: flex-start;
+  border-radius: 4px var(--m-control-radius) var(--m-control-radius) 4px;
+  box-shadow: var(--page-elevation);
+}
+
+html[data-shell-mode='mobile'] .pp-card__body {
+  padding: 0;
+}
+
+html[data-shell-mode='mobile'] .pp-card__head {
+  align-items: center;
 }
 
 html[data-shell-mode='mobile'] .pp-card__title {
   display: -webkit-box;
   font-size: var(--ui-font-heading);
+  font-weight: 600;
+  letter-spacing: 0;
   white-space: normal;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
@@ -141,9 +202,43 @@ html[data-shell-mode='mobile'] .pp-card__title {
 }
 
 html[data-shell-mode='mobile'] .pp-card__summary {
+  margin-top: 4px;
+  font-size: var(--ui-font-caption);
   overflow-wrap: anywhere;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+html[data-shell-mode='mobile'] .pp-card__meta {
+  gap: 4px 10px;
+  margin-top: 8px;
+  font-family: var(--font-sans);
+}
+
+html[data-shell-mode='mobile'] :is(.pp-card__meta, .pp-card__progress-k, .pp-card__foot, .pp-status--paused) {
+  color: var(--ui-text-muted);
+}
+
+html[data-shell-mode='mobile'] :is(.pp-card__strip, .pp-card__strip ~ .pp-card__progress) {
+  padding-top: 8px;
+}
+
+html[data-shell-mode='mobile'] .pp-card__progress-k {
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 4px;
+}
+
+html[data-shell-mode='mobile'] .pp-strip {
+  height: 16px;
+}
+
+html[data-shell-mode='mobile'] .pp-card__foot {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 8px;
+  line-height: 1.3;
+  font-family: var(--font-sans);
 }
 
 html[data-shell-mode='mobile'] .pp-acts--compact {
@@ -153,6 +248,11 @@ html[data-shell-mode='mobile'] .pp-acts--compact {
 html[data-shell-mode='mobile'] .pp-act--more.ghost-icon-button {
   width: var(--ui-row-height, 44px);
   height: var(--ui-row-height, 44px);
+  border-radius: var(--m-control-radius);
+}
+
+html[data-shell-mode='mobile'] .pp-act--more:is(:active, [aria-expanded='true']) {
+  background: var(--m-pressed);
 }
 
 html[data-shell-mode='mobile'] .pp-mobile-menu .menu-surface__item {
@@ -167,10 +267,15 @@ html[data-shell-mode='mobile'] .pp-rail__meta {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 375px) {
+@media (max-width: 480px) {
   html[data-shell-mode='mobile'] .pp-rail__import-format {
     display: none;
   }
+}
+
+html[data-shell-mode='mobile'] .pp-mobile-empty {
+  min-height: 128px;
+  padding: var(--m-gutter);
 }
 
 html[data-shell-mode='mobile'] .pp-cover-style {
@@ -186,4 +291,18 @@ html[data-shell-mode='mobile'] .pp-cover-style__turn.ghost-icon-button {
 html[data-shell-mode='mobile'] .pp-dialog {
   width: calc(100vw - 32px) !important;
   max-width: 420px;
+  border-radius: var(--m-card-radius);
+}
+
+html[data-shell-mode='mobile'] .pp-dialog :is(.ui-field, .ui-button.ui-button--glass) {
+  min-height: var(--ui-row-height);
+  border-radius: var(--m-control-radius);
+}
+
+html[data-shell-mode='mobile'] .pp-dialog :is(input, textarea) {
+  font-size: var(--ui-font-body);
+}
+
+html[data-shell-mode='mobile'] .pp-dialog__kbd {
+  display: none;
 }

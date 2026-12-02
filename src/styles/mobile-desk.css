@@ -267,8 +267,38 @@
   flex: none;
 }
 
-.m-dock__moon {
-  background: var(--glass-fill);
+.m-dock__moon.ghost-icon-button--glass.glass--round {
+  flex-direction: column;
+  gap: 2px;
+  width: clamp(48px, 16vw, 64px);
+  height: var(--m-dock-h);
+  padding-inline: 4px;
+  border-radius: var(--m-control-radius);
+  background: var(--m-surface);
+  color: hsl(var(--ink-2));
+}
+
+.m-dock__moon.ghost-icon-button--glass.glass--round > .brush-icon {
+  --brush-icon-size: 18px;
+}
+
+.m-dock__side-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 var(--ui-font-caption)/1.15 var(--font-sans);
+}
+
+/* Only the round control fits on the paper sliver while a drawer is open. */
+.m-root:is([data-drawer='left'], [data-drawer='right']) .m-dock__moon {
+  width: var(--glass-round-size);
+  height: var(--glass-round-size);
+  border-radius: 50%;
+}
+
+.m-root:is([data-drawer='left'], [data-drawer='right']) .m-dock__side-label {
+  display: none;
 }
 
 .m-dock__track {
@@ -280,7 +310,7 @@
   gap: 2px;
   padding: var(--glass-tray-padding);
   border-radius: 999px;
-  background: var(--glass-fill);
+  background: var(--m-surface);
   touch-action: none;
 }
 
@@ -332,6 +362,10 @@
 .m-dock__item.is-pill .m-dock__mark {
   max-width: min(100cqi, 220px);
   padding: 0 14px 0 12px;
+}
+
+.m-dock__mark.is-on {
+  background: color-mix(in srgb, var(--glass-cc) 12%, var(--m-surface));
 }
 
 .m-dock[data-spread] .m-dock__item.is-pill .m-dock__mark {

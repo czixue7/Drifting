@@ -366,6 +366,8 @@ export function MobileDesk({ projectId }: { projectId: string }) {
             activeKey={papers.activeKey}
             homeShown={desk.stage === 'home'}
             drawer={desk.drawer}
+            leftPanel={desk.left}
+            rightPanel={desk.right}
             bottomOpen={desk.bottom !== null}
             onActivate={(paper) => navigator.activate(paper.target)}
             onClose={(paper) => {

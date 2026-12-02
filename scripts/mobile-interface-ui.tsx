@@ -44,6 +44,8 @@ export function DockFixture() {
           activeKey={active}
           homeShown={active === null}
           drawer={drawer}
+          leftPanel="nodes"
+          rightPanel="companion"
           bottomOpen={bottom}
           onActivate={(paper) => setActive(paper.key)}
           onClose={(paper) => {

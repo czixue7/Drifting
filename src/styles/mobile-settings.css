@@ -1,9 +1,8 @@
 @import './mobile-foundation.css';
 
-/* The phone's settings (docs/mobile-ui-foundation.md): one index of the
- * desktop settings rail's sections, each with its brush icon and no rules
- * between rows, then one section at a time. The panels inside are the
- * desktop's; only their rows stack for a phone's width. */
+/* The section title and current controls lead. The index groups related
+ * settings on the shared mobile paper surface, with brush icons and
+ * tertiary chevrons. */
 
 .m-settings.set-overlay {
   position: fixed;
@@ -21,9 +20,9 @@
   display: flex;
   align-items: center;
   min-height: 56px;
-  padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
-  border-bottom: 0.5px solid var(--workspace-local-border);
-  background: transparent;
+  padding: 0 var(--m-gutter);
+  border-bottom: 1px solid var(--m-surface-line);
+  background: var(--m-surface);
 }
 
 .m-settings__head .set-head__left {
@@ -35,12 +34,13 @@
 
 .m-settings__head .set-head__title {
   min-width: 0;
+  margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-structure);
   font-size: var(--ui-font-heading);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .m-settings__body.set-body {
@@ -58,25 +58,34 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
 .m-settings__index.set-rail {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  width: 100%;
-  padding: 14px max(10px, env(safe-area-inset-right, 0px)) 0 max(10px, env(safe-area-inset-left, 0px));
+  gap: var(--m-group-gap);
+  width: min(100%, 680px);
+  margin-inline: auto;
+  padding: 20px var(--m-gutter) 0;
   border: 0;
   background: transparent;
+  box-shadow: none;
+  overflow: visible;
 }
 
 .m-settings__index .set-rail__group {
   display: flex;
   flex-direction: column;
+  margin: 0;
+  padding: 0;
 }
 
 .m-settings__index .set-rail__group-title {
-  margin: 0 0 4px;
-  padding: 0 12px;
-  font-family: var(--font-structure);
+  margin: 0 0 8px;
+  padding-inline: var(--m-card-padding);
+  font-family: var(--font-sans);
   font-size: var(--ui-font-caption);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ui-text-muted);
+}
+
+.m-settings__index .set-rail__rows {
+  padding: 4px;
 }
 
 .m-settings__index .set-rail__item {
@@ -85,10 +94,10 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
   gap: 12px;
   width: 100%;
   max-width: none;
-  min-height: var(--ui-row-height, 44px);
-  padding: 8px 12px;
+  min-height: calc(var(--ui-row-height) + 4px);
+  padding: 8px var(--m-card-padding);
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--m-control-radius);
   background: transparent;
   color: hsl(var(--ink-1));
   font-size: var(--ui-font-body);
@@ -96,16 +105,21 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
 }
 
 .m-settings__index .set-rail__item:active {
-  background: hsl(var(--ink-1) / 0.05);
+  background: var(--m-pressed);
 }
 
 .m-settings__index .set-rail__icon {
   flex: none;
-  width: 20px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   color: hsl(var(--ink-2));
+  border-radius: 8px;
+  background: hsl(var(--ink-1) / 0.05);
 }
+
+.m-settings__index .set-rail__icon:empty { visibility: hidden; }
 
 .m-settings__index .set-rail__icon .brush-icon {
   --brush-icon-size: 18px;
@@ -129,7 +143,7 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
   min-height: 0;
   overflow-x: clip;
   overflow-y: visible;
-  background: hsl(var(--paper));
+  background: var(--m-surface);
 }
 
 .m-settings__content .set-panel {
@@ -138,16 +152,17 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
   max-width: none;
   min-height: auto;
   margin: 0 auto;
-  padding: 24px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px));
+  padding: var(--m-group-gap) var(--m-gutter) 32px;
 }
 
 .m-settings__content .set-panel__title {
-  font-size: 27px;
+  font-size: 28px;
+  line-height: 1.2;
 }
 
 .m-settings__content .set-panel__sub {
-  margin-bottom: 24px;
-  font-size: 13px;
+  margin-bottom: var(--m-group-gap);
+  font-size: var(--ui-font-caption);
 }
 
 .m-settings__content .set-row {

@@ -80,7 +80,9 @@ moons open the left and right desks; between them each open paper is its sand
 mark (`KindMark`) and the one in front a glass pill with its name. Sliding the
 thumb along the marks runs the selection across them and turns to the paper
 under it on release; tapping a mark turns to it; tapping the pill in front
-spreads every mark into its pill with its own close. The row scrolls to keep
+spreads every mark into its pill with its own close. The two moons show the
+panels they will reopen, using the same labels as the panel tabs. While a desk
+is open, the moon fits on the visible paper sliver. The row scrolls to keep
 the current pill in view. When expanded, it scrolls horizontally under the
 finger to reach the other open papers. The plus goes to Project Home with
 its create row floating.
@@ -170,9 +172,12 @@ a hardware keyboard stops at the paper.
 
 - `/` — the desktop's shelf in one column (`MobileProjectShelfView`:
   `PreAlphaFirstRunGate` + `ProjectPickerView`, `mobile-project-shelf.css`),
-  with the same first run and sea of characters. The new-book button and book
-  cards appear before the writing year. Each card's more button opens the
-  edit, export and trash actions in a touch-sized menu.
+  with the same first run and sea of characters. The full-width new-book
+  button and book cards appear before the writing year. On an empty shelf,
+  the new-book button stays available and the activity and cover controls
+  appear after the first book. Covers and titles lead each card,
+  while reading activity and word goals use secondary ink. Each card's
+  more button opens edit, export and trash in a touch-sized menu.
 - `/login`, `/register` — `MobileAuthPage` renders the shared `AuthFlow` as a
   page.
 - `/settings` — `MobileSettingsView` renders the shared settings panels
@@ -180,8 +185,9 @@ a hardware keyboard stops at the paper.
   desktop rail's brush icons (no shortcut section on a phone); it returns to
   the page it came from. The mobile Editor Settings section is the desktop's
   panel with its live `--editor-*` preview, its rows stacked and its preview
-  scaled to the phone's width. The index and each section use a single vertical
-  scroll surface, with wrapping labels and safe-area padding.
+  scaled to the phone's width. The index groups rows by category on paper
+  surfaces. The index and each section use a single vertical scroll surface,
+  with wrapping labels and safe-area padding.
 
 Browser checks for these layouts are reproducible with
 `node scripts/run-mobile-interface.mjs` (set `DRIFTING_PERF_CHROME` to the
@@ -193,8 +199,9 @@ Chromium executable if it is not automatically found). The script saves
 ## Styles
 
 `src/styles/mobile-foundation.css` sets the phone's type and touch scale under
-`html[data-shell-mode='mobile']` (body 16px, rows 44px, no tap highlight or
-focus ring, chrome not selectable); `mobile-desk.css` lays out the desk;
+`html[data-shell-mode='mobile']` (body 16px, rows 44px, no tap highlight,
+chrome not selectable). Its paper surface, insets and corner radii are used
+by the shelf and the settings index. `mobile-desk.css` lays out the desk;
 `materials.css` gives round glass 40px with a 20px icon on the phone and
 answers glass hover only on a pointer that can hover.
 

@@ -10,6 +10,10 @@
       "createBeforeBooks": true,
       "booksBeforeYear": true,
       "createHeight": 44,
+      "cardRadius": 16,
+      "createFillsColumn": true,
+      "activityHeading": true,
+      "metadataContrast": 5.83,
       "titleWraps": true,
       "overflow": false
     },
@@ -21,6 +25,10 @@
       "createBeforeBooks": true,
       "booksBeforeYear": true,
       "createHeight": 44,
+      "cardRadius": 16,
+      "createFillsColumn": true,
+      "activityHeading": true,
+      "metadataContrast": 5.83,
       "titleWraps": true,
       "overflow": false
     },
@@ -32,6 +40,10 @@
       "createBeforeBooks": true,
       "booksBeforeYear": true,
       "createHeight": 44,
+      "cardRadius": 16,
+      "createFillsColumn": true,
+      "activityHeading": true,
+      "metadataContrast": 7.31,
       "titleWraps": true,
       "overflow": false
     },
@@ -43,12 +55,30 @@
       "createBeforeBooks": false,
       "booksBeforeYear": false,
       "createHeight": 250,
+      "cardRadius": 2,
+      "createFillsColumn": false,
+      "activityHeading": false,
+      "metadataContrast": 8.37,
       "titleWraps": false,
       "overflow": false
     },
     {
+      "screen": "emptyShelf",
+      "width": 375,
+      "createOpensDialog": true,
+      "hidesBookActivity": true
+    },
+    {
       "screen": "dock",
       "width": 320,
+      "dockLabels": [
+        "章节",
+        "帮手"
+      ],
+      "dockTouchHeights": [
+        48,
+        48
+      ],
       "currentVisible": true,
       "drawerOpened": true,
       "expandedTouchScroll": true
@@ -58,7 +88,33 @@
       "width": 320,
       "language": "de",
       "textSize": "largest",
+      "settingsGroups": [
+        {
+          "radius": 16,
+          "minRowHeight": 48
+        },
+        {
+          "radius": 16,
+          "minRowHeight": 48
+        },
+        {
+          "radius": 16,
+          "minRowHeight": 58
+        },
+        {
+          "radius": 16,
+          "minRowHeight": 48
+        }
+      ],
       "scrollAndBack": true
+    },
+    {
+      "screen": "settings",
+      "width": 375,
+      "language": "zh-CN",
+      "theme": "dark",
+      "groupCount": 4,
+      "groupRadius": 16
     }
   ],
   "limitations": [

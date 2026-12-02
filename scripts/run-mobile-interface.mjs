@@ -34,7 +34,7 @@ function syntheticData() {
       if (id.endsWith('/usecase/useProject.ts')) return `
         const projects = ${JSON.stringify(books)};
         const useCases = {
-          loadProjectSummaries: async () => projects,
+          loadProjectSummaries: async () => new URLSearchParams(location.search).has('empty') ? [] : projects,
           loadTrashedProjects: async () => [],
           purgeExpiredTrashedProjects: async () => [],
         };
@@ -123,16 +123,37 @@ try {
     const desktop = width === 1280;
     const dark = width === 430;
     await open(width, desktop ? '?desktop' : dark ? '?dark' : '', '.pp-card__title');
+    await waitFor('.pp-cover__art, .pp-cover__band');
+    await settle();
     const layout = await evaluate(`(() => {
       const grid = document.querySelector('.pp-grid');
       const year = document.querySelector('.pp-heat');
       const create = document.querySelector('.pp-mobile-create, .pp-card--new');
       const title = document.querySelectorAll('.pp-card__title')[1];
+      const card = document.querySelector('.pp-card');
+      const cardStyle = getComputedStyle(card);
+      const context = document.createElement('canvas').getContext('2d');
+      const luminance = color => {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        const channels = Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3).map(channel => {
+          const value = channel / 255;
+          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        });
+        return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+      };
+      const background = luminance(cardStyle.backgroundColor);
+      const foreground = luminance(getComputedStyle(card.querySelector('.pp-card__meta')).color);
       return {
         columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
         createBeforeBooks: create.getBoundingClientRect().bottom <= grid.getBoundingClientRect().top,
         booksBeforeYear: grid.getBoundingClientRect().bottom <= year.getBoundingClientRect().top,
         createHeight: create.offsetHeight,
+        cardRadius: parseFloat(cardStyle.borderTopLeftRadius),
+        createFillsColumn: Math.abs(create.offsetWidth - grid.offsetWidth) <= 1,
+        activityHeading: !!year.querySelector('h2'),
+        metadataContrast: Math.round((Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05) * 100) / 100,
         titleWraps: title.offsetHeight > parseFloat(getComputedStyle(title).lineHeight) + 1,
         overflow: document.querySelector('.pp').scrollWidth > innerWidth,
       };
@@ -143,7 +164,11 @@ try {
     assert.equal(layout.booksBeforeYear, !desktop);
     assert(!layout.overflow && layout.createHeight >= 44, JSON.stringify({ width, ...layout }));
     assert.equal(layout.titleWraps, !desktop);
+    assert.equal(layout.activityHeading, !desktop);
+    assert.equal(layout.createFillsColumn, !desktop);
     if (!desktop) {
+      assert.equal(layout.cardRadius, 16);
+      assert(layout.metadataContrast >= 4.5, JSON.stringify({ width, ...layout }));
       await tap('.pp-mobile-create');
       await waitFor('[role=dialog] .pp-dialog input');
       await tap('[role=dialog] .ui-button--ghost');
@@ -170,6 +195,13 @@ try {
     samples.push({ screen: 'shelf', width, theme: dark ? 'dark' : 'light', ...layout });
   }
 
+  await open(375, '?empty', '.pp-mobile-empty');
+  await screenshot('shelf-empty-375');
+  assert(await evaluate("!document.querySelector('.pp-hit, .pp-heat, .pp-cover-style') && !document.querySelector('.pp-mobile-create').disabled"));
+  await tap('.pp-mobile-create');
+  await waitFor('[role=dialog] .pp-dialog input');
+  samples.push({ screen: 'emptyShelf', width: 375, createOpensDialog: true, hidesBookActivity: true });
+
   await open(320, '?dock', '.m-dock__row [aria-selected=true]');
   const currentVisible = () => evaluate(`(() => {
     const row = document.querySelector('.m-dock__row').getBoundingClientRect();
@@ -178,6 +210,10 @@ try {
   })()`);
   assert(await currentVisible());
   assert(await evaluate("document.querySelector('.m-dock__row').scrollLeft > 0"));
+  const dockLabels = await evaluate("Array.from(document.querySelectorAll('.m-dock__side-label'), e => e.textContent)");
+  assert.deepEqual(dockLabels, ['章节', '帮手']);
+  const dockTouchHeights = await evaluate("Array.from(document.querySelectorAll('.m-dock__moon'), e => e.offsetHeight)");
+  assert(dockTouchHeights.every(height => height >= 44));
   await screenshot('dock-320');
   await tap('[data-debug-id=mobile-open-left-desk]');
   assert.equal(await evaluate("document.querySelector('.m-root').dataset.testDrawer"), 'left');
@@ -198,12 +234,18 @@ try {
   await settle();
   const afterSwipe = await evaluate("document.querySelector('.m-dock__row').scrollLeft");
   assert(afterSwipe < track.scrollLeft, `Expanded papers should scroll horizontally under a finger (${track.scrollLeft} → ${afterSwipe})`);
-  samples.push({ screen: 'dock', width: 320, currentVisible: true, drawerOpened: true, expandedTouchScroll: true });
+  samples.push({ screen: 'dock', width: 320, dockLabels, dockTouchHeights, currentVisible: true, drawerOpened: true, expandedTouchScroll: true });
 
   await open(320, '?settings&german', '.m-settings__index button');
   await evaluate("document.documentElement.dataset.interfaceTextSize = 'largest'");
   await settle();
   await screenshot('settings-320');
+  const settingsGroups = await evaluate(`Array.from(document.querySelectorAll('.set-rail__rows'), group => ({
+    radius: parseFloat(getComputedStyle(group).borderTopLeftRadius),
+    minRowHeight: Math.min(...Array.from(group.querySelectorAll('button'), button => button.offsetHeight)),
+  }))`);
+  assert.equal(settingsGroups.length, 4);
+  assert(settingsGroups.every(({ radius, minRowHeight }) => radius === 16 && minRowHeight >= 44));
   await tap('.m-settings__index button:nth-of-type(2)');
   await waitFor('.m-settings__content #editor');
   await settle();
@@ -219,7 +261,20 @@ try {
     && settingsLayout.overflowY === 'visible', JSON.stringify(settingsLayout));
   await tap('.set-head__back');
   await waitFor('.m-settings__index button');
-  samples.push({ screen: 'settings', width: 320, language: 'de', textSize: 'largest', scrollAndBack: true });
+  samples.push({ screen: 'settings', width: 320, language: 'de', textSize: 'largest', settingsGroups, scrollAndBack: true });
+
+  await open(375, '?settings&dark', '.set-rail__rows button');
+  const darkSettings = await evaluate(`(() => {
+    const group = document.querySelector('.set-rail__rows');
+    return {
+      theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+      groupCount: document.querySelectorAll('.set-rail__rows').length,
+      groupRadius: parseFloat(getComputedStyle(group).borderTopLeftRadius),
+    };
+  })()`);
+  assert.deepEqual(darkSettings, { theme: 'dark', groupCount: 4, groupRadius: 16 });
+  await screenshot('settings-dark-375');
+  samples.push({ screen: 'settings', width: 375, language: 'zh-CN', ...darkSettings });
 
   assert.deepEqual(errors, []);
   writeFileSync('docs/qa/mobile-interface-browser.json', JSON.stringify({

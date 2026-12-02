@@ -76,9 +76,9 @@ describe('the sea of characters under the desktop window', () => {
     expect(shelf).toContain("useCharSeaHold('surface', onSea);");
     expect(shelf).toContain("const shelfClass = onSea ? 'pp pp--sea' : 'pp';");
     expect(shelf).toMatch(
-      /const \{ attach: glassRef, drawn: seaDrawn, hoverProps: glassHover \} = useCharSeaShape<HTMLElement>\(\{\s*rest: 0\.85,\s*radius: 2,\s*arrive: arrives,\s*waiting: sample\.waiting,\s*\}\);/,
+      /const \{ attach: glassRef, drawn: seaDrawn, hoverProps: glassHover \} = useCharSeaShape<HTMLElement>\(\{\s*rest: compact \? 0 : 0\.85,\s*radius: compact \? 16 : 2,\s*arrive: arrives,\s*waiting: sample\.waiting,\s*\}\);/,
     );
-    expect(shelf).toContain("className={`pp-card glass glass--rest${sample.waiting ? ' glass--waiting' : ''}${seaDrawn ? ' pp-card--sea' : ''}`}");
+    expect(shelf).toContain("className={`pp-card glass glass--rest${sample.waiting ? ' glass--waiting' : ''}${seaDrawn ? ' pp-card--sea' : ''}${compact ? ' m-surface' : ''}`}");
     expect(shelf).toContain('data-char-sea-press=""');
     expect(shelf).toContain('const { attach: newSlipRef } = useCharSeaShape<HTMLDivElement>({ rest: 0, radius: 2, hover: false });');
     const picker = read('src/styles/project-picker.css');
