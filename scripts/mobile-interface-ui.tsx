@@ -13,6 +13,7 @@ import '../src/styles/mobile-desk.css';
 import { ProjectPickerView } from '../src/renderer/views/ProjectPickerView';
 import { MobileDock } from '../src/renderer/shells/mobile/desk/MobileDock';
 import { MobileSettingsView } from '../src/renderer/shells/mobile/standalone/MobileSettingsView';
+import { useNotificationStore } from '../src/renderer/store/notification-store';
 import type { MobilePaper } from '../src/renderer/shells/mobile/workspace/mobile-workspace-session';
 
 const params = new URLSearchParams(location.search);
@@ -20,6 +21,19 @@ const compact = !params.has('desktop');
 document.documentElement.dataset.shellMode = compact ? 'mobile' : 'desktop';
 document.documentElement.classList.toggle('dark', params.has('dark'));
 setI18nLocale(params.has('german') ? 'de' : 'zh-CN');
+
+if (params.has('notifications')) {
+  const { ingest } = useNotificationStore.getState();
+  for (let index = 1; index <= 20; index += 1) {
+    ingest({
+      id: `synthetic-notice-${index}`,
+      title: `测试通知 ${index}`,
+      source: 'notice',
+      state: 'completed',
+      at: Date.now() + index,
+    });
+  }
+}
 
 const papers: MobilePaper[] = Array.from({ length: 12 }, (_, index) => ({
   key: String(index),

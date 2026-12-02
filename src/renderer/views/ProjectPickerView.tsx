@@ -404,6 +404,7 @@ export function ProjectPickerView({ compact = false }: { compact?: boolean }) {
       <div className="pp__frame">
         {/* ─── The rail: the shelf's name, import, Recently Deleted and the account ─── */}
         <ShelfRail
+          compact={compact}
           books={decorated.length}
           words={libraryWords}
           trashCount={trashed.length}

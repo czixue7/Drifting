@@ -1,4 +1,4 @@
-import { createElement, createRef } from 'react';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
@@ -19,7 +19,7 @@ it('opens on the shelf, where no book is open', () => {
     createElement(
       MemoryRouter,
       { initialEntries: ['/'] },
-      createElement(NotificationCenter, { now: Date.now(), anchor: { bottom: 40, left: 8 }, containerRef: createRef<HTMLDivElement>() }),
+      createElement(NotificationCenter, { now: Date.now() }),
     ),
   );
 

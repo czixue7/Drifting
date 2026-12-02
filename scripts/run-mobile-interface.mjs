@@ -107,9 +107,12 @@ try {
     const { data } = await client.Page.captureScreenshot();
     writeFileSync(path.join(screenshots, name + '.png'), Buffer.from(data, 'base64'));
   };
-  const tap = async selector => {
+  const tap = async (selector, text) => {
     const point = await evaluate(`(() => {
-      const element = document.querySelector(${JSON.stringify(selector)});
+      const text = ${JSON.stringify(text)};
+      const element = Array.from(document.querySelectorAll(${JSON.stringify(selector)}))
+        .find(node => text === undefined || node.textContent.trim() === text);
+      if (!element) throw new Error('Tap target not found');
       element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x: x + width / 2, y: y + height / 2 };
@@ -193,6 +196,44 @@ try {
       assert.equal(await evaluate("document.querySelector('#opened-book')?.textContent"), '/project/synthetic-1');
     }
     samples.push({ screen: 'shelf', width, theme: dark ? 'dark' : 'light', ...layout });
+  }
+
+  for (const width of [320, 430]) {
+    const populated = width === 320;
+    await open(width, populated ? '?notifications' : '', '.pp-card__title');
+    await tap('.pp-rail__foot .notification-pill-button');
+    await waitFor('.notification-center');
+    const overlay = await evaluate(`(() => {
+      const center = document.querySelector('.notification-center');
+      const bell = document.querySelector('.pp-rail__foot .notification-pill-button').getBoundingClientRect();
+      const { top, left, right, bottom } = center.getBoundingClientRect();
+      const list = center.querySelector('.notification-center__list');
+      return {
+        placement: center.dataset.placement,
+        fixedInBody: center.parentElement === document.body && getComputedStyle(center).position === 'fixed',
+        withinViewport: left >= 8 && right <= innerWidth - 8 && top >= 8 && bottom <= innerHeight - 8,
+        belowBell: top > bell.bottom,
+        scrollable: !!list && list.scrollHeight > list.clientHeight,
+      };
+    })()`);
+    assert.deepEqual(overlay, {
+      placement: 'bottom-end', fixedInBody: true, withinViewport: true, belowBell: true, scrollable: populated,
+    });
+    await screenshot(`notifications-${width}`);
+    await tap('.pp-rail__account');
+    await waitFor('.user-menu');
+    assert.equal(await evaluate("!!document.querySelector('.notification-center')"), false);
+    await tap('.user-menu button', '设定');
+    await waitFor('.m-settings__index');
+    assert.equal(await evaluate("!!document.querySelector('.m-settings__content')"), false);
+    if (populated) await screenshot('shelf-settings-index-320');
+    await tap('.m-settings__index button', '同步与数据');
+    await waitFor('.m-settings__content #sync');
+    await tap('.set-head__back');
+    await waitFor('.m-settings__index');
+    await tap('.set-head__back');
+    await waitFor('.pp-card__title');
+    samples.push({ screen: 'shelfControls', width, populated, ...overlay, settingsIndexAndBack: true, explicitSyncSection: true });
   }
 
   await open(375, '?empty', '.pp-mobile-empty');

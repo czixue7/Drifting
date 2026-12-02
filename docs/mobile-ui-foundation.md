@@ -178,13 +178,18 @@ a hardware keyboard stops at the paper.
   appear after the first book. Covers and titles lead each card,
   while reading activity and word goals use secondary ink. Each card's
   more button opens edit, export and trash in a touch-sized menu.
+  The account menu and notification center open below their controls on the
+  phone. The notification center uses the shared fixed-position popover to
+  stay within the viewport, with longer lists scrolling inside it.
 - `/login`, `/register` — `MobileAuthPage` renders the shared `AuthFlow` as a
   page.
 - `/settings` — `MobileSettingsView` renders the shared settings panels
   outside a project runtime, one section at a time from an index with the
   desktop rail's brush icons (no shortcut section on a phone); it returns to
-  the page it came from. The mobile Editor Settings section is the desktop's
-  panel with its live `--editor-*` preview, its rows stacked and its preview
+  the page it came from. The shelf's Settings action opens the index.
+  Actions with an explicit section still open that section. The mobile
+  Editor Settings section shares the desktop panel and its live `--editor-*`
+  preview, with its rows stacked and its preview
   scaled to the phone's width. The index groups rows by category on paper
   surfaces. The index and each section use a single vertical scroll surface,
   with wrapping labels and safe-area padding.

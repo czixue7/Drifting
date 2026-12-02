@@ -78,10 +78,10 @@ describe('the bookshelf in sand and glass', () => {
     expect(rail).toContain("title={t('userMenu.importBook')}");
     expect(rail).toContain("{t('projectPicker.desk.trashEntry')}");
     expect(rail).toContain('const corner = syncLibraryCornerFor(health);');
-    expect(rail).toContain('placement="top-start"');
+    expect(rail).toContain("placement={compact ? 'bottom-end' : 'top-start'}");
     // The notification bell sits beside the account cell, as at the foot of
     // the workspace's left sidebar, and its center opens upward.
-    expect(rail).toContain('<NotificationPill opens="up" />');
+    expect(rail).toContain("<NotificationPill opens={compact ? 'down' : 'up'} />");
     expect(block(css, '.pp-rail__foot {', '}')).toContain('display: flex;');
     expect(block(css, '.pp-rail__account {', '}')).toContain('flex: 1;');
     expect(block(css, '.pp-rail__cell {', '}')).toContain('background: transparent;');

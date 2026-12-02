@@ -178,7 +178,7 @@ export function UserMenu({
               label={t('userMenu.settings')}
               intent={settingsIntent}
               onClick={() => {
-                navigate('/settings?section=sync', { state: { from: '/' } });
+                navigate('/settings', { state: { from: '/' } });
                 onClose();
               }}
             />

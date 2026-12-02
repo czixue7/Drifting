@@ -13,7 +13,6 @@
   z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
-  max-height: min(60vh, 480px);
 }
 
 .notification-center__head {
@@ -29,6 +28,7 @@
 .notification-center__list {
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-bottom: 6px;
 }
 

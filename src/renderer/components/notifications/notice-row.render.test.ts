@@ -1,4 +1,4 @@
-import { createElement, createRef } from 'react';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
@@ -33,7 +33,7 @@ it('shows a notice from the service under its own source, with the line breaks o
     createElement(
       MemoryRouter,
       { initialEntries: ['/'] },
-      createElement(NotificationCenter, { now: Date.now(), anchor: { bottom: 40, left: 8 }, containerRef: createRef<HTMLDivElement>() }),
+      createElement(NotificationCenter, { now: Date.now() }),
     ),
   );
   const [own, all] = html.split('menu-surface__item notification-row').slice(1);

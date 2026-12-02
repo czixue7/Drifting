@@ -8,15 +8,15 @@
  *   - a notice is unread         → the name seal, until the center opens
  *   - a found update is unread   → the update mark, until the center opens
  *   - otherwise           → the bell (furin)
- * Clicking toggles the notification center, which opens upward from it.
+ * Clicking toggles the notification center beside the bell.
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { workspaceUrlFor } from '../../features/workspace/navigation/workspace-route';
 import { useOptionalWorkspaceNavigator } from '../../features/workspace/navigation/WorkspaceNavigationContext';
 import { BrushIcon } from '../ui/BrushIcon';
+import { AnchoredPopover } from '../ui/AnchoredPopover';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { GhostIconButton } from '../ui/GhostIconButton';
@@ -40,9 +40,6 @@ type FlashResult = {
 const COMMENT_INK = 'hsl(var(--comment))';
 /** A notice from the service is neither a result nor a failure: plain ink under its seal. */
 const NOTICE_INK = 'hsl(var(--ink-1))';
-
-/** Fixed-position edges of the notification center. */
-type Anchor = { top: number; right: number } | { bottom: number; left: number } | { top: number; left: number };
 
 function useNow(active: boolean): number {
   const [now, setNow] = useState(() => performance.timeOrigin + performance.now());
@@ -180,45 +177,8 @@ export function NotificationPill({ opens = 'down', floating = false }: {
     return () => window.clearTimeout(flashClearRef.current);
   }, [flashResult]);
 
-  const wrapRef = useRef<HTMLDivElement | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
-  const centerRef = useRef<HTMLDivElement | null>(null);
-  const [anchor, setAnchor] = useState<Anchor>({ top: 40, right: 12 });
-
-  const measure = () => {
-    const r = btnRef.current?.getBoundingClientRect();
-    if (!r) return;
-    setAnchor(opens === 'up'
-      ? { bottom: window.innerHeight - r.top + 6, left: Math.max(8, r.left - 8) }
-      : opens === 'down-start'
-        ? { top: r.bottom + 6, left: Math.max(8, r.left - 8) }
-        : { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) });
-  };
-  const handleToggle = () => {
-    if (!centerOpen) measure();
-    toggleCenter(owner);
-  };
-
-  useEffect(() => {
-    if (!drawsCenter) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (wrapRef.current?.contains(t) || centerRef.current?.contains(t)) return;
-      setCenterOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCenterOpen(false);
-    };
-    const onResize = () => measure();
-    window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('resize', onResize);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('resize', onResize);
-    };
-  }, [drawsCenter, setCenterOpen]);
+  const placement = opens === 'up' ? 'top-start' : opens === 'down-start' ? 'bottom-start' : 'bottom-end';
 
   const now = useNow(drawsCenter);
 
@@ -262,24 +222,32 @@ export function NotificationPill({ opens = 'down', floating = false }: {
   }
 
   return (
-    <div ref={wrapRef} className="notification-pill">
+    <div className="notification-pill">
       <GhostIconButton
         ref={btnRef}
         glass="round"
-        onClick={handleToggle}
+        onClick={() => toggleCenter(owner)}
         title={t('notifications.title')}
         aria-label={t('notifications.title')}
         aria-expanded={drawsCenter}
+        aria-haspopup="dialog"
         className={`notification-pill-button${floating ? ' workspace-sidebar-toggle--floating glass--rest' : ''}`}
         style={iconColor ? { color: iconColor } : undefined}
         icon={iconEl}
       />
 
-      {drawsCenter &&
-        createPortal(
-          <NotificationCenter now={now} anchor={anchor} containerRef={centerRef} />,
-          document.body,
-        )}
+      <AnchoredPopover
+        anchorRef={btnRef}
+        open={drawsCenter}
+        onClose={() => setCenterOpen(false)}
+        placement={placement}
+        maxHeight={480}
+        autoFocus={false}
+        ariaLabel={t('notifications.title')}
+        className="menu-surface menu-surface--rich menu-surface--panel notification-center"
+      >
+        {drawsCenter && <NotificationCenter now={now} />}
+      </AnchoredPopover>
     </div>
   );
 }
@@ -293,15 +261,7 @@ export function NotificationPill({ opens = 'down', floating = false }: {
  * first, has no remove button and carries its own actions (retry, sign in,
  * open Settings) as text buttons.
  */
-export function NotificationCenter({
-  now,
-  anchor,
-  containerRef,
-}: {
-  now: number;
-  anchor: Anchor;
-  containerRef: React.RefObject<HTMLDivElement | null>;
-}) {
+export function NotificationCenter({ now }: { now: number }) {
   const { t } = useTranslation();
   const items = useNotificationStore((s) => s.items);
   const ordered = [...items.filter((n) => n.syncProblem), ...items.filter((n) => !n.syncProblem)];
@@ -350,11 +310,7 @@ export function NotificationCenter({
   };
 
   return (
-    <div
-      ref={containerRef}
-      className="menu-surface menu-surface--rich menu-surface--panel notification-center"
-      style={{ position: 'fixed', ...anchor }}
-    >
+    <>
       <div className="notification-center__head">
         <span>{t('notifications.title')}</span>
         {items.length > 0 && (
@@ -445,7 +401,7 @@ export function NotificationCenter({
           ))}
         </div>
       )}
-    </div>
+    </>
   );
 }
 

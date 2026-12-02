@@ -20,7 +20,7 @@ import { formatShelfWords } from './shelf-format';
  * the account menu upward, beside the notification bell, whose center opens
  * upward too.
  */
-export function ShelfRail({ books, words, trashCount, importing, onImport, onOpenTrash }: {
+export function ShelfRail({ books, words, trashCount, importing, onImport, onOpenTrash, compact = false }: {
   books: number;
   /** Every book's words, or null while some are still being counted. */
   words: number | null;
@@ -28,6 +28,7 @@ export function ShelfRail({ books, words, trashCount, importing, onImport, onOpe
   importing: boolean;
   onImport: () => void;
   onOpenTrash: () => void;
+  compact?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const user = useAuthStore((s) => s.hostedUser);
@@ -105,14 +106,14 @@ export function ShelfRail({ books, words, trashCount, importing, onImport, onOpe
             )}
           </span>
         </button>
-        <NotificationPill opens="up" />
+        <NotificationPill opens={compact ? 'down' : 'up'} />
       </div>
       <UserMenu
         triggerRef={triggerRef}
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
         scope="shelf"
-        placement="top-start"
+        placement={compact ? 'bottom-end' : 'top-start'}
       />
     </aside>
   );

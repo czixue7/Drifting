@@ -63,6 +63,30 @@
       "overflow": false
     },
     {
+      "screen": "shelfControls",
+      "width": 320,
+      "populated": true,
+      "placement": "bottom-end",
+      "fixedInBody": true,
+      "withinViewport": true,
+      "belowBell": true,
+      "scrollable": true,
+      "settingsIndexAndBack": true,
+      "explicitSyncSection": true
+    },
+    {
+      "screen": "shelfControls",
+      "width": 430,
+      "populated": false,
+      "placement": "bottom-end",
+      "fixedInBody": true,
+      "withinViewport": true,
+      "belowBell": true,
+      "scrollable": false,
+      "settingsIndexAndBack": true,
+      "explicitSyncSection": true
+    },
+    {
       "screen": "emptyShelf",
       "width": 375,
       "createOpensDialog": true,

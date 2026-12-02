@@ -17,7 +17,7 @@ describe('desktop standalone settings', () => {
     );
 
     expect(menu).toContain("scope === 'shelf'");
-    expect(menu).toContain("navigate('/settings?section=sync', { state: { from: '/' } })");
+    expect(menu).toContain("navigate('/settings', { state: { from: '/' } })");
     expect(routes).not.toContain('<DeferredProjectRoute view="settings" />');
     expect(routes).toContain(
       'isMobileShell ? <MobileSettingsView /> : <DesktopStandaloneSettingsView />',
