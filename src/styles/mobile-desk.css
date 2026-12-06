@@ -10,8 +10,8 @@
  */
 
 .m-root {
-  --m-dock-h: 48px;
-  --m-dock-gap: 6px;
+  --m-dock-h: var(--ui-row-height, 44px);
+  --m-dock-gap: 4px;
   --m-safe-top: env(safe-area-inset-top, 0px);
   --m-safe-bottom: env(safe-area-inset-bottom, 0px);
   --m-foot: calc(var(--m-safe-bottom) + var(--m-dock-gap) + var(--m-dock-h));
@@ -248,8 +248,8 @@
   z-index: 8;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: var(--m-dock-gap) 12px calc(var(--m-safe-bottom) + var(--m-dock-gap));
+  gap: 6px;
+  padding: var(--m-dock-gap) 8px calc(var(--m-safe-bottom) + var(--m-dock-gap));
   background: linear-gradient(to top, hsl(var(--page)) 62%, hsl(var(--page) / 0));
   transition: transform var(--motion-structural) var(--motion-structural-ease), opacity 0.24s ease-out;
 }
@@ -268,7 +268,7 @@
 .m-dock__moon.ghost-icon-button--glass.glass--round {
   flex-direction: column;
   gap: 2px;
-  width: clamp(48px, 16vw, 64px);
+  width: clamp(44px, 14vw, 56px);
   height: var(--m-dock-h);
   padding-inline: 4px;
   border-radius: var(--m-control-radius);
@@ -277,7 +277,7 @@
 }
 
 .m-dock__moon.ghost-icon-button--glass.glass--round > .brush-icon {
-  --brush-icon-size: 18px;
+  --brush-icon-size: 16px;
 }
 
 .m-dock__side-label {
@@ -410,7 +410,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  padding: 14px 10px max(6px, calc(var(--m-safe-bottom) - var(--m-keyboard-inset, 0px)));
+  padding: 8px 8px max(4px, calc(var(--m-safe-bottom) - var(--m-keyboard-inset, 0px)));
   /* The same page-coloured foot as the dock, so the bar never sits on words. */
   background: linear-gradient(to top, hsl(var(--page)) 64%, hsl(var(--page) / 0));
   pointer-events: none;

@@ -19,10 +19,10 @@ function createIdentity(installationId: string): SyncWriterIdentitySource {
 
 async function loadOrCreateIdentity(): Promise<SyncWriterIdentitySource> {
   const installationId = await platform.app.getInstallationIdentity();
-  if (!/^install-[a-f0-9]{64}$/u.test(installationId)) {
-    throw new Error('invalid native installation identity');
+  if (typeof installationId !== 'string' || !/^install-[a-f0-9]{64}$/iu.test(installationId)) {
+    throw Object.assign(new Error('invalid native installation identity'), { code: 'DEVICE-IDENTITY-RESPONSE' });
   }
-  return createIdentity(installationId);
+  return createIdentity(installationId.toLowerCase());
 }
 
 /**

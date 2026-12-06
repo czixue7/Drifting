@@ -25,8 +25,8 @@ it('keeps local writing independent of an unavailable Keychain', async () => {
 });
 
 it('does not silently replace an invalid native marker and allows a repaired read', async () => {
-  mocks.identity.mockResolvedValueOnce('broken').mockResolvedValue(`install-${'b'.repeat(64)}`);
-  await expect(getSyncInstallationIdentity()).rejects.toThrow('invalid native');
+  mocks.identity.mockResolvedValueOnce(null).mockResolvedValue(`install-${'B'.repeat(64)}`);
+  await expect(getSyncInstallationIdentity()).rejects.toMatchObject({ code: 'DEVICE-IDENTITY-RESPONSE' });
   await expect(getSyncInstallationIdentity()).resolves.toMatchObject({ installationId: `install-${'b'.repeat(64)}` });
   expect(mocks.keychain).not.toHaveBeenCalled();
 });

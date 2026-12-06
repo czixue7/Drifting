@@ -168,6 +168,8 @@ try {
       const background = luminance(cardStyle.backgroundColor);
       const foreground = luminance(getComputedStyle(card.querySelector('.pp-card__meta')).color);
       return {
+        shelfTitleSize: parseFloat(getComputedStyle(document.querySelector('.pp-head__title')).fontSize),
+        coverWidth: card.querySelector('.pp-cover').getBoundingClientRect().width,
         columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
         createBeforeBooks: create.getBoundingClientRect().bottom <= grid.getBoundingClientRect().top,
         booksBeforeYear: grid.getBoundingClientRect().bottom <= year.getBoundingClientRect().top,
@@ -189,6 +191,8 @@ try {
     assert.equal(layout.activityHeading, !desktop);
     assert.equal(layout.createFillsColumn, !desktop);
     if (!desktop) {
+      assert.equal(layout.shelfTitleSize, 24);
+      assert(layout.coverWidth >= 52 && layout.coverWidth <= 72);
       assert.equal(layout.cardRadius, 16);
       assert(layout.metadataContrast >= 4.5, JSON.stringify({ width, ...layout }));
       await tap('.pp-mobile-create');
@@ -274,6 +278,8 @@ try {
   assert.deepEqual(dockLabels, ['章节', '帮手']);
   const dockTouchHeights = await evaluate("Array.from(document.querySelectorAll('.m-dock__moon'), e => e.offsetHeight)");
   assert(dockTouchHeights.every(height => height >= 44));
+  const dockHeight = await evaluate("document.querySelector('.m-dock').offsetHeight");
+  assert(dockHeight <= 54, JSON.stringify({ dockHeight }));
   await screenshot('dock-320');
   await tap('[data-debug-id=mobile-open-left-desk]');
   assert.equal(await evaluate("document.querySelector('.m-root').dataset.testDrawer"), 'left');
@@ -294,7 +300,7 @@ try {
   await settle();
   const afterSwipe = await evaluate("document.querySelector('.m-dock__row').scrollLeft");
   assert(afterSwipe < track.scrollLeft, `Expanded papers should scroll horizontally under a finger (${track.scrollLeft} → ${afterSwipe})`);
-  samples.push({ screen: 'dock', width: 320, dockLabels, dockTouchHeights, currentVisible: true, drawerOpened: true, expandedTouchScroll: true });
+  samples.push({ screen: 'dock', width: 320, dockLabels, dockTouchHeights, dockHeight, currentVisible: true, drawerOpened: true, expandedTouchScroll: true });
 
   await open(320, '?settings&german', '.m-settings__index button');
   await evaluate("document.documentElement.dataset.interfaceTextSize = 'largest'");
@@ -306,6 +312,8 @@ try {
   }))`);
   assert.equal(settingsGroups.length, 4);
   assert(settingsGroups.every(({ radius, minRowHeight }) => radius === 16 && minRowHeight >= 44));
+  const settingsHeaderHeight = await evaluate("document.querySelector('.m-settings__head').offsetHeight");
+  assert(settingsHeaderHeight <= 50, JSON.stringify({ settingsHeaderHeight }));
   await tap('.m-settings__index button:nth-of-type(2)');
   await waitFor('.m-settings__content #editor');
   await settle();
@@ -321,7 +329,7 @@ try {
     && settingsLayout.overflowY === 'visible', JSON.stringify(settingsLayout));
   await tap('.set-head__back');
   await waitFor('.m-settings__index button');
-  samples.push({ screen: 'settings', width: 320, language: 'de', textSize: 'largest', settingsGroups, scrollAndBack: true });
+  samples.push({ screen: 'settings', width: 320, language: 'de', textSize: 'largest', settingsGroups, settingsHeaderHeight, scrollAndBack: true });
 
   await open(375, '?settings&dark', '.set-rail__rows button');
   const darkSettings = await evaluate(`(() => {

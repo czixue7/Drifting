@@ -19,7 +19,7 @@
   flex: none;
   display: flex;
   align-items: center;
-  min-height: 56px;
+  min-height: 48px;
   padding: 0 var(--m-gutter);
   border-bottom: 1px solid var(--m-surface-line);
   background: var(--m-surface);
@@ -28,7 +28,7 @@
 .m-settings__head .set-head__left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -61,7 +61,7 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
   gap: var(--m-group-gap);
   width: min(100%, 680px);
   margin-inline: auto;
-  padding: 20px var(--m-gutter) 0;
+  padding: 12px var(--m-gutter) 0;
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -76,7 +76,7 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
 }
 
 .m-settings__index .set-rail__group-title {
-  margin: 0 0 8px;
+  margin: 0 0 4px;
   padding-inline: var(--m-card-padding);
   font-family: var(--font-sans);
   font-size: var(--ui-font-caption);
@@ -85,17 +85,17 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
 }
 
 .m-settings__index .set-rail__rows {
-  padding: 4px;
+  padding: 2px;
 }
 
 .m-settings__index .set-rail__item {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
   max-width: none;
-  min-height: calc(var(--ui-row-height) + 4px);
-  padding: 8px var(--m-card-padding);
+  min-height: var(--ui-row-height);
+  padding: 5px var(--m-card-padding);
   border: 0;
   border-radius: var(--m-control-radius);
   background: transparent;
@@ -110,8 +110,8 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
 
 .m-settings__index .set-rail__icon {
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   display: grid;
   place-items: center;
   color: hsl(var(--ink-2));
@@ -122,7 +122,7 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
 .m-settings__index .set-rail__icon:empty { visibility: hidden; }
 
 .m-settings__index .set-rail__icon .brush-icon {
-  --brush-icon-size: 18px;
+  --brush-icon-size: 16px;
 }
 
 .m-settings__index .set-rail__label {
@@ -156,7 +156,7 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
 }
 
 .m-settings__content .set-panel__title {
-  font-size: 28px;
+  font-size: 22px;
   line-height: 1.2;
 }
 
@@ -167,8 +167,9 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
 
 .m-settings__content .set-row {
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px 12px;
-  padding: 14px 0;
+  gap: 6px 8px;
+  min-height: var(--ui-row-height);
+  padding: 8px 0;
 }
 
 .m-settings__content .set-row__label {

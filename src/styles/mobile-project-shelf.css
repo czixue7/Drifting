@@ -48,7 +48,7 @@ html[data-shell-mode='mobile'] .pp-rail {
   gap: 4px 8px;
   width: min(100%, 680px);
   margin-inline: auto;
-  padding: 20px max(var(--m-gutter), env(safe-area-inset-right)) 12px max(var(--m-gutter), env(safe-area-inset-left));
+  padding: 8px max(var(--m-gutter), env(safe-area-inset-right)) 8px max(var(--m-gutter), env(safe-area-inset-left));
 }
 
 html[data-shell-mode='mobile'] .pp-rail .pp-head__title {
@@ -56,7 +56,7 @@ html[data-shell-mode='mobile'] .pp-rail .pp-head__title {
   flex: 1;
   min-width: 0;
   padding: 0;
-  font-size: 32px;
+  font-size: 24px;
   font-weight: 600;
   letter-spacing: 0;
 }
@@ -74,7 +74,7 @@ html[data-shell-mode='mobile'] .pp-rail__foot {
 html[data-shell-mode='mobile'] .pp-rail__library {
   order: 2;
   flex-basis: 100%;
-  margin: 0 0 8px;
+  margin: 0 0 4px;
   font-family: var(--font-sans);
 }
 
@@ -137,13 +137,13 @@ html[data-shell-mode='mobile'] .pp-heat__scroll::-webkit-scrollbar { display: no
 /* ── The books ────────────────────────────────────────────────────── */
 html[data-shell-mode='mobile'] .pp-grid {
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 8px;
 }
 
 html[data-shell-mode='mobile'] .pp-mobile-create.ui-button.ui-button--glass {
   justify-content: center;
   min-height: var(--ui-row-height, 44px);
-  margin-block: 0 var(--m-gutter);
+  margin-block: 0 10px;
   border-radius: var(--m-control-radius);
   color: hsl(var(--ink-1));
   background: color-mix(in srgb, hsl(var(--accent)) 12%, var(--m-surface));
@@ -173,7 +173,7 @@ html[data-shell-mode='mobile'] .pp-card:has(.pp-hit:active) {
 }
 
 html[data-shell-mode='mobile'] .pp-cover {
-  width: clamp(64px, 21vw, 88px);
+  width: clamp(52px, 16vw, 72px);
   height: auto;
   aspect-ratio: 5 / 8;
   align-self: flex-start;
@@ -211,7 +211,7 @@ html[data-shell-mode='mobile'] .pp-card__summary {
 
 html[data-shell-mode='mobile'] .pp-card__meta {
   gap: 4px 10px;
-  margin-top: 8px;
+  margin-top: 4px;
   font-family: var(--font-sans);
 }
 

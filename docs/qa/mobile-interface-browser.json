@@ -6,6 +6,8 @@
       "screen": "shelf",
       "width": 320,
       "theme": "light",
+      "shelfTitleSize": 24,
+      "coverWidth": 52,
       "columns": 1,
       "createBeforeBooks": true,
       "booksBeforeYear": true,
@@ -21,6 +23,8 @@
       "screen": "shelf",
       "width": 375,
       "theme": "light",
+      "shelfTitleSize": 24,
+      "coverWidth": 60,
       "columns": 1,
       "createBeforeBooks": true,
       "booksBeforeYear": true,
@@ -36,6 +40,8 @@
       "screen": "shelf",
       "width": 430,
       "theme": "dark",
+      "shelfTitleSize": 24,
+      "coverWidth": 68.796875,
       "columns": 1,
       "createBeforeBooks": true,
       "booksBeforeYear": true,
@@ -51,6 +57,8 @@
       "screen": "shelf",
       "width": 1280,
       "theme": "light",
+      "shelfTitleSize": 22,
+      "coverWidth": 126,
       "columns": 2,
       "createBeforeBooks": false,
       "booksBeforeYear": false,
@@ -100,9 +108,10 @@
         "帮手"
       ],
       "dockTouchHeights": [
-        48,
-        48
+        44,
+        44
       ],
+      "dockHeight": 52,
       "currentVisible": true,
       "drawerOpened": true,
       "expandedTouchScroll": true
@@ -115,21 +124,22 @@
       "settingsGroups": [
         {
           "radius": 16,
-          "minRowHeight": 48
+          "minRowHeight": 44
         },
         {
           "radius": 16,
-          "minRowHeight": 48
+          "minRowHeight": 44
         },
         {
           "radius": 16,
-          "minRowHeight": 58
+          "minRowHeight": 44
         },
         {
           "radius": 16,
-          "minRowHeight": 48
+          "minRowHeight": 44
         }
       ],
+      "settingsHeaderHeight": 48,
       "scrollAndBack": true
     },
     {

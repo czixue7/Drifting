@@ -27,6 +27,9 @@ On mobile Project Home, the overview/settings switch shares the book
 caption's row. A 24 px title, 16 px section rhythm and a three-column
 creation grid keep the work and its actions in view together. The switch,
 continue row and creation buttons retain 44 px touch targets.
+The shelf, settings, authentication and editor controls use the same compact
+spacing. The density change follows the phone shell and leaves the prose
+font setting independent.
 
 This is verified in the iOS Simulator through the frontend debug bridge
 (synthetic DOM input) and by source and unit tests. It is not a claim about

@@ -2,18 +2,18 @@
  *
  * The desktop's interface sizes live under html[data-shell-mode='desktop']
  * (desktop-typography.css). On the phone the same roles are set one step
- * larger and every row is at least a fingertip tall; the prose keeps its own
+ * for touch and every row is at least a fingertip tall; the prose keeps its own
  * --editor-* axis. Imported by every mobile surface: the desk, the shelf,
  * settings and sign-in. */
 
 html[data-shell-mode='mobile'] {
   --ui-font-caption: 13px;
-  --ui-font-secondary: 15px;
-  --ui-font-body: 16px;
-  --ui-font-emphasis: 17px;
-  --ui-font-heading: 19px;
+  --ui-font-secondary: 14px;
+  --ui-font-body: 15px;
+  --ui-font-emphasis: 16px;
+  --ui-font-heading: 18px;
   --ui-line-caption: 18px;
-  --ui-line-body: 22px;
+  --ui-line-body: 21px;
   --ui-control-height: 40px;
   --ui-row-height: 44px;
   --ui-footer-height: 30px;
@@ -27,8 +27,8 @@ html[data-shell-mode='mobile'] {
   /* The menus and cards a finger opens: rows a fingertip tall. */
   --menu-row-height: 44px;
   --m-gutter: 16px;
-  --m-card-padding: 12px;
-  --m-group-gap: 24px;
+  --m-card-padding: 10px;
+  --m-group-gap: 16px;
   --m-card-radius: 16px;
   --m-control-radius: 12px;
   --m-surface: hsl(var(--page));

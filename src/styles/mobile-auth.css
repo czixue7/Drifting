@@ -31,7 +31,7 @@
 
 .m-auth .auth-flow--page {
   width: min(100%, 480px);
-  margin: 16px auto 0;
+  margin: 8px auto 0;
   overflow: hidden;
   border: 1px solid hsl(var(--rule));
   border-radius: var(--radius-md);
@@ -40,16 +40,25 @@
 
 .auth-flow--page .auth-flow__input,
 .auth-flow--page .auth-flow__button {
-  min-height: 48px;
+  min-height: 44px;
 }
 
 .auth-flow--page .auth-flow__input {
-  height: 48px;
+  height: 44px;
   font-size: 16px;
 }
 
 .auth-flow--page .auth-flow__foot {
   background: hsl(var(--surface));
+}
+
+.auth-flow--page .auth-flow__head {
+  padding-block-start: 12px;
+}
+
+.auth-flow--page .auth-flow__body {
+  gap: 10px;
+  padding-block-end: 16px;
 }
 
 .auth-flow--page .auth-flow__link {
