@@ -20,7 +20,7 @@ import {
   type SettingsRegisterRef,
 } from '../SettingsPrimitives';
 import { useShareLinkStore } from '../../share-links/share-link-store';
-import { syncConnectErrorText } from '../../../sync/hosted/connect-error-text';
+import { describeSyncConnectError, syncConnectErrorText } from '../../../sync/hosted/connect-error-text';
 import { useShareLinksDialogStore } from '../../share-links/share-links-dialog-store';
 
 export function AccountPanel({ registerRef }: { registerRef: SettingsRegisterRef }) {
@@ -58,8 +58,11 @@ export function AccountPanel({ registerRef }: { registerRef: SettingsRegisterRef
       await action(controller.signal);
       if (!controller.signal.aborted) setMessage(t('settings.hosted.done'));
     } catch (error) {
-      if (!controller.signal.aborted)
-        setMessage(error instanceof Error ? error.message : String(error));
+      if (controller.signal.aborted) return;
+      const description = await describeSyncConnectError(error, t);
+      if (!controller.signal.aborted) {
+        setMessage(description ?? (error instanceof Error ? error.message : String(error)));
+      }
     } finally {
       if (operation.current === controller) operation.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -232,7 +235,7 @@ export function AccountPanel({ registerRef }: { registerRef: SettingsRegisterRef
             canUpload={connected && accountReady && !paused && runtime.mounted}
           />
         )}
-        {(connected || hostedTransition) && authority.errorCode && (
+        {(connected || hostedTransition) && authority.errorCode && !message && (
           <p role="alert" className="set-account-message">{syncConnectErrorText(authority.errorCode, t)}</p>
         )}
         {message && <p role="status" className="set-account-message">{message}</p>}

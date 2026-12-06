@@ -11,6 +11,8 @@ const CONNECT_ERROR_KEYS: Record<string, string> = {
   'restore-failed': 'settings.hosted.connect_errors.restore_failed',
   'interrupted-native-activation': 'settings.hosted.connect_errors.interrupted',
   CANCELLED: 'settings.hosted.connect_errors.cancelled',
+  'needs-reauth': 'settings.hosted.session.needs-reauth',
+  QUOTA_EXCEEDED: 'settings.hosted.quota_blocked',
   DISCONNECT_FAILED: 'settings.hosted.connect_errors.disconnect_failed',
 };
 
@@ -25,6 +27,20 @@ export function syncConnectErrorText(code: string, t: TFunction, projectNames: r
   }
   const key = CONNECT_ERROR_KEYS[code];
   return key ? t(key) : t('settings.hosted.connect_errors.unknown', { code });
+}
+
+const HOSTED_FAILURE_CODES = new Set([
+  'needs-reauth', 'permission-denied', 'rate-limited', 'provider-unavailable',
+  'HOSTED_REQUEST_REJECTED', 'QUOTA_EXCEEDED', 'REMOTE_OBJECT_MISSING', 'GENERATION_DELETED',
+  'IMMUTABLE_OBJECT_CONFLICT', 'HASH_MISMATCH', 'SIZE_MISMATCH', 'REMOTE_STORE_CORRUPT', 'INVALID_GENERATION',
+]);
+
+/** Keep response bodies, SQL and local paths out of Settings. */
+export function hostedConnectFailureCode(error: unknown): string | null {
+  if (!(error instanceof Error)) return null;
+  const code = 'code' in error ? error.code : error.message;
+  if (error.name === 'AbortError' || code === 'ABORTED') return 'CANCELLED';
+  return typeof code === 'string' && HOSTED_FAILURE_CODES.has(code) ? code : null;
 }
 
 /** A CloudRestoreError (restore/cloud-restore.ts), recognised without loading it. */
@@ -44,7 +60,10 @@ function cloudRestoreFailure(error: unknown): { code: string; projectIds: readon
  */
 export async function describeSyncConnectError(error: unknown, t: TFunction): Promise<string | null> {
   const failure = cloudRestoreFailure(error);
-  if (!failure) return null;
+  if (!failure) {
+    const code = hostedConnectFailureCode(error);
+    return code ? syncConnectErrorText(code, t) : null;
+  }
   let names: string[] = [];
   if (failure.projectIds.length > 0) {
     try {

@@ -1,3 +1,4 @@
+import { ne } from 'drizzle-orm';
 import { SyncProviderBindingTable } from '../../schema/drizzle';
 import { events } from '../../lib/events';
 import { getDb, type DbClient } from '../../lib/db';
@@ -145,7 +146,8 @@ export function discoverHostedProjects(db: DbClient, signal: AbortSignal) {
 /** A successful button result includes a fresh cycle, even after first activation. */
 export async function synchronizeHostedNow(signal: AbortSignal): Promise<void> {
   await connectHostedFromProduct(signal);
-  const bindings = await getDb().select().from(SyncProviderBindingTable);
+  const bindings = await getDb().select().from(SyncProviderBindingTable)
+    .where(ne(SyncProviderBindingTable.state, 'purged'));
   if (!bindings.length) return;
   const expected = bindings.map((item) => item.syncGenerationId);
   await new Promise<void>((resolve, reject) => {

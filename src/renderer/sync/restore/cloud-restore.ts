@@ -6,6 +6,7 @@ import type {
   CloudProviderAccount,
   ProjectSnapshotDiscoveryPort,
 } from '../providers/cloud-discovery';
+import { hostedConnectFailureCode } from '../hosted/connect-error-text';
 import {
   ProjectCloudRemovalTable,
   SyncAppAuthorityTable,
@@ -799,15 +800,9 @@ async function persistRecoveredProviderStateInTransaction(input: {
   }
 }
 
-export type CloudRestoreFailureCode =
-  | 'blocked-update'
-  | 'blocked-corrupt'
-  | 'local-project-sync-conflict'
-  | 'restore-failed';
-
 export class CloudRestoreError extends Error {
   constructor(
-    readonly code: CloudRestoreFailureCode,
+    readonly code: string,
     message: string,
     readonly cause?: unknown,
     /** The local projects the failure is about, so the author can be told which. */
@@ -1032,6 +1027,7 @@ export async function restoreCloudSyncGenerations(
   const dependencies = input.dependencies;
   const repository = createSyncAppAuthorityRepository(input.db);
   let ownedAttemptId: string | null = null;
+  let stage = 'CONNECT-PREPARE';
   try {
     const attempt = await resolveAttempt({
       db: input.db,
@@ -1058,6 +1054,7 @@ export async function restoreCloudSyncGenerations(
       state: 'discovering',
       nowIso: dependencies.nowIso?.() ?? new Date().toISOString(),
     });
+    stage = 'CONNECT-DISCOVERY';
     input.onProgress?.({ phase: 'discovering' });
 
     const ownedAttemptSyncGenerationIds = new Set(
@@ -1185,6 +1182,7 @@ export async function restoreCloudSyncGenerations(
       state: 'publishing-genesis',
       nowIso: dependencies.nowIso?.() ?? new Date().toISOString(),
     });
+    stage = 'CONNECT-UPLOAD';
     const connectedLocalSyncGenerationIds: string[] = [];
     const reconnectedSyncGenerationIds = new Set<string>();
     for (const candidate of reconnectCandidates) {
@@ -1257,6 +1255,7 @@ export async function restoreCloudSyncGenerations(
       state: 'restoring',
       nowIso: dependencies.nowIso?.() ?? new Date().toISOString(),
     });
+    stage = 'CONNECT-RESTORE';
     const { restored, atomicInputs, downloadedBlobRefs } = await prepareRestoredSnapshots(
       input,
       dependencies,
@@ -1269,6 +1268,7 @@ export async function restoreCloudSyncGenerations(
       state: 'activating',
       nowIso: dependencies.nowIso?.() ?? new Date().toISOString(),
     });
+    stage = 'CONNECT-ACTIVATE';
     input.onProgress?.({ phase: 'activating' });
     let authorityCompleted = false;
     try {
@@ -1396,12 +1396,14 @@ export async function restoreCloudSyncGenerations(
       ),
     };
   } catch (error) {
+    const failure = error instanceof CloudRestoreError
+      ? error
+      : new CloudRestoreError(hostedConnectFailureCode(error) ?? stage, 'Cloud sync could not connect', error);
     if (ownedAttemptId) {
-      const code = error instanceof CloudRestoreError ? error.code : 'restore-failed';
       await repository
         .block({
           attemptId: ownedAttemptId,
-          errorCode: code,
+          errorCode: failure.code,
           nowIso: dependencies.nowIso?.() ?? new Date().toISOString(),
         })
         .catch(() => {});
@@ -1411,8 +1413,7 @@ export async function restoreCloudSyncGenerations(
         console.warn('[SyncRestore] Authority notification failed after a blocked connect');
       }
     }
-    if (error instanceof CloudRestoreError) throw error;
-    throw new CloudRestoreError('restore-failed', 'Cloud connect failed closed', error);
+    throw failure;
   }
 }
 

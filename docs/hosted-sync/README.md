@@ -232,6 +232,15 @@ through the path below; it waits two minutes after the shelf opens so a restore
 made elsewhere can arrive first, and a failure leaves the project in the trash
 for the next attempt. Recently Deleted also offers **Delete now**.
 
+### Connection diagnostics
+
+Account settings and sign-in show the same connection failure message. A
+recognized Hosted error keeps its safe code. If no such code exists, the
+blocked attempt records the phase: CONNECT-PREPARE, CONNECT-DISCOVERY,
+CONNECT-UPLOAD, CONNECT-RESTORE, or CONNECT-ACTIVATE. Raw exception details
+are excluded from the message. A manual sync ignores bindings already purged
+by cloud removal.
+
 ### Project deletion
 
 On a connected mobile shelf, a book's more menu offers **Remove cloud copy**.

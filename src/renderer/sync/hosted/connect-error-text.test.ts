@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import i18next, { type TFunction } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { syncConnectErrorText } from './connect-error-text';
+import { describeSyncConnectError, syncConnectErrorText } from './connect-error-text';
 
 let zh: TFunction;
 let en: TFunction;
@@ -40,5 +40,15 @@ describe('sync connect error text', () => {
     const restore = readFileSync(resolve(process.cwd(), 'src/renderer/sync/restore/cloud-restore.ts'), 'utf8');
     expect(restore).toContain('if (conflicts > 0) {');
     expect(restore).toContain('conflictingProjectIds,\n      );');
+  });
+
+  it('uses safe failure details in Settings and during sign-in', async () => {
+    const failure = Object.assign(new Error('synthetic private path'), {
+      name: 'CloudRestoreError', code: 'CONNECT-UPLOAD',
+    });
+    const text = await describeSyncConnectError(failure, zh);
+    expect(text).toContain('CONNECT-UPLOAD');
+    expect(text).not.toContain(failure.message);
+    expect(await describeSyncConnectError(new Error('needs-reauth'), zh)).toContain('请重新登录');
   });
 });
