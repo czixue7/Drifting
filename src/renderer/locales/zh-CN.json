@@ -792,6 +792,7 @@
       "last_synced": "上次完成同步：{{time}}",
       "sign_in_sync": "登录并同步",
       "sign_in_sync_description": "登录后会打开这个账号自己的书库并下载它的云端项目；本机的书不会带进账号。退出登录后回到本机书库。",
+      "sign_in_sync_device_description": "继续后会连接这台设备的书库，把本地作品和附件上传到此账号，并下载该账号的云端作品。",
       "profile_title": "个人资料",
       "display_name": "昵称",
       "avatar": "头像",

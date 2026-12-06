@@ -795,6 +795,7 @@
       "last_synced": "Dernière synchronisation complète : {{time}}",
       "sign_in_sync": "Se connecter et synchroniser",
       "sign_in_sync_description": "La connexion ouvre la bibliothèque du compte et télécharge ses projets, sans y ajouter les livres de cet appareil. La déconnexion revient à la bibliothèque locale.",
+      "sign_in_sync_device_description": "En continuant, vous connectez la bibliothèque de cet appareil. Les livres et pièces jointes locaux seront envoyés à ce compte, et ses livres en ligne seront téléchargés.",
       "profile_title": "Profil",
       "display_name": "Nom affiché",
       "avatar": "Avatar",

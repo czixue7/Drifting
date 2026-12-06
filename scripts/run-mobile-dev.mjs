@@ -8,6 +8,7 @@ import path from 'node:path';
 import { parseEnv } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { hostedEnvironment, normalizeHostedOrigin } from './hosted-environment.mjs';
+import { packageBinInvocation } from './package-bin.mjs';
 
 const scriptPath = fileURLToPath(import.meta.url);
 const coreDir = path.resolve(path.dirname(scriptPath), '..');
@@ -249,7 +250,6 @@ export async function runMobileDev() {
 
   const rawArguments = process.argv.slice(3);
   const online = rawArguments.includes('--online');
-  if (online && target !== 'ios') throw new Error('--online is currently supported by the iOS launcher only.');
   let env;
   try {
     env = createMobileEnvironment(target, { mode: online ? 'online' : 'configured' });
@@ -290,9 +290,9 @@ export async function runMobileDev() {
   }
   env.DRIFTING_VITE_PORT = String(vitePort);
 
-  const pnpmExecutable = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
+  const invocation = packageBinInvocation('tauri', { root: coreDir });
   const devConfig = createDevConfigOverride(env.VITE_API_BASE_URL, vitePort);
-  const args = ['--dir', coreDir, 'tauri', target, 'dev', '--config', devConfig, ...forwardedArgs];
+  const args = [...invocation.arguments, target, 'dev', '--config', devConfig, ...forwardedArgs];
 
   console.log(
     env.VITE_LOCAL_ONLY_MODE === 'true'
@@ -305,14 +305,14 @@ export async function runMobileDev() {
     console.log('No target supplied; Tauri will use a connected device or prompt for a simulator.');
   }
 
-  const child = spawn(pnpmExecutable, args, {
+  const child = spawn(invocation.executable, args, {
     cwd: repoDir,
     env,
     stdio: 'inherit',
   });
 
   child.on('error', (error) => {
-    console.error(`Unable to start pnpm: ${error.message}`);
+    console.error(`Unable to start Tauri: ${error.message}`);
     process.exitCode = 1;
   });
   child.on('exit', (code, signal) => {

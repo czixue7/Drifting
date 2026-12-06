@@ -8,7 +8,7 @@ const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8'
 type Locale = {
   auth: Record<string, unknown> & { fields: Record<string, string> };
   preAlphaGuide: Record<string, string>;
-  settings: { hosted: { sign_in_sync_description: string; onboarding: string } };
+  settings: { hosted: { sign_in_sync_description: string; sign_in_sync_device_description: string; onboarding: string } };
 };
 
 function keyPaths(value: unknown, prefix = ''): string[] {
@@ -123,6 +123,7 @@ describe('account sign-in entry', () => {
     const en = JSON.parse(read('src/renderer/locales/en.json')) as Locale;
 
     expect(flow).toContain("t('settings.hosted.sign_in_sync_description')");
+    expect(flow).toContain("t('settings.hosted.sign_in_sync_device_description')");
     expect(flow).toContain('await finishHostedSignIn(controller.signal);');
     expect(flow).not.toMatch(/kicker|hero|si-tabs/);
     // The desktop dialog uses the shared controls; the paused mobile page keeps its own.
@@ -143,6 +144,8 @@ describe('account sign-in entry', () => {
     // (The retired mobile welcome dialog's own copy of this went with it.)
     expect(zh.settings.hosted.sign_in_sync_description).toMatch(/自己的书库[\s\S]*不会带进账号[\s\S]*回到本机书库/);
     expect(en.settings.hosted.sign_in_sync_description).toMatch(/own library[\s\S]*not brought into the account[\s\S]*local library/);
+    expect(zh.settings.hosted.sign_in_sync_device_description).toMatch(/本地作品和附件上传[\s\S]*下载/);
+    expect(en.settings.hosted.sign_in_sync_device_description).toMatch(/Local books and attachments will be uploaded[\s\S]*downloaded/);
   });
 
   it('offers the providers the service declares above email sign-in, and finishes them from anywhere', () => {

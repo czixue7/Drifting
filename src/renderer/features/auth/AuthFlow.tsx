@@ -19,6 +19,7 @@ import { describeSyncConnectError } from '../../sync/hosted/connect-error-text';
 import { authClient } from '../../lib/auth-client';
 import { setSessionToken } from '../../lib/session-token';
 import { platform } from '../../platform';
+import { getPlatformRuntime } from '../../platform/runtime';
 import { events } from '../../lib/events';
 import { OAUTH_PROVIDER_CONFIG, useOAuthProviders, type SupportedOAuthProvider } from '../../lib/oauth-providers';
 import { isAppClosedForPublic } from '../../utils/appAccess';
@@ -273,7 +274,7 @@ export function AuthFlow({
     const social = isAppClosedForPublic ? [] : providers;
     body = (
       <form className="auth-flow__body" onSubmit={submitCredentials}>
-        {signin && <p className="auth-flow__lead">{t('settings.hosted.sign_in_sync_description')}</p>}
+        {signin && !getPlatformRuntime().isMobile && <p className="auth-flow__lead">{t('settings.hosted.sign_in_sync_description')}</p>}
         {error && <FlowError>{error}</FlowError>}
         {social.length > 0 && (
           <div className="auth-flow__social">
@@ -402,6 +403,9 @@ export function AuthFlow({
             />
           )}
         </header>
+        {getPlatformRuntime().isMobile && step !== 'syncing' && (
+          <p className="auth-flow__lead">{t('settings.hosted.sign_in_sync_device_description')}</p>
+        )}
         {body}
         {(step === 'signin' || step === 'signup') && (
           <footer className="auth-flow__foot">

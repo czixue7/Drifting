@@ -793,6 +793,7 @@
       "last_synced": "Last completed sync: {{time}}",
       "sign_in_sync": "Sign in and sync",
       "sign_in_sync_description": "Signing in opens this account’s own library and downloads its projects; books on this device are not brought into the account. Signing out returns to the local library.",
+      "sign_in_sync_device_description": "Continuing connects this device’s library. Local books and attachments will be uploaded to this account, and its cloud books will be downloaded.",
       "profile_title": "Profile",
       "display_name": "Display name",
       "avatar": "Avatar",

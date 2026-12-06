@@ -16,6 +16,10 @@ describe('mobile dev scripts', () => {
     expect(rootPackage.scripts['mobile:android:dev']).toBe(
       'node scripts/run-mobile-dev.mjs android',
     );
+    expect(rootPackage.scripts['tauri:android:build:online']).toBe(
+      'node scripts/run-android-hosted-build.mjs',
+    );
+    expect(rootPackage.scripts['tauri:android:build']).toContain('VITE_LOCAL_ONLY_MODE=true');
     expect(rootPackage.scripts['mobile:ios:device:debug']).toBe(
       'node scripts/install-ios-debug-device.mjs',
     );

@@ -5,7 +5,36 @@ immutable-object provider. Hosted is the only App sync provider. Builds without
 a configured Hosted service continue locally. The author narrowed this
 milestone to Mac on 2026-09-30. On 2026-10-01 the author resumed Tauri iOS
 Hosted integration, with iPhone Simulator acceptance against the operator's VPS;
-Android and physical iOS devices remain outside this milestone. See [iOS](ios.md).
+Physical device sync still needs separate acceptance. See [iOS](ios.md) and
+[Android](#android-hosted-build).
+
+## Android Hosted build
+
+The public Android build starts in local-only mode. Build a Hosted-capable
+APK with an explicitly configured HTTPS service. For example, on Windows:
+
+```powershell
+$env:DRIFTING_HOSTED_ORIGIN = 'https://api.drifting.cc'
+pnpm tauri:android:build:online --debug --target aarch64 --apk --split-per-abi --ci
+```
+
+The launcher uses one exact origin for the renderer, WebView CSP and the
+compiled native sync transport. It keeps the Android application identity,
+so a build with the same signing certificate can update its predecessor.
+Debug APKs use the development signer. Android development also supports
+`pnpm mobile:android:dev -- --online` for a configured service.
+
+In the app, open Settings → Account and sign in. Android connects the current
+device library. The sign-in flow explains that connecting uploads its local
+books and attachments and downloads books from the account. Desktop library
+switching is described in [library isolation](account-libraries.md).
+
+The launcher contract, Hosted provider and synthetic two-replica sync engine
+are covered by tests. The real-service integration also requires a disposable
+Hosted server. Physical Android acceptance still needs a test account and two
+clients. Use a synthetic book to verify creation, edits from both clients
+and recovery after reconnecting. For an operator's own service, allow the
+actual Android WebView origin in its auth CORS settings.
 
 ## Local operator loop
 

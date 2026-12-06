@@ -793,6 +793,7 @@
       "last_synced": "上次完成同步：{{time}}",
       "sign_in_sync": "登入並同步",
       "sign_in_sync_description": "登入會開啟此帳號專屬資料庫並下載其作品，不會將本機作品帶入帳號；登出後返回本機資料庫。",
+      "sign_in_sync_device_description": "繼續後會連接這台裝置的書庫，把本機作品與附件上傳到此帳號，並下載該帳號的雲端作品。",
       "profile_title": "個人資料",
       "display_name": "顯示名稱",
       "avatar": "頭像",

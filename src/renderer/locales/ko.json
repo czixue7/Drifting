@@ -793,6 +793,7 @@
       "last_synced": "마지막 동기화 완료: {{time}}",
       "sign_in_sync": "로그인 및 동기화",
       "sign_in_sync_description": "로그인하면 계정 전용 라이브러리를 열고 작품을 다운로드합니다. 기기의 작품은 계정에 추가되지 않습니다. 로그아웃하면 로컬 라이브러리로 돌아갑니다.",
+      "sign_in_sync_device_description": "계속하면 이 기기의 서재가 연결됩니다. 로컬 작품과 첨부 파일은 이 계정에 업로드되고, 계정의 클라우드 작품은 기기에 다운로드됩니다.",
       "profile_title": "프로필",
       "display_name": "표시 이름",
       "avatar": "프로필 사진",

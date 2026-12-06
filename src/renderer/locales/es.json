@@ -795,6 +795,7 @@
       "last_synced": "Última sincronización completa: {{time}}",
       "sign_in_sync": "Iniciar sesión y sincronizar",
       "sign_in_sync_description": "Al entrar se abre la biblioteca de la cuenta y se descargan sus proyectos, sin incorporar los libros de este dispositivo. Al salir vuelves a la biblioteca local.",
+      "sign_in_sync_device_description": "Si continúas, se conectará la biblioteca de este dispositivo. Los libros y adjuntos locales se subirán a esta cuenta y se descargarán sus libros de la nube.",
       "profile_title": "Perfil",
       "display_name": "Nombre visible",
       "avatar": "Avatar",

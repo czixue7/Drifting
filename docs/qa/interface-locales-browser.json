@@ -1,7 +1,7 @@
 {
   "kind": "nine-language-interface-browser",
   "status": "passed",
-  "sourceSha256": "a009ac6c9c19d72732cb7b4f6c7e3d93e038797ebba46d05c6e1eb553d623002",
+  "sourceSha256": "867c7108448e5eadd510d6a047ddea5ede520675bde0008efd3e47fbba440f30",
   "samples": [
     {
       "width": 1280,
@@ -269,7 +269,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -283,7 +283,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -297,7 +297,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 1280,
@@ -311,7 +311,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 1280,
@@ -325,7 +325,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 1280,
@@ -339,7 +339,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -353,7 +353,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -367,7 +367,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 1280,
@@ -381,7 +381,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 1280,
@@ -395,7 +395,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 1280,
@@ -409,7 +409,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -423,7 +423,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -432,12 +432,12 @@
       "label": "Language",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 163.3125,
-      "selectWidth": 86.6875,
+      "labelWidth": 163.296875,
+      "selectWidth": 86.703125,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 1280,
@@ -446,12 +446,12 @@
       "label": "Language",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 197.234375,
-      "selectWidth": 92.765625,
+      "labelWidth": 197.21875,
+      "selectWidth": 92.78125,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 1280,
@@ -460,12 +460,12 @@
       "label": "Language",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 231.140625,
-      "selectWidth": 98.859375,
+      "labelWidth": 231.125,
+      "selectWidth": 98.875,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 1280,
@@ -479,7 +479,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -493,7 +493,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -507,7 +507,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 1280,
@@ -521,7 +521,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 1280,
@@ -535,7 +535,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 1280,
@@ -544,12 +544,12 @@
       "label": "언어",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 178.25,
-      "selectWidth": 71.75,
+      "labelWidth": 173,
+      "selectWidth": 77,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -558,12 +558,12 @@
       "label": "언어",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 175.65625,
-      "selectWidth": 74.34375,
+      "labelWidth": 170,
+      "selectWidth": 80,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -572,12 +572,12 @@
       "label": "언어",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 170.46875,
-      "selectWidth": 79.53125,
+      "labelWidth": 164,
+      "selectWidth": 86,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 1280,
@@ -586,12 +586,12 @@
       "label": "언어",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 205.28125,
-      "selectWidth": 84.71875,
+      "labelWidth": 198,
+      "selectWidth": 92,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 1280,
@@ -600,12 +600,12 @@
       "label": "언어",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 240.09375,
-      "selectWidth": 89.90625,
+      "labelWidth": 232,
+      "selectWidth": 98,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 1280,
@@ -614,12 +614,12 @@
       "label": "Idioma",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 168.625,
-      "selectWidth": 81.375,
+      "labelWidth": 168.640625,
+      "selectWidth": 81.359375,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -633,7 +633,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -647,7 +647,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 1280,
@@ -661,7 +661,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 1280,
@@ -675,7 +675,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 1280,
@@ -689,7 +689,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -703,7 +703,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -717,7 +717,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 1280,
@@ -731,7 +731,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 1280,
@@ -745,7 +745,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 1280,
@@ -759,7 +759,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -768,12 +768,12 @@
       "label": "Langue",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 163.5,
-      "selectWidth": 86.5,
+      "labelWidth": 163.484375,
+      "selectWidth": 86.515625,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -787,7 +787,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 1280,
@@ -801,7 +801,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 1280,
@@ -815,7 +815,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 1280,
@@ -829,7 +829,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -838,12 +838,12 @@
       "label": "Idioma",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 108.125,
-      "selectWidth": 141.875,
+      "labelWidth": 108.140625,
+      "selectWidth": 141.859375,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 1280,
@@ -852,12 +852,12 @@
       "label": "Idioma",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 93.28125,
-      "selectWidth": 156.71875,
+      "labelWidth": 93.296875,
+      "selectWidth": 156.703125,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 1280,
@@ -871,7 +871,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 1280,
@@ -880,12 +880,12 @@
       "label": "Idioma",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 143.609375,
-      "selectWidth": 186.390625,
+      "labelWidth": 143.625,
+      "selectWidth": 186.375,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 800,
@@ -899,7 +899,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -913,7 +913,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -927,7 +927,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 800,
@@ -941,7 +941,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 800,
@@ -955,7 +955,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 800,
@@ -969,7 +969,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -983,7 +983,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -997,7 +997,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 800,
@@ -1011,7 +1011,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 800,
@@ -1025,7 +1025,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 800,
@@ -1039,7 +1039,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1053,7 +1053,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1062,12 +1062,12 @@
       "label": "Language",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 163.3125,
-      "selectWidth": 86.6875,
+      "labelWidth": 163.296875,
+      "selectWidth": 86.703125,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 800,
@@ -1076,12 +1076,12 @@
       "label": "Language",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 197.234375,
-      "selectWidth": 92.765625,
+      "labelWidth": 197.21875,
+      "selectWidth": 92.78125,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 800,
@@ -1090,12 +1090,12 @@
       "label": "Language",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 231.140625,
-      "selectWidth": 98.859375,
+      "labelWidth": 231.125,
+      "selectWidth": 98.875,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 800,
@@ -1109,7 +1109,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1123,7 +1123,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1137,7 +1137,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 800,
@@ -1151,7 +1151,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 800,
@@ -1165,7 +1165,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 800,
@@ -1174,12 +1174,12 @@
       "label": "언어",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 178.25,
-      "selectWidth": 71.75,
+      "labelWidth": 173,
+      "selectWidth": 77,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1188,12 +1188,12 @@
       "label": "언어",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 175.65625,
-      "selectWidth": 74.34375,
+      "labelWidth": 170,
+      "selectWidth": 80,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1202,12 +1202,12 @@
       "label": "언어",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 170.46875,
-      "selectWidth": 79.53125,
+      "labelWidth": 164,
+      "selectWidth": 86,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 800,
@@ -1216,12 +1216,12 @@
       "label": "언어",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 205.28125,
-      "selectWidth": 84.71875,
+      "labelWidth": 198,
+      "selectWidth": 92,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 800,
@@ -1230,12 +1230,12 @@
       "label": "언어",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 240.09375,
-      "selectWidth": 89.90625,
+      "labelWidth": 232,
+      "selectWidth": 98,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 800,
@@ -1244,12 +1244,12 @@
       "label": "Idioma",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 168.625,
-      "selectWidth": 81.375,
+      "labelWidth": 168.640625,
+      "selectWidth": 81.359375,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1263,7 +1263,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1277,7 +1277,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 800,
@@ -1291,7 +1291,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 800,
@@ -1305,7 +1305,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 800,
@@ -1319,7 +1319,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1333,7 +1333,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1347,7 +1347,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 800,
@@ -1361,7 +1361,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 800,
@@ -1375,7 +1375,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 800,
@@ -1389,7 +1389,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1398,12 +1398,12 @@
       "label": "Langue",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 163.5,
-      "selectWidth": 86.5,
+      "labelWidth": 163.484375,
+      "selectWidth": 86.515625,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1417,7 +1417,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 800,
@@ -1431,7 +1431,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 800,
@@ -1445,7 +1445,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     },
     {
       "width": 800,
@@ -1459,7 +1459,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1468,12 +1468,12 @@
       "label": "Idioma",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 108.125,
-      "selectWidth": 141.875,
+      "labelWidth": 108.140625,
+      "selectWidth": 141.859375,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 42
+      "rowHeight": 30
     },
     {
       "width": 800,
@@ -1482,12 +1482,12 @@
       "label": "Idioma",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 93.28125,
-      "selectWidth": 156.71875,
+      "labelWidth": 93.296875,
+      "selectWidth": 156.703125,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 44
+      "rowHeight": 32
     },
     {
       "width": 800,
@@ -1501,7 +1501,7 @@
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 46
+      "rowHeight": 34
     },
     {
       "width": 800,
@@ -1510,12 +1510,12 @@
       "label": "Idioma",
       "lines": 1,
       "themeLines": 1,
-      "labelWidth": 143.609375,
-      "selectWidth": 186.390625,
+      "labelWidth": 143.625,
+      "selectWidth": 186.375,
       "valueClipped": false,
       "overlap": false,
       "menuInViewport": true,
-      "rowHeight": 48
+      "rowHeight": 36
     }
   ],
   "errors": [],

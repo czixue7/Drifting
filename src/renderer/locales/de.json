@@ -793,6 +793,7 @@
       "last_synced": "Zuletzt vollständig synchronisiert: {{time}}",
       "sign_in_sync": "Anmelden und synchronisieren",
       "sign_in_sync_description": "Die Anmeldung öffnet die eigene Kontobibliothek und lädt deren Projekte. Bücher dieses Geräts werden nicht ins Konto übernommen. Abmelden führt zur lokalen Bibliothek zurück.",
+      "sign_in_sync_device_description": "Beim Fortfahren wird die Bibliothek dieses Geräts verbunden. Lokale Bücher und Anhänge werden in dieses Konto hochgeladen und dessen Bücher aus der Cloud heruntergeladen.",
       "profile_title": "Profil",
       "display_name": "Anzeigename",
       "avatar": "Profilbild",
