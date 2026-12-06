@@ -1,9 +1,10 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { SyncConnectAttemptTable } from '../../schema/drizzle';
 import { createWorkspaceProjectionFixture } from '../../services/workspace-projection.test-support';
 import { hostedRestoreDependencies } from '../hosted/connect';
 import { HostedTransportError } from '../providers/hosted/tauri-transport';
-import { declaredBlobBytes, restoreCloudSyncGenerations } from './cloud-restore';
+import { declaredBlobBytes, NativeRestoreObjectAccess, restoreCloudSyncGenerations, type RestoreObjectAccess } from './cloud-restore';
+import { createLocalObjectRef, type Sha256 } from '../protocol';
 
 it('totals each required blob once from the sizes its package declares', () => {
   const candidate = {
@@ -44,4 +45,33 @@ it.each([
   } finally {
     await fixture.close();
   }
+});
+
+it('uses the verified attachment receipt and discards a failed native download', async () => {
+  const sourceRef = createLocalObjectRef('syncobj:synthetic-attachment');
+  const storedSha256 = `sha256:${'a'.repeat(64)}` as Sha256;
+  const discardLocal = vi.fn(async () => {});
+  const access = new NativeRestoreObjectAccess({
+    stageProtocolBytes: async () => ({ sourceRef, storedSha256, sizeBytes: 0 }),
+    readProtocolBytes: vi.fn(),
+    stageAssetSource: vi.fn(),
+    discardLocal,
+  });
+  const downloadImmutable = vi.fn()
+    .mockResolvedValueOnce({ destinationRef: sourceRef, storedSha256, sizeBytes: 8 })
+    .mockRejectedValueOnce(new Error('synthetic attachment download failure'));
+  const input = {
+    provider: { downloadImmutable },
+    remoteObject: { storedSha256, sizeBytes: 12, objectId: 'object' },
+    generation: {},
+    transferId: 'synthetic',
+    signal: new AbortController().signal,
+  } as unknown as Parameters<RestoreObjectAccess['decodeBlob']>[0];
+
+  await expect(access.decodeBlob(input)).resolves.toEqual({
+    sourceRef, contentSha256: storedSha256, sizeBytes: 8,
+  });
+  expect(discardLocal).not.toHaveBeenCalled();
+  await expect(access.decodeBlob(input)).rejects.toThrow('synthetic attachment download failure');
+  expect(discardLocal).toHaveBeenCalledExactlyOnceWith(sourceRef);
 });

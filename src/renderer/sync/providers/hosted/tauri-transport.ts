@@ -57,6 +57,7 @@ export class TauriHostedObjectTransport implements HostedObjectTransport {
         'REMOTE_OBJECT_MISSING',
         'REMOTE_STORE_CORRUPT',
         'HOSTED_REQUEST_REJECTED',
+        'LOCAL_OBJECT_MISSING',
         'ABORTED',
       ];
       const code = codes.find((value) => detail.includes(value)) ?? 'provider-unavailable';

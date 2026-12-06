@@ -449,19 +449,24 @@ export class NativeRestoreObjectAccess implements RestoreObjectAccess {
 
   async decodeBlob(input: Parameters<RestoreObjectAccess['decodeBlob']>[0]) {
     const destination = await this.native.stageProtocolBytes(new Uint8Array());
-    await input.provider.downloadImmutable({
-      generation: input.generation,
-      objectId: input.remoteObject.objectId,
-      destinationRef: destination.sourceRef,
-      expectedStoredSha256: input.remoteObject.storedSha256,
-      transferId: input.transferId,
-      signal: input.signal,
-    });
-    return {
-      sourceRef: destination.sourceRef,
-      contentSha256: input.remoteObject.storedSha256,
-      sizeBytes: input.remoteObject.sizeBytes,
-    };
+    try {
+      const downloaded = await input.provider.downloadImmutable({
+        generation: input.generation,
+        objectId: input.remoteObject.objectId,
+        destinationRef: destination.sourceRef,
+        expectedStoredSha256: input.remoteObject.storedSha256,
+        transferId: input.transferId,
+        signal: input.signal,
+      });
+      return {
+        sourceRef: destination.sourceRef,
+        contentSha256: downloaded.storedSha256,
+        sizeBytes: downloaded.sizeBytes,
+      };
+    } catch (error) {
+      await this.discard(destination.sourceRef).catch(() => {});
+      throw error;
+    }
   }
 
   discard(sourceRef: LocalObjectRef): Promise<void> {
@@ -1431,17 +1436,20 @@ async function prepareRestoredSnapshots(
   const restored: RestoreCloudSyncGenerationsResult['restored'][number][] = [];
   const atomicInputs: RestoreSnapshotInputV1[] = [];
   const downloadedBlobRefs: LocalObjectRef[] = [];
+  let failureStage = 'RESTORE-PROGRESS';
   // Asset bytes dominate a restore; the snapshot packages declare their sizes.
   const download = { bytesDone: 0, bytesTotal: candidates.reduce((sum, candidate) => sum + declaredBlobBytes(candidate), 0) };
   const reportDownload = (bytes: number) => {
     download.bytesDone = Math.min(download.bytesTotal, download.bytesDone + bytes);
     input.onProgress?.({ phase: 'downloading', ...download });
   };
-  reportDownload(0);
   try {
+    reportDownload(0);
+    failureStage = 'RESTORE-DEVICE-IDENTITY';
     const restoreWriterIdentity =
       candidates.length > 0 ? await dependencies.loadWriterIdentity() : null;
     for (const candidate of candidates) {
+      failureStage = 'RESTORE-LOCAL-INDEX';
       const restoreAttemptId = `snapshot-restore:${attemptId}:${candidate.syncGenerationId}`;
       const [completed] = await input.db
         .select()
@@ -1455,6 +1463,7 @@ async function prepareRestoredSnapshots(
           [candidate.markerObject, candidate.packageObject],
           dependencies.nowIso?.() ?? new Date().toISOString(),
         );
+        failureStage = 'RESTORE-ATTACHMENT';
         const blobSources = await restoreBlobs({
           candidate,
           provider: dependencies.provider,
@@ -1474,6 +1483,7 @@ async function prepareRestoredSnapshots(
             }),
           );
         }
+        failureStage = 'RESTORE-LOCAL-INDEX';
         await recordRemoteObjects(
           input.db,
           candidate.syncGenerationId,
@@ -1517,7 +1527,12 @@ async function prepareRestoredSnapshots(
   } catch (error) {
     for (const ref of downloadedBlobRefs)
       await dependencies.objectAccess.discard?.(ref).catch(() => {});
-    throw error;
+    if (error instanceof CloudRestoreError) throw error;
+    throw new CloudRestoreError(
+      hostedConnectFailureCode(error) ?? failureStage,
+      'Cloud snapshot preparation failed',
+      error,
+    );
   }
 }
 

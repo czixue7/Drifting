@@ -32,6 +32,7 @@ export function syncConnectErrorText(code: string, t: TFunction, projectNames: r
 const HOSTED_FAILURE_CODES = new Set([
   'needs-reauth', 'permission-denied', 'rate-limited', 'provider-unavailable',
   'HOSTED_REQUEST_REJECTED', 'QUOTA_EXCEEDED', 'REMOTE_OBJECT_MISSING', 'GENERATION_DELETED',
+  'LOCAL_OBJECT_MISSING',
   'IMMUTABLE_OBJECT_CONFLICT', 'HASH_MISMATCH', 'SIZE_MISMATCH', 'REMOTE_STORE_CORRUPT', 'INVALID_GENERATION',
 ]);
 

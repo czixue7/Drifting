@@ -241,6 +241,11 @@ CONNECT-UPLOAD, CONNECT-RESTORE, or CONNECT-ACTIVATE. Raw exception details
 are excluded from the message. A manual sync ignores bindings already purged
 by cloud removal.
 
+Snapshot preparation reports device identity, local index, and attachment
+transfer failures separately. A failed native attachment transfer discards
+its staging object, and a completed transfer is validated against the actual
+byte count returned by the native download.
+
 ### Project deletion
 
 On a connected mobile shelf, a book's more menu offers **Remove cloud copy**.
