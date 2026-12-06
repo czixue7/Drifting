@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import i18next, { type TFunction } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { describeSyncConnectError, syncConnectErrorText } from './connect-error-text';
+import { describeSyncConnectError, hostedConnectFailureCode, syncConnectErrorText } from './connect-error-text';
 
 let zh: TFunction;
 let en: TFunction;
@@ -20,6 +20,15 @@ beforeAll(async () => {
 });
 
 describe('sync connect error text', () => {
+  it('preserves the native identity error code and redacts unknown native details', () => {
+    const failure = Object.assign(new Error('Tauri command "sync_installation_identity" failed: DEVICE-IDENTITY-STORAGE'), {
+      name: 'PlatformCommandError', command: 'sync_installation_identity',
+    });
+    expect(hostedConnectFailureCode(failure)).toBe('DEVICE-IDENTITY-STORAGE');
+    failure.message = 'private path returned by the runtime';
+    expect(hostedConnectFailureCode(failure)).toBe('DEVICE-IDENTITY-IPC');
+  });
+
   it('names every local project a restore stopped on, in either language', () => {
     const text = syncConnectErrorText('local-project-sync-conflict', zh, ['潮汐灯塔', '雾港']);
     expect(text).toContain('「潮汐灯塔」、「雾港」');

@@ -6,6 +6,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 const FILE_NAME: &str = "sync-installation-v2.json";
+const LOCK_NAME: &str = "sync-installation-v2.lock";
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -43,20 +44,44 @@ fn read_identity(path: &Path) -> Result<String, String> {
     if value.version != 2 || suffix.len() != 64 || !suffix.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err("unsupported installation identity".into());
     }
-    Ok(value.installation_id)
+    Ok(value.installation_id.to_ascii_lowercase())
+}
+
+fn read_existing(path: &Path) -> Result<Option<String>, String> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => read_identity(path)
+            .map(Some)
+            .map_err(|_| "DEVICE-IDENTITY-READ".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err("DEVICE-IDENTITY-READ".into()),
+    }
 }
 
 fn load_or_create(root: &Path) -> Result<String, String> {
-    fs::create_dir_all(root).map_err(|e| e.to_string())?;
     let path = root.join(FILE_NAME);
-    match fs::symlink_metadata(&path) {
-        Ok(_) => return read_identity(&path),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e.to_string()),
+    if let Some(id) = read_existing(&path)? {
+        return Ok(id);
     }
-    let id = random_id()?;
+    drifting_core::file_io::ensure_parent_directory(&path)
+        .map_err(|_| "DEVICE-IDENTITY-STORAGE")?;
+
+    // Take an OS lock across the second read and the atomic rename. First
+    // creation no longer depends on hard links being available.
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(root.join(LOCK_NAME))
+        .map_err(|_| "DEVICE-IDENTITY-STORAGE")?;
+    lock.lock().map_err(|_| "DEVICE-IDENTITY-STORAGE")?;
+    if let Some(id) = read_existing(&path)? {
+        return Ok(id);
+    }
+
+    let id = random_id().map_err(|_| "DEVICE-IDENTITY-RANDOM")?;
     let temporary = root.join(format!(".{id}.tmp"));
-    let result = (|| {
+    let result: std::io::Result<()> = (|| {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -64,36 +89,31 @@ fn load_or_create(root: &Path) -> Result<String, String> {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        let mut file = options.open(&temporary).map_err(|e| e.to_string())?;
+        let mut file = options.open(&temporary)?;
         let bytes = serde_json::to_vec(&Identity {
             version: 2,
-            installation_id: id,
-        })
-        .map_err(|e| e.to_string())?;
-        file.write_all(&bytes).map_err(|e| e.to_string())?;
-        file.sync_all().map_err(|e| e.to_string())?;
-        // Publish a complete file without replacing a competing process's marker.
-        match fs::hard_link(&temporary, &path) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e.to_string()),
-        }
-        #[cfg(unix)]
-        File::open(root)
-            .and_then(|f| f.sync_all())
-            .map_err(|e| e.to_string())?;
-        read_identity(&path)
+            installation_id: id.clone(),
+        })?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        drop(file);
+        drifting_core::file_io::durable_replace_file(&temporary, &path)
     })();
-    let _ = fs::remove_file(temporary);
-    result
+    if result.is_err() {
+        let _ = fs::remove_file(temporary);
+        return Err("DEVICE-IDENTITY-STORAGE".into());
+    }
+    Ok(id)
 }
 
 #[tauri::command]
 pub async fn sync_installation_identity(app: tauri::AppHandle) -> Result<String, String> {
-    let root = crate::data_paths::app_local_root(&app)?;
-    tauri::async_runtime::spawn_blocking(move || load_or_create(&root))
-        .await
-        .map_err(|_| "installation identity worker failed")?
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = crate::data_paths::app_local_root(&app).map_err(|_| "DEVICE-IDENTITY-PATH")?;
+        load_or_create(&root)
+    })
+    .await
+    .map_err(|_| "DEVICE-IDENTITY-WORKER")?
 }
 
 #[cfg(test)]
@@ -124,7 +144,8 @@ mod tests {
                 .collect::<Vec<_>>()
         });
         assert!(ids.iter().all(|id| id == &ids[0]));
-        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+        assert!(dir.path().join(LOCK_NAME).is_file());
     }
 
     #[test]
@@ -132,8 +153,28 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(FILE_NAME);
         fs::write(&path, b"broken").unwrap();
-        assert!(load_or_create(dir.path()).is_err());
+        assert_eq!(
+            load_or_create(dir.path()).unwrap_err(),
+            "DEVICE-IDENTITY-READ"
+        );
         assert_eq!(fs::read(path).unwrap(), b"broken");
+    }
+
+    #[test]
+    fn existing_uppercase_marker_is_read_without_replacing_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = Identity {
+            version: 2,
+            installation_id: format!("install-{}", "AB".repeat(32)),
+        };
+        let bytes = serde_json::to_vec(&marker).unwrap();
+        let path = dir.path().join(FILE_NAME);
+        fs::write(&path, &bytes).unwrap();
+        assert_eq!(
+            load_or_create(dir.path()).unwrap(),
+            marker.installation_id.to_ascii_lowercase()
+        );
+        assert_eq!(fs::read(path).unwrap(), bytes);
     }
 
     #[cfg(unix)]

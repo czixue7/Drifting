@@ -39,6 +39,13 @@ const HOSTED_FAILURE_CODES = new Set([
 /** Keep response bodies, SQL and local paths out of Settings. */
 export function hostedConnectFailureCode(error: unknown): string | null {
   if (!(error instanceof Error)) return null;
+  if (error.name === 'PlatformUnavailableError' &&
+      'feature' in error && error.feature === 'sync_installation_identity') return 'DEVICE-IDENTITY-IPC';
+  if (error.name === 'PlatformCommandError' &&
+      'command' in error && error.command === 'sync_installation_identity') {
+    return error.message.match(/: (DEVICE-IDENTITY-(?:PATH|READ|STORAGE|RANDOM|WORKER))$/u)?.[1]
+      ?? 'DEVICE-IDENTITY-IPC';
+  }
   const code = 'code' in error ? error.code : error.message;
   if (error.name === 'AbortError' || code === 'ABORTED') return 'CANCELLED';
   return typeof code === 'string' && HOSTED_FAILURE_CODES.has(code) ? code : null;

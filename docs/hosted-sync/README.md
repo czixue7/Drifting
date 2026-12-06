@@ -246,6 +246,12 @@ transfer failures separately. A failed native attachment transfer discards
 its staging object, and a completed transfer is validated against the actual
 byte count returned by the native download.
 
+First-time device identity creation publishes the flushed marker with an
+atomic rename under an OS file lock. Restore can retry an interrupted first
+creation using the same library. Existing valid markers retain their identity,
+and an unreadable marker is preserved for recovery. Identity errors distinguish
+the native bridge, app directory, marker reads, storage, and randomness.
+
 ### Project deletion
 
 On a connected mobile shelf, a book's more menu offers **Remove cloud copy**.
