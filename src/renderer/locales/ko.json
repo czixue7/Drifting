@@ -1775,6 +1775,14 @@
     }
   },
   "projectPicker": {
+    "cloudRemoval": {
+      "missingAssets": "이 기기에 일부 첨부 파일 원본이 없습니다. 클라우드 사본을 제거하기 전에 다운로드하거나 복원하세요.",
+      "action": "클라우드 사본 제거",
+      "title": "{{name}}의 클라우드 사본을 제거할까요?",
+      "body": "이 기기에는 작품과 첨부 파일이 보존되며 동기화가 중지됩니다. 다른 동기화 기기는 다시 연결될 때 사본을 제거합니다.",
+      "pending": "클라우드 제거 대기 중",
+      "completed": "이 기기에만 저장"
+    },
     "bookTransfer": {
       "exportFailedTitle": "내보낼 수 없음",
       "importFailedTitle": "가져올 수 없음",

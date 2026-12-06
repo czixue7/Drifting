@@ -7,6 +7,7 @@ import type {
   ProjectSnapshotDiscoveryPort,
 } from '../providers/cloud-discovery';
 import {
+  ProjectCloudRemovalTable,
   SyncAppAuthorityTable,
   SyncProviderAccountTable,
   SyncChangeSetTable,
@@ -118,6 +119,11 @@ async function stageUnresolvedProjectGeneration(input: {
       .where(eq(SyncGenerationTable.syncGenerationId, input.syncGenerationId))
       .limit(1);
     if (existing) {
+      if (existing.projectId) {
+        const [excluded] = await tx.select({ projectId: ProjectCloudRemovalTable.projectId })
+          .from(ProjectCloudRemovalTable).where(eq(ProjectCloudRemovalTable.projectId, existing.projectId));
+        if (excluded) return 'skip-terminal-local';
+      }
       // Discovery is intentionally replayable. A previous run may already
       // have authenticated the marker and replaced restore-pending with the
       // real projectSyncId before a later download/materialization step
@@ -1109,7 +1115,9 @@ export async function restoreCloudSyncGenerations(
       );
     }
 
-    const selected = newestPerProjectSync(discovered);
+    const localOnlyProjects = new Set((await input.db.select({ projectId: ProjectCloudRemovalTable.projectId })
+      .from(ProjectCloudRemovalTable)).map(row => row.projectId));
+    const selected = newestPerProjectSync(discovered.filter(candidate => !localOnlyProjects.has(candidate.marker.projectId)));
     const selectedSyncGenerationIds = new Set(
       selected.map((candidate) => candidate.syncGenerationId),
     );
@@ -1583,7 +1591,9 @@ export async function restoreDiscoveredCloudProjects(
       }),
     );
   }
-  const candidates = newestPerProjectSync(discovered);
+  const localOnlyProjects = new Set((await db.select({ projectId: ProjectCloudRemovalTable.projectId })
+    .from(ProjectCloudRemovalTable)).map(row => row.projectId));
+  const candidates = newestPerProjectSync(discovered.filter(candidate => !localOnlyProjects.has(candidate.marker.projectId)));
   for (const candidate of candidates) {
     await db.transaction(async (tx) => {
       const existing = await tx

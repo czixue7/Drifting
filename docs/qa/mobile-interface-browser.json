@@ -139,9 +139,21 @@
       "theme": "dark",
       "groupCount": 4,
       "groupRadius": 16
+    },
+    {
+      "screen": "cloud-removal",
+      "width": 320,
+      "fits": true,
+      "explainsLocalRetention": true,
+      "explainsOtherDevices": true,
+      "cancelSendsNothing": true,
+      "confirmationTargetsSelectedBook": true,
+      "localOnlyStatus": true,
+      "repeatActionHidden": true
     }
   ],
   "limitations": [
-    "Chromium with synthetic books and touch input. Native WebViews, system keyboard and physical devices are outside this run."
+    "Chromium with synthetic books and touch input. Native WebViews, system keyboard and physical devices are outside this run.",
+    "Cloud removal uses a synthetic confirmation response. No Hosted account or network deletion is used."
   ]
 }

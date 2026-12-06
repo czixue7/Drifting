@@ -1775,6 +1775,14 @@
     }
   },
   "projectPicker": {
+    "cloudRemoval": {
+      "missingAssets": "Some original attachments are missing on this device. Restore or download them before removing the cloud copy.",
+      "action": "Remove cloud copy",
+      "title": "Remove the cloud copy of {{name}}?",
+      "body": "This device keeps the book and its attachments and stops syncing them. Other synced devices remove their copies when they reconnect.",
+      "pending": "Cloud removal pending",
+      "completed": "On this device only"
+    },
     "bookTransfer": {
       "exportFailedTitle": "Could not export",
       "importFailedTitle": "Could not import",

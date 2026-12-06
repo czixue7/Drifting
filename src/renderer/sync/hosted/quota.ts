@@ -1,9 +1,9 @@
-import { ne, sum } from 'drizzle-orm';
+import { and, eq, isNull, ne, sum } from 'drizzle-orm';
 import { getDb, type DbExecutor } from '../../lib/db';
 import { canUseHostedService } from '../../lib/config';
 import { getHostedSessionBinding } from '../../lib/hosted-session-binding';
 import { i18next } from '../../lib/i18n';
-import { SyncAppAuthorityTable, SyncBlobStateTable } from '../../schema/drizzle';
+import { ProjectCloudRemovalTable, SyncAppAuthorityTable, SyncBlobStateTable, SyncGenerationTable } from '../../schema/drizzle';
 import { TauriHostedObjectTransport } from '../providers/hosted/tauri-transport';
 
 export interface HostedUsage {
@@ -85,7 +85,9 @@ async function pendingBlobBytes(db: DbExecutor): Promise<number> {
   const [row] = await db
     .select({ bytes: sum(SyncBlobStateTable.sizeBytes) })
     .from(SyncBlobStateTable)
-    .where(ne(SyncBlobStateTable.remoteState, 'available'));
+    .innerJoin(SyncGenerationTable, eq(SyncGenerationTable.syncGenerationId, SyncBlobStateTable.syncGenerationId))
+    .leftJoin(ProjectCloudRemovalTable, eq(ProjectCloudRemovalTable.projectId, SyncGenerationTable.projectId))
+    .where(and(ne(SyncBlobStateTable.remoteState, 'available'), isNull(ProjectCloudRemovalTable.projectId)));
   return Number(row?.bytes ?? 0);
 }
 
@@ -97,9 +99,15 @@ async function pendingBlobBytes(db: DbExecutor): Promise<number> {
 export async function assertHostedQuotaAllows(
   bytes: number,
   database?: DbExecutor,
+  projectId?: string,
 ): Promise<void> {
   if (!canUseHostedService()) return;
   const db = database ?? getDb();
+  if (projectId) {
+    const [local] = await db.select({ projectId: ProjectCloudRemovalTable.projectId })
+      .from(ProjectCloudRemovalTable).where(eq(ProjectCloudRemovalTable.projectId, projectId));
+    if (local) return;
+  }
   const [authority] = await db.select({ mode: SyncAppAuthorityTable.mode }).from(SyncAppAuthorityTable);
   if (authority?.mode !== 'hosted') return;
   const usage = await readHostedUsage();

@@ -234,9 +234,24 @@ for the next attempt. Recently Deleted also offers **Delete now**.
 
 ### Project deletion
 
+On a connected mobile shelf, a book's more menu offers **Remove cloud copy**.
+The initiating device keeps its local project, journal and attachments. The
+client checks that attachment sources are present, then records a device-local
+exclusion before sending the first deletion request. That exclusion stops
+uploads and reprovisioning, including after a restart or account reconnect.
+Other syncing devices apply the existing Hosted deletion receipt. A failed
+request leaves the book on this device with **Cloud removal pending** and the
+same menu action can retry. Successful confirmation changes the label to
+**On this device only**. This action does not undo any files already exported
+or downloaded outside Drifting.
+
+The project deletion integration suite covers a lost confirmation, a late
+deletion receipt, a reconnect, and an account mismatch with synthetic data.
+
 Permanent deletion (from Recently Deleted, or when the trash period expires)
-is one **Delete locally and from Hosted** command. Configured Hosted builds require a connected owning account; there is
-no local-only fallback. The client drains discovery, provisioning and sync,
+deletes the local project and any remaining Hosted copies. Configured Hosted
+builds require a connected owning account until cloud removal has been confirmed.
+The client drains discovery, provisioning and sync,
 keeping sync suspended until overlapping deletion/provider-change holds release,
 checks current bindings plus historical connection receipts, and calls
 `DELETE /api/sync/v1/project-v1/generations/{id}` for every owned Hosted generation.

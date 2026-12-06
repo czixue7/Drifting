@@ -41,6 +41,7 @@ import { charSeaRegistry } from '../lib/char-sea/char-sea-registry';
 import { SAMPLE_LANDING_DELAY_MS } from '../lib/motion';
 import { HostedRestoreBanner } from '../features/sync-status/HostedRestoreProgress';
 import { platformShortcut } from '../lib/shortcuts';
+import { useProductSyncAuthority } from '../sync/product-authority-react';
 
 function WindowDragStrip() {
   if (!getPlatformRuntime().desktopWindowControls) return null;
@@ -156,7 +157,16 @@ export function ProjectPickerView({ compact = false }: { compact?: boolean }) {
   const [editing, setEditing] = useState<ProjectSummary | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<ProjectSummary | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const openDelete = (project: ProjectSummary) => { setDeleteError(null); setConfirmDelete(project); };
+  const [cloudRemoval, setCloudRemoval] = useState(false);
+  const authority = useProductSyncAuthority();
+  const hostedStatus = useAuthStore((state) => state.hostedStatus);
+  const cloudRemovalAvailable = compact && canUseHostedService()
+    && authority.mode === 'hosted' && hostedStatus === 'connected';
+  const openDelete = (project: ProjectSummary, removeCloud = false) => {
+    setDeleteError(null);
+    setCloudRemoval(removeCloud);
+    setConfirmDelete(project);
+  };
   const [busy, setBusy] = useState(false);
   const [trashed, setTrashed] = useState<Project[]>([]);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -312,18 +322,28 @@ export function ProjectPickerView({ compact = false }: { compact?: boolean }) {
     setBusy(true);
     setDeleteError(null);
     try {
+      if (cloudRemoval) {
+        if (!user?.id) throw new Error('A local author is required');
+        const { keepProjectOnDevice } = await import('../sync/hosted/delete-project');
+        await keepProjectOnDevice(confirmDelete.id, user.id);
+        setProjects(current => current.map(project => project.id === confirmDelete.id
+          ? { ...project, cloudRemoval: 'completed' } : project));
+        setConfirmDelete(null);
+        return;
+      }
       const ok = await trashProject(confirmDelete.id);
       if (!ok) throw new Error('Project trash did not commit');
       setProjects((prev) => prev.filter((p) => p.id !== confirmDelete.id));
       setConfirmDelete(null);
       setTrashed(await loadTrashedProjects());
     } catch (e) {
-      log.error('Failed to move project to the trash:', e);
-      setDeleteError('projectPicker.trash.failed');
+      log.error('Failed to remove project:', e);
+      setDeleteError(cloudRemoval ? projectDeletionErrorKey(e) : 'projectPicker.trash.failed');
+      if (cloudRemoval) await fetchProjects().catch(error => log.warn('Shelf refresh failed:', error));
     } finally {
       setBusy(false);
     }
-  }, [confirmDelete, busy, trashProject, loadTrashedProjects]);
+  }, [confirmDelete, busy, cloudRemoval, user, trashProject, loadTrashedProjects, fetchProjects]);
 
   const handleExport = useCallback(async (project: ProjectSummary) => {
     if (exportingId) return;
@@ -437,6 +457,8 @@ export function ProjectPickerView({ compact = false }: { compact?: boolean }) {
                 onExport={() => void handleExport(row.project)}
                 exporting={exportingId === row.project.id}
                 onDelete={() => openDelete(row.project)}
+                onRemoveCloud={cloudRemovalAvailable && row.project.cloudRemoval !== 'completed'
+                  ? () => openDelete(row.project, true) : undefined}
                 recent={year ? (year.byProject[row.project.id] ?? year.days.map(() => 0)).slice(-30) : null}
                 onPointAt={(pointed) => setFocusId((current) => (pointed ? row.project.id : current === row.project.id ? null : current))}
               />
@@ -497,6 +519,7 @@ export function ProjectPickerView({ compact = false }: { compact?: boolean }) {
           error={deleteError}
           busy={busy}
           onConfirm={handleDelete}
+          cloudRemoval={cloudRemoval}
           onClose={() => (busy ? undefined : setConfirmDelete(null))}
         />
       )}
@@ -613,13 +636,14 @@ interface CardProps {
   onExport: () => void;
   exporting: boolean;
   onDelete: () => void;
+  onRemoveCloud?: () => void;
   /** Words on each of the last 30 days, today last; null until they are read. */
   recent: readonly number[] | null;
   /** The pointer came onto the card (true) or left it. */
   onPointAt: (pointed: boolean) => void;
 }
 
-function RowActions({ compact, onEdit, onExport, exporting, onDelete }: Pick<CardProps, 'compact' | 'onEdit' | 'onExport' | 'exporting' | 'onDelete'>) {
+function RowActions({ compact, onEdit, onExport, exporting, onDelete, onRemoveCloud }: Pick<CardProps, 'compact' | 'onEdit' | 'onExport' | 'exporting' | 'onDelete' | 'onRemoveCloud'>) {
   const { t } = useTranslation();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -636,6 +660,9 @@ function RowActions({ compact, onEdit, onExport, exporting, onDelete }: Pick<Car
     { key: 'export', icon: exporting ? 'loader' : 'arrow-out', label: t('projectPicker.desk.exportBook'), run: onExport, busy: exporting },
     { key: 'delete', icon: 'trash', label: t('projectPicker.desk.moveToTrash'), run: onDelete, danger: true },
   ];
+  if (onRemoveCloud) actions.splice(2, 0, {
+    key: 'remove-cloud', icon: 'cloud', label: t('projectPicker.cloudRemoval.action'), run: onRemoveCloud, danger: true,
+  });
   const buttons = actions.map(({ key, icon, label, run, busy, danger }) => {
     const className = compact ? 'menu-surface__item' : 'pp-act';
     return (
@@ -688,7 +715,7 @@ function RowActions({ compact, onEdit, onExport, exporting, onDelete }: Pick<Car
   );
 }
 
-function ProjectCard({ compact, row, onOpen, onEdit, onExport, exporting, onDelete, recent, onPointAt }: CardProps) {
+function ProjectCard({ compact, row, onOpen, onEdit, onExport, exporting, onDelete, onRemoveCloud, recent, onPointAt }: CardProps) {
   const { t, i18n } = useTranslation();
   const { project, meta, status, lastEditedRel, wordProgress, wordTarget } = row;
   const stats = project.stats;
@@ -740,10 +767,11 @@ function ProjectCard({ compact, row, onOpen, onEdit, onExport, exporting, onDele
             <h3 className="pp-card__title">{title}</h3>
             {meta.subtitle && <div className="pp-card__subtitle">{meta.subtitle}</div>}
           </div>
-          <RowActions compact={compact} onEdit={onEdit} onExport={onExport} exporting={exporting} onDelete={onDelete} />
+          <RowActions compact={compact} onEdit={onEdit} onExport={onExport} exporting={exporting} onDelete={onDelete} onRemoveCloud={onRemoveCloud} />
         </div>
         {project.summary && <p className="pp-card__summary">{project.summary}</p>}
         <div className="pp-card__meta">
+          {project.cloudRemoval && <span>{t(`projectPicker.cloudRemoval.${project.cloudRemoval}`)}</span>}
           <span>
             <b>{stats.wordsReady ? formatShelfWords(stats.words, i18n.language) : t('common.counting')}</b>
             {stats.wordsReady && t('projectPicker.desk.wordsUnit')}
@@ -860,28 +888,35 @@ interface TrashDialogProps {
   busy: boolean;
   onConfirm: () => void;
   onClose: () => void;
+  cloudRemoval?: boolean;
 }
 
 /** Moving a book to Recently Deleted; it can come back for 30 days, but the
  * button still says danger, and the dialog opens on Cancel. */
-function TrashDialog({ project, error, busy, onConfirm, onClose }: TrashDialogProps) {
+function TrashDialog({ project, error, busy, onConfirm, onClose, cloudRemoval = false }: TrashDialogProps) {
   const { t, i18n } = useTranslation();
   const stats = project.stats;
-  const title = t('projectPicker.desk.trashTitle', { name: project.name });
+  const title = t(cloudRemoval ? 'projectPicker.cloudRemoval.title' : 'projectPicker.desk.trashTitle', { name: project.name });
   return (
     <ModalRoot onClose={onClose} ariaLabel={title}>
       <ModalCard className="pp-dialog" width={420}>
         <ModalHeader title={title} />
         <ModalBody>
-          <p>
-            {t('projectPicker.trash.body', {
-              words: stats.wordsReady ? stats.words.toLocaleString(i18n.language) : t('common.counting'),
-              nodes: stats.chapters,
-              elements: stats.elements,
-            })}
-          </p>
-          <p className="pp-dialog__lead">{t(canUseHostedService()
-            ? 'projectPicker.trash.remoteNote' : 'projectPicker.trash.localNote')}</p>
+          {cloudRemoval ? (
+            <p>{t('projectPicker.cloudRemoval.body')}</p>
+          ) : (
+            <>
+              <p>
+                {t('projectPicker.trash.body', {
+                  words: stats.wordsReady ? stats.words.toLocaleString(i18n.language) : t('common.counting'),
+                  nodes: stats.chapters,
+                  elements: stats.elements,
+                })}
+              </p>
+              <p className="pp-dialog__lead">{t(canUseHostedService()
+                ? 'projectPicker.trash.remoteNote' : 'projectPicker.trash.localNote')}</p>
+            </>
+          )}
           {error && (
             <p role="alert" className="pp-dialog__error">
               <BrushIcon name="status-warning" size={13} />
@@ -895,7 +930,9 @@ function TrashDialog({ project, error, busy, onConfirm, onClose }: TrashDialogPr
           </Button>
           <Button variant="danger" onClick={onConfirm} disabled={busy}>
             <BrushIcon name={busy ? 'loader' : 'trash'} size={14} className={busy ? 'ui-spin' : undefined} />
-            {busy ? t('projectPicker.trash.moving') : t('projectPicker.trash.confirm')}
+            {t(cloudRemoval
+              ? (busy ? 'settings.hosted.working' : 'projectPicker.cloudRemoval.action')
+              : (busy ? 'projectPicker.trash.moving' : 'projectPicker.trash.confirm'))}
           </Button>
         </ModalActions>
       </ModalCard>

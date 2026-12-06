@@ -1768,6 +1768,15 @@ for (const [table, policy] of Object.entries(syncTransportTables)) {
 
 tables.push(
   defineTable({
+    table: 'project_cloud_removal',
+    scope: 'project-direct',
+    disposition: 'exclude',
+    reason: 'Only the device initiating cloud removal keeps a local project replica.',
+    groups: [
+      group('device-local', 'The removal hold and confirmation apply to this installation.', 'project_id', 'completed_at'),
+    ],
+  }),
+  defineTable({
     table: 'agent_mcp_server',
     scope: 'project-direct',
     disposition: 'exclude',

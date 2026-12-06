@@ -1,14 +1,14 @@
 import { eq, inArray } from 'drizzle-orm';
 import type { DbClient, DbExecutor } from '../../lib/db';
 import {
-  ProjectTable, SyncAppAuthorityTable, SyncGenerationTable, SyncProviderBindingTable,
+  ProjectCloudRemovalTable, ProjectTable, SyncAppAuthorityTable, SyncGenerationTable, SyncProviderBindingTable,
   SyncProviderAccountTable, SyncConnectAttemptTable, SyncConnectGenerationAttemptTable,
   SyncRemoteObjectTable,
 } from '../../schema/drizzle';
 import { deleteProjectDataInTransaction } from '../../sqlite-repo/project-deletion-repo';
 
 export class ProjectDeletionError extends Error {
-  constructor(readonly code: 'connect' | 'account' | 'transition' | 'changed') {
+  constructor(readonly code: 'connect' | 'account' | 'transition' | 'changed' | 'missing-assets') {
     super(`Project deletion requires remote confirmation: ${code}`);
   }
 }
@@ -28,12 +28,15 @@ async function readPlan(db: DbExecutor, projectId: string, userId: string, hoste
   if (project.userId !== userId) throw new ProjectDeletionError('account');
   const [authority] = await db.select().from(SyncAppAuthorityTable);
   if (authority && authority.transitionState !== 'stable') throw new ProjectDeletionError('transition');
-  // Configured Hosted clients always require a remote operation, even for a pending genesis.
-  if (hostedEnabled && authority?.mode !== 'hosted') throw new ProjectDeletionError('connect');
   const generations = await db.select().from(SyncGenerationTable)
     .where(eq(SyncGenerationTable.projectId, projectId));
   const ids = generations.map(row => row.syncGenerationId).sort();
   if (!ids.length) throw new ProjectDeletionError('changed');
+  const [removal] = await db.select().from(ProjectCloudRemovalTable)
+    .where(eq(ProjectCloudRemovalTable.projectId, projectId));
+  if (removal?.completedAt) return { ids, targets: [] as [string, string][], authority };
+  // Configured Hosted clients require a remote operation, even for pending genesis.
+  if (hostedEnabled && authority?.mode !== 'hosted') throw new ProjectDeletionError('connect');
   const accounts = await db.select().from(SyncProviderAccountTable);
   const targets = new Map<string, string>();
   const bindings = await db.select().from(SyncProviderBindingTable)
@@ -77,6 +80,52 @@ async function readPlan(db: DbExecutor, projectId: string, userId: string, hoste
   return { ids, targets: [...targets].sort(([a], [b]) => a.localeCompare(b)), authority };
 }
 
+type DeletionPlan = NonNullable<Awaited<ReturnType<typeof readPlan>>>;
+
+function assertPlanAccount(plan: DeletionPlan, dependencies: ProjectDeletionDependencies, signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (plan.targets.some(([, account]) => dependencies.accountSubject() !== account))
+    throw new ProjectDeletionError('account');
+}
+
+async function deleteRemoteCopies(plan: DeletionPlan, dependencies: ProjectDeletionDependencies, signal: AbortSignal) {
+  assertPlanAccount(plan, dependencies, signal);
+  for (const [syncGenerationId, accountSubject] of plan.targets) {
+    await dependencies.deleteRemote({ syncGenerationId, accountSubject, signal });
+    assertPlanAccount(plan, dependencies, signal);
+  }
+}
+
+/** Keep the same manuscript, assets and local journal. Record the hold before the first request. */
+export async function removeProjectCloudCopy(input: {
+  db: DbClient; projectId: string; userId: string; signal: AbortSignal;
+  dependencies: ProjectDeletionDependencies;
+}): Promise<void> {
+  const { db, projectId, userId, dependencies, signal } = input;
+  if (!dependencies.hostedEnabled) throw new ProjectDeletionError('connect');
+  const plan = await db.transaction(async tx => {
+    const current = await readPlan(tx, projectId, userId, true);
+    if (!current) throw new ProjectDeletionError('changed');
+    assertPlanAccount(current, dependencies, signal);
+    if (current.targets.length > 0) {
+      await tx.insert(ProjectCloudRemovalTable).values({ projectId }).onConflictDoNothing();
+      await tx.update(SyncProviderBindingTable).set({ state: 'purged', updatedAt: new Date().toISOString() })
+        .where(inArray(SyncProviderBindingTable.syncGenerationId, current.ids));
+    }
+    return current;
+  });
+  if (plan.targets.length === 0) return;
+  await deleteRemoteCopies(plan, dependencies, signal);
+  await db.transaction(async tx => {
+    assertPlanAccount(plan, dependencies, signal);
+    const current = await readPlan(tx, projectId, userId, true);
+    if (!current || JSON.stringify(current) !== JSON.stringify(plan)) throw new ProjectDeletionError('changed');
+    const now = new Date().toISOString();
+    await tx.update(ProjectCloudRemovalTable).set({ completedAt: now })
+      .where(eq(ProjectCloudRemovalTable.projectId, projectId));
+  });
+}
+
 /** No local deletion occurs until every owning Hosted generation acknowledges deletion. */
 export async function deleteProjectWithRemoteConfirmation(input: {
   db: DbClient; projectId: string; userId: string; signal: AbortSignal;
@@ -85,18 +134,9 @@ export async function deleteProjectWithRemoteConfirmation(input: {
   const { db, projectId, userId, dependencies, signal } = input;
   const plan = await readPlan(db, projectId, userId, dependencies.hostedEnabled);
   if (!plan) return null;
-  const assertAccount = () => {
-    signal.throwIfAborted();
-    if (plan.targets.some(([, account]) => dependencies.accountSubject() !== account))
-      throw new ProjectDeletionError('account');
-  };
-  for (const [syncGenerationId, accountSubject] of plan.targets) {
-    assertAccount();
-    await dependencies.deleteRemote({ syncGenerationId, accountSubject, signal });
-    assertAccount();
-  }
+  await deleteRemoteCopies(plan, dependencies, signal);
   return db.transaction(async tx => {
-    assertAccount();
+    assertPlanAccount(plan, dependencies, signal);
     const current = await readPlan(tx, projectId, userId, dependencies.hostedEnabled);
     if (!current || JSON.stringify(current) !== JSON.stringify(plan)) throw new ProjectDeletionError('changed');
     const receipt = await deleteProjectDataInTransaction(tx, projectId);
@@ -116,6 +156,11 @@ export async function applyHostedGenerationDeletion(db: DbClient, syncGeneration
       .where(eq(SyncGenerationTable.syncGenerationId, syncGenerationId));
     if (!generation || generation.status !== 'active') return null;
     const projectId = generation.projectId;
+    if (projectId) {
+      const [removed] = await tx.select({ projectId: ProjectCloudRemovalTable.projectId })
+        .from(ProjectCloudRemovalTable).where(eq(ProjectCloudRemovalTable.projectId, projectId));
+      if (removed) return null;
+    }
     const receipt = projectId ? await deleteProjectDataInTransaction(tx, projectId) : null;
     const now = new Date().toISOString();
     await tx.update(SyncGenerationTable).set({ projectId: null, status: 'purged', purgedAt: now, updatedAt: now })

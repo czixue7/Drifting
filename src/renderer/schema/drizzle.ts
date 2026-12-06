@@ -94,6 +94,12 @@ export const ProjectTable = sqliteTable('project', {
   updatedAt: text('updated_at').notNull(),
 });
 
+/** Device-local policy. A null completion time means cloud removal can be retried. */
+export const ProjectCloudRemovalTable = sqliteTable('project_cloud_removal', {
+  projectId: text('project_id').primaryKey().notNull().references(() => ProjectTable.id, { onDelete: 'cascade' }),
+  completedAt: text('completed_at'),
+});
+
 // Rebuildable renderer invalidation metadata. SQLite triggers observe actual
 // row changes (including cascades/derived materialization) in the owning tx.
 // Neither table belongs to the authored sync/checkpoint domain.

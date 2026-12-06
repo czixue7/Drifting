@@ -1775,6 +1775,14 @@
     }
   },
   "projectPicker": {
+    "cloudRemoval": {
+      "missingAssets": "這台裝置缺少部分附件原件。請先下載或還原這些附件，再移除雲端副本。",
+      "action": "移除雲端副本",
+      "title": "移除《{{name}}》的雲端副本？",
+      "body": "這台裝置會保留作品及附件，並停止同步這本書。其他同步裝置連線後會移除這本書的同步副本。",
+      "pending": "雲端移除待完成",
+      "completed": "僅本機"
+    },
     "bookTransfer": {
       "exportFailedTitle": "無法匯出",
       "importFailedTitle": "無法匯入",

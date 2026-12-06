@@ -30,7 +30,26 @@ function syntheticData() {
   return {
     name: 'mobile-interface-synthetic-data',
     enforce: 'pre',
-    transform(_code, id) {
+    transform(code, id) {
+      if (id.endsWith('/lib/config.ts')) return code.replace(
+        "return canUseNetwork('hosted-service');",
+        "return new URLSearchParams(location.search).has('cloud-removal');",
+      );
+      if (id.endsWith('/sync/product-authority-react.ts')) return code.replace(
+        'return useSyncExternalStore(',
+        'const snapshot = useSyncExternalStore(',
+      ).replace(
+        '  );',
+        "  );\n  return new URLSearchParams(location.search).has('cloud-removal') ? { ...snapshot, mode: 'hosted' } : snapshot;",
+      );
+      if (id.endsWith('/sync/hosted/delete-project.ts')) return `
+        export async function keepProjectOnDevice(projectId) {
+          document.body.dataset.cloudRemoval = projectId;
+        }
+        export async function deleteProjectEverywhere() {
+          throw new Error('Unexpected permanent delete in the browser fixture');
+        }
+      `;
       if (id.endsWith('/usecase/useProject.ts')) return `
         const projects = ${JSON.stringify(books)};
         const useCases = {
@@ -317,10 +336,38 @@ try {
   await screenshot('settings-dark-375');
   samples.push({ screen: 'settings', width: 375, language: 'zh-CN', ...darkSettings });
 
+  await open(320, '?cloud-removal', '.pp-card__title');
+  await tap('.pp-act--more');
+  await tap('.pp-mobile-menu [role=menuitem]', '移除云端副本');
+  await waitFor('[role=dialog] .ui-button--danger');
+  const removalDialog = await evaluate(`(() => {
+    const dialog = document.querySelector('[role=dialog]');
+    const { left, right } = dialog.querySelector('.pp-dialog').getBoundingClientRect();
+    return {
+      fits: left >= 0 && right <= innerWidth,
+      explainsLocalRetention: dialog.textContent.includes('这台设备会保留作品及附件'),
+      explainsOtherDevices: dialog.textContent.includes('其他同步设备联网后将移除'),
+    };
+  })()`);
+  assert.deepEqual(removalDialog, { fits: true, explainsLocalRetention: true, explainsOtherDevices: true });
+  await screenshot('cloud-removal-confirm-320');
+  await tap('[role=dialog] button', '取消');
+  assert.equal(await evaluate('document.body.dataset.cloudRemoval'), undefined);
+  await tap('.pp-act--more');
+  await tap('.pp-mobile-menu [role=menuitem]', '移除云端副本');
+  await tap('[role=dialog] .ui-button--danger');
+  assert.equal(await evaluate('document.body.dataset.cloudRemoval'), 'synthetic-1');
+  assert.equal(await evaluate("document.querySelector('.pp-card__meta').textContent.includes('仅本机')"), true);
+  await tap('.pp-act--more');
+  assert.equal(await evaluate("document.querySelector('.pp-mobile-menu').textContent.includes('移除云端副本')"), false);
+  samples.push({ screen: 'cloud-removal', width: 320, ...removalDialog, cancelSendsNothing: true,
+    confirmationTargetsSelectedBook: true, localOnlyStatus: true, repeatActionHidden: true });
+
   assert.deepEqual(errors, []);
   writeFileSync('docs/qa/mobile-interface-browser.json', JSON.stringify({
     kind: 'mobile-interface-browser', status: 'passed', samples,
-    limitations: ['Chromium with synthetic books and touch input. Native WebViews, system keyboard and physical devices are outside this run.'],
+    limitations: ['Chromium with synthetic books and touch input. Native WebViews, system keyboard and physical devices are outside this run.',
+      'Cloud removal uses a synthetic confirmation response. No Hosted account or network deletion is used.'],
   }, null, 2) + '\n');
   console.log(`Passed ${samples.length} mobile and desktop browser samples.`);
 } finally {

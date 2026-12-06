@@ -2,7 +2,8 @@ import { useCallback, useMemo } from 'react';
 
 import type { Project } from '../domain/project';
 import { createProjectRepository } from '../sqlite-repo/project-repo';
-import { initDatabase } from '../lib/db';
+import { getDb, initDatabase } from '../lib/db';
+import { ProjectCloudRemovalTable } from '../schema/drizzle';
 import { readProjectStats } from '../sqlite-repo/project-stats-repo';
 import { readProjectCover } from '../sqlite-repo/project-cover-repo';
 import type { ProjectSummary } from '../domain/project-summary';
@@ -131,6 +132,9 @@ export function useProject({ userId }: UseProjectContext) {
         await reconcileShelfProjectMetrics(summaries);
         summaries = await buildLocalProjectSummaries(projects);
       }
+      const removals = new Map((await getDb().select().from(ProjectCloudRemovalTable))
+        .map(row => [row.projectId, row.completedAt ? 'completed' : 'pending'] as const));
+      summaries = summaries.map(summary => ({ ...summary, cloudRemoval: removals.get(summary.id) }));
       useProjectStore.getState().setProjects(summaries);
       return summaries;
     },

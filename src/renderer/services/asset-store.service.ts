@@ -11,7 +11,7 @@ export { extForMime } from '../lib/asset-mime';
 import { extForMime } from '../lib/asset-mime';
 
 export function projectAssetVariantExt(
-  asset: ProjectAsset,
+  asset: Pick<ProjectAsset, 'sourceMime'>,
   variant: ProjectAssetVariant,
 ): string {
   return variant === 'source' ? extForMime(asset.sourceMime) : 'jpg';

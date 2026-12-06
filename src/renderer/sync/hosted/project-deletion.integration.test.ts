@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { createWorkspaceProjectionFixture, WORKSPACE_TEST_INPUT as project,
   WORKSPACE_TEST_NOW as now } from '../../services/workspace-projection.test-support';
-import { ProjectTable, BookNodeTable, SyncGenerationTable,
+import { ProjectCloudRemovalTable, ProjectTable, BookNodeTable, SyncGenerationTable,
   SyncProviderBindingTable, SyncRemoteObjectTable } from '../../schema/drizzle';
 import { createSyncAppAuthorityRepository } from '../app-authority-repository';
-import { applyHostedGenerationDeletion, deleteProjectWithRemoteConfirmation } from './project-deletion';
+import { applyHostedGenerationDeletion, deleteProjectWithRemoteConfirmation, removeProjectCloudCopy } from './project-deletion';
+import { SyncGenerationProvisionRepository } from '../provision/repository';
 
 let fixture: Awaited<ReturnType<typeof createWorkspaceProjectionFixture>>;
 afterEach(async () => { await fixture?.close(); });
@@ -43,6 +44,52 @@ async function expectKept() {
 }
 
 describe('Hosted project deletion boundary', () => {
+  it('keeps a book editable and excludes it from Hosted after a lost receipt, retry and reconnect', async () => {
+    const f = await setup();
+    const authority = createSyncAppAuthorityRepository(f.db);
+    const removeCloud = () => removeProjectCloudCopy({
+      db: f.db, ...project, signal: new AbortController().signal, dependencies: f.dependencies,
+    });
+    f.deleteRemote.mockRejectedValueOnce(new Error('lost response after remote deletion'));
+    await expect(removeCloud()).rejects.toThrow('lost response');
+    expect(await f.db.select().from(ProjectCloudRemovalTable)).toEqual([
+      { projectId: project.projectId, completedAt: null },
+    ]);
+    expect(await authority.listActiveRuntimeBindings()).toEqual([]);
+    expect(await applyHostedGenerationDeletion(f.db, 'workspace-generation')).toBeNull();
+    await expectKept();
+    await removeCloud();
+    await removeCloud();
+    expect(f.deleteRemote).toHaveBeenCalledTimes(2);
+    expect(await f.db.select().from(ProjectCloudRemovalTable)).toMatchObject([{ completedAt: expect.any(String) }]);
+    expect(await f.db.select().from(SyncGenerationTable)).toMatchObject([{ status: 'active', projectId: project.projectId }]);
+    await expectKept();
+
+    const disconnect = await authority.begin({ targetMode: 'local', nowIso: now });
+    expect(disconnect.generations).toEqual([]);
+    await authority.complete({ attemptId: disconnect.attemptId, nowIso: now });
+    const reconnect = await authority.begin({ targetMode: 'hosted', accountSubjectId: 'author',
+      credentialSecretRef: 'hosted.session', nowIso: now });
+    expect(reconnect.generations).toEqual([]);
+    await authority.complete({ attemptId: reconnect.attemptId, nowIso: now, bindings: [] });
+    expect(await new SyncGenerationProvisionRepository(f.db).ensureAndListPending('hosted')).toEqual([]);
+    expect(await authority.listActiveRuntimeBindings()).toEqual([]);
+    await f.remove();
+    expect(f.deleteRemote).toHaveBeenCalledTimes(2);
+    expect(await f.db.select().from(ProjectCloudRemovalTable)).toEqual([]);
+  });
+
+  it('leaves the cloud policy untouched when a different account is signed in', async () => {
+    const f = await setup();
+    f.setAccount('another-author');
+    await expect(removeProjectCloudCopy({
+      db: f.db, ...project, signal: new AbortController().signal, dependencies: f.dependencies,
+    })).rejects.toMatchObject({ code: 'account' });
+    expect(await f.db.select().from(ProjectCloudRemovalTable)).toEqual([]);
+    expect(f.deleteRemote).not.toHaveBeenCalled();
+    await expectKept();
+  });
+
   it('retains all local data while remote confirmation is pending, then commits purge and asset inventory', async () => {
     const f = await setup();
     f.deleteRemote.mockImplementation(async () => { await expectKept(); });

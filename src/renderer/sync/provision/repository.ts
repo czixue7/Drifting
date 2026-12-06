@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 
 import type { DbClient, DbTransaction } from '../../lib/db';
 import {
+  ProjectCloudRemovalTable,
   SyncAppAuthorityTable,
   SyncCheckpointTable,
   SyncProviderAccountTable,
@@ -75,11 +76,13 @@ export class SyncGenerationProvisionRepository {
           SyncProviderBindingTable,
           eq(SyncProviderBindingTable.syncGenerationId, SyncGenerationTable.syncGenerationId),
         )
+        .leftJoin(ProjectCloudRemovalTable, eq(ProjectCloudRemovalTable.projectId, SyncGenerationTable.projectId))
         .where(
           and(
             eq(SyncGenerationTable.status, 'active'),
             isNotNull(SyncGenerationTable.projectId),
             isNull(SyncProviderBindingTable.syncGenerationId),
+            isNull(ProjectCloudRemovalTable.projectId),
           ),
         );
       const nowIso = this.nowIso();
@@ -110,11 +113,13 @@ export class SyncGenerationProvisionRepository {
           SyncGenerationTable,
           eq(SyncGenerationTable.syncGenerationId, SyncProviderBindingTable.syncGenerationId),
         )
+        .leftJoin(ProjectCloudRemovalTable, eq(ProjectCloudRemovalTable.projectId, SyncGenerationTable.projectId))
         .where(
           and(
             eq(SyncProviderBindingTable.providerAccountId, account.id),
             eq(SyncGenerationTable.status, 'active'),
             inArray(SyncProviderBindingTable.state, [...PENDING_STATES]),
+            isNull(ProjectCloudRemovalTable.projectId),
           ),
         );
       return rows.flatMap((row): PendingSyncGenerationProvision[] => {

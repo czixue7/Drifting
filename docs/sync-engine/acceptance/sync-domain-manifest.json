@@ -2,18 +2,18 @@
   "protocol": "drifting.sync.domain-manifest",
   "version": 1,
   "schemaSource": "src/renderer/schema/drizzle.ts",
-  "schemaSha256": "4a848617fcf463d6da9f724450d99eb2b6d3bdac1359a50f73ebd54a70db9057",
+  "schemaSha256": "92ca22007031d520235ca58384fd14669bb4a823e153fe0813c682b365ffece1",
   "gate": "Every Drizzle table and column must have one explicit class and non-empty reason.",
   "summary": {
-    "tableCount": 100,
-    "fieldCount": 1012,
+    "tableCount": 101,
+    "fieldCount": 1014,
     "includedTableCount": 28,
-    "excludedTableCount": 72,
+    "excludedTableCount": 73,
     "classCounts": {
       "authored": 181,
       "crdt": 10,
       "derived": 96,
-      "device-local": 369,
+      "device-local": 371,
       "secret": 5,
       "transport": 332,
       "extension": 19
@@ -4155,6 +4155,26 @@
           "classification": "authored",
           "disposition": "include",
           "reason": "Stable asset identity and immutable verified source metadata are required by checkpoints and blob bindings."
+        }
+      ]
+    },
+    {
+      "table": "project_cloud_removal",
+      "scope": "project-direct",
+      "disposition": "exclude",
+      "reason": "Only the device initiating cloud removal keeps a local project replica.",
+      "fields": [
+        {
+          "field": "completed_at",
+          "classification": "device-local",
+          "disposition": "exclude",
+          "reason": "The removal hold and confirmation apply to this installation."
+        },
+        {
+          "field": "project_id",
+          "classification": "device-local",
+          "disposition": "exclude",
+          "reason": "The removal hold and confirmation apply to this installation."
         }
       ]
     },

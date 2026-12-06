@@ -14,6 +14,7 @@ import { ProjectPickerView } from '../src/renderer/views/ProjectPickerView';
 import { MobileDock } from '../src/renderer/shells/mobile/desk/MobileDock';
 import { MobileSettingsView } from '../src/renderer/shells/mobile/standalone/MobileSettingsView';
 import { useNotificationStore } from '../src/renderer/store/notification-store';
+import { useAuthStore } from '../src/renderer/store/auth';
 import type { MobilePaper } from '../src/renderer/shells/mobile/workspace/mobile-workspace-session';
 
 const params = new URLSearchParams(location.search);
@@ -21,6 +22,7 @@ const compact = !params.has('desktop');
 document.documentElement.dataset.shellMode = compact ? 'mobile' : 'desktop';
 document.documentElement.classList.toggle('dark', params.has('dark'));
 setI18nLocale(params.has('german') ? 'de' : 'zh-CN');
+if (params.has('cloud-removal')) useAuthStore.setState({ hostedStatus: 'connected' });
 
 if (params.has('notifications')) {
   const { ingest } = useNotificationStore.getState();

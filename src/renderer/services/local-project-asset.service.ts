@@ -105,7 +105,7 @@ export async function prepareLocalProjectAsset(
       );
       if (failedWrite) throw failedWrite.reason;
       const source = (writes[0] as PromiseFulfilledResult<{ sizeBytes: number }>).value;
-      await assertHostedQuotaAllows(source.sizeBytes);
+      await assertHostedQuotaAllows(source.sizeBytes, undefined, input.projectId);
       const asset: ProjectAsset = {
         id: assetId,
         projectId: input.projectId,
@@ -151,7 +151,7 @@ export async function prepareLocalProjectAsset(
     );
     if (failedWrite) throw failedWrite.reason;
     const source = (writes[0] as PromiseFulfilledResult<{ sizeBytes: number }>).value;
-    await assertHostedQuotaAllows(source.sizeBytes);
+    await assertHostedQuotaAllows(source.sizeBytes, undefined, input.projectId);
     const asset: ProjectAsset = {
       id: assetId,
       projectId: input.projectId,

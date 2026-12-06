@@ -1775,6 +1775,14 @@
     }
   },
   "projectPicker": {
+    "cloudRemoval": {
+      "missingAssets": "Auf diesem Gerät fehlen Originaldateien. Laden Sie sie herunter oder stellen Sie sie wieder her, bevor Sie die Cloud-Kopie entfernen.",
+      "action": "Cloud-Kopie entfernen",
+      "title": "Cloud-Kopie von {{name}} entfernen?",
+      "body": "Dieses Gerät behält das Buch und seine Anhänge und synchronisiert es nicht mehr. Andere synchronisierte Geräte entfernen ihre Kopien, sobald sie wieder online sind.",
+      "pending": "Entfernung aus der Cloud ausstehend",
+      "completed": "Nur auf diesem Gerät"
+    },
     "bookTransfer": {
       "exportFailedTitle": "Export nicht möglich",
       "importFailedTitle": "Import nicht möglich",

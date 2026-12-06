@@ -1779,6 +1779,14 @@
     }
   },
   "projectPicker": {
+    "cloudRemoval": {
+      "missingAssets": "Faltan algunos archivos adjuntos originales en este dispositivo. Descárgalos o restáuralos antes de eliminar la copia de la nube.",
+      "action": "Eliminar copia de la nube",
+      "title": "¿Eliminar la copia de {{name}} de la nube?",
+      "body": "Este dispositivo conserva el libro y sus archivos adjuntos y deja de sincronizarlos. Los demás dispositivos sincronizados eliminan sus copias al volver a conectarse.",
+      "pending": "Eliminación de la nube pendiente",
+      "completed": "Solo en este dispositivo"
+    },
     "bookTransfer": {
       "exportFailedTitle": "No se pudo exportar",
       "importFailedTitle": "No se pudo importar",

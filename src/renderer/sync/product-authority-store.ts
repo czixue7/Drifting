@@ -1,8 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { getDb, getDbIfInitialized, type DbClient } from '../lib/db';
 import { events } from '../lib/events';
 import {
+  ProjectCloudRemovalTable,
   SyncAppAuthorityTable,
   SyncConnectAttemptTable,
   SyncProviderBindingTable,
@@ -119,7 +120,8 @@ export class ProductSyncAuthorityStore {
           const activeSyncGenerations = await tx
             .select({ syncGenerationId: SyncGenerationTable.syncGenerationId })
             .from(SyncGenerationTable)
-            .where(eq(SyncGenerationTable.status, 'active'));
+            .leftJoin(ProjectCloudRemovalTable, eq(ProjectCloudRemovalTable.projectId, SyncGenerationTable.projectId))
+            .where(and(eq(SyncGenerationTable.status, 'active'), isNull(ProjectCloudRemovalTable.projectId)));
           const bindings = await tx
             .select({ syncGenerationId: SyncProviderBindingTable.syncGenerationId, state: SyncProviderBindingTable.state })
             .from(SyncProviderBindingTable);

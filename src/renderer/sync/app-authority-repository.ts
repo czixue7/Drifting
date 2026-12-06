@@ -3,6 +3,7 @@ import { v7 as uuidv7 } from 'uuid';
 
 import { getDb, type DbClient, type DbExecutor, type DbTransaction } from '../lib/db';
 import {
+  ProjectCloudRemovalTable,
   SyncAppAuthorityTable,
   SyncChangeSetTable,
   SyncConnectAttemptTable,
@@ -199,7 +200,8 @@ async function listActiveSyncGenerations(executor: DbExecutor): Promise<ActiveSy
       generationNumber: SyncGenerationTable.generationNumber,
     })
     .from(SyncGenerationTable)
-    .where(eq(SyncGenerationTable.status, 'active'));
+    .leftJoin(ProjectCloudRemovalTable, eq(ProjectCloudRemovalTable.projectId, SyncGenerationTable.projectId))
+    .where(and(eq(SyncGenerationTable.status, 'active'), isNull(ProjectCloudRemovalTable.projectId)));
 }
 
 /**
@@ -239,6 +241,11 @@ export async function stagePendingProviderBindingForNewSyncGenerationInTransacti
 ): Promise<boolean> {
   const authority = await readAuthority(tx);
   if (authority.transitionState !== 'stable' || authority.mode === 'local') return false;
+  const [excluded] = await tx.select({ projectId: ProjectCloudRemovalTable.projectId })
+    .from(ProjectCloudRemovalTable)
+    .innerJoin(SyncGenerationTable, eq(SyncGenerationTable.projectId, ProjectCloudRemovalTable.projectId))
+    .where(eq(SyncGenerationTable.syncGenerationId, input.syncGenerationId));
+  if (excluded) return false;
   const [account] = await tx
     .select()
     .from(SyncProviderAccountTable)
@@ -877,10 +884,12 @@ export function createSyncAppAuthorityRepository(
           eq(SyncProviderBindingTable.providerAccountId, SyncProviderAccountTable.id),
         )
         .innerJoin(SyncGenerationTable, eq(SyncProviderBindingTable.syncGenerationId, SyncGenerationTable.syncGenerationId))
+        .leftJoin(ProjectCloudRemovalTable, eq(ProjectCloudRemovalTable.projectId, SyncGenerationTable.projectId))
         .where(
           and(
             eq(SyncGenerationTable.status, 'active'),
             eq(SyncProviderBindingTable.state, 'ready'),
+            isNull(ProjectCloudRemovalTable.projectId),
           ),
         );
       return Promise.all(rows.map(async (row) => {

@@ -25,4 +25,5 @@ export type ProjectSummary = Project & {
   stats: ProjectStats;
   cover: ProjectCover;
   source: 'local';
+  cloudRemoval?: 'pending' | 'completed';
 };

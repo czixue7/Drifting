@@ -1773,6 +1773,14 @@
     }
   },
   "projectPicker": {
+    "cloudRemoval": {
+      "missingAssets": "这台设备缺少部分附件原件。请先下载或恢复这些附件，再移除云端副本。",
+      "action": "移除云端副本",
+      "title": "移除《{{name}}》的云端副本？",
+      "body": "这台设备会保留作品及附件，并停止同步这本书。其他同步设备联网后将移除这本书的同步副本。",
+      "pending": "云端移除待完成",
+      "completed": "仅本机"
+    },
     "bookTransfer": {
       "exportFailedTitle": "无法导出",
       "importFailedTitle": "无法导入",

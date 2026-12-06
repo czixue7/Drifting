@@ -1,5 +1,6 @@
 export function projectDeletionErrorKey(error: unknown): string {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
+  if (code === 'missing-assets') return 'projectPicker.cloudRemoval.missingAssets';
   if (code === 'connect') return 'projectPicker.delete.connectRequired';
   if (code === 'account' || code === 'needs-reauth' || code === 'INVALID_GENERATION')
     return 'projectPicker.delete.accountRequired';

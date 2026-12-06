@@ -74,6 +74,7 @@ const APPLICATION_TABLES = [
   'plot_grid_row',
   'project',
   'project_asset',
+  'project_cloud_removal',
   'storylines',
   'sync_app_authority',
   'sync_apply_receipt',
@@ -234,8 +235,8 @@ describe('product file-backed migration acceptance', () => {
     const journal = JSON.parse(
       readFileSync(new URL('meta/_journal.json', DRIZZLE_DIRECTORY), 'utf8'),
     ) as { entries: Array<{ idx: number; tag: string; when: number }> };
-    expect(journal.entries).toHaveLength(19);
-    expect(journal.entries[18]?.tag).toBe('0018_retire_review_mode');
+    expect(journal.entries).toHaveLength(20);
+    expect(journal.entries[19]?.tag).toBe('0019_project_cloud_removal');
     expect(journal.entries[17]?.tag).toBe('0017_retire_goal_route_and_sdk_session');
     expect(journal.entries[16]?.tag).toBe('0016_writing_day');
     expect(journal.entries[15]?.tag).toBe('0015_library_state');

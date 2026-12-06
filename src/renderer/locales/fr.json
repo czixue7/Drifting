@@ -1779,6 +1779,14 @@
     }
   },
   "projectPicker": {
+    "cloudRemoval": {
+      "missingAssets": "Certaines pièces jointes originales manquent sur cet appareil. Téléchargez-les ou restaurez-les avant de retirer la copie du nuage.",
+      "action": "Retirer la copie du nuage",
+      "title": "Retirer la copie de {{name}} du nuage ?",
+      "body": "Cet appareil conserve le livre et ses pièces jointes et arrête leur synchronisation. Les autres appareils synchronisés retirent leurs copies à la reconnexion.",
+      "pending": "Retrait du nuage en attente",
+      "completed": "Sur cet appareil uniquement"
+    },
     "bookTransfer": {
       "exportFailedTitle": "Exportation impossible",
       "importFailedTitle": "Importation impossible",
