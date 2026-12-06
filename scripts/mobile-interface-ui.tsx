@@ -15,6 +15,10 @@ import { MobileDock } from '../src/renderer/shells/mobile/desk/MobileDock';
 import { MobileSettingsView } from '../src/renderer/shells/mobile/standalone/MobileSettingsView';
 import { useNotificationStore } from '../src/renderer/store/notification-store';
 import { useAuthStore } from '../src/renderer/store/auth';
+import { useProjectStore } from '../src/renderer/store/project-store';
+import { useDataStore } from '../src/renderer/store/data-store';
+import { ProjectDashboard } from '../src/renderer/views/ProjectDashboard';
+import { WorkspaceNavigationProvider } from '../src/renderer/features/workspace/navigation/WorkspaceNavigationContext';
 import type { MobilePaper } from '../src/renderer/shells/mobile/workspace/mobile-workspace-session';
 
 const params = new URLSearchParams(location.search);
@@ -23,6 +27,19 @@ document.documentElement.dataset.shellMode = compact ? 'mobile' : 'desktop';
 document.documentElement.classList.toggle('dark', params.has('dark'));
 setI18nLocale(params.has('german') ? 'de' : 'zh-CN');
 if (params.has('cloud-removal')) useAuthStore.setState({ hostedStatus: 'connected' });
+if (params.has('project-home')) {
+  const projectId = 'synthetic-home';
+  const at = '2026-12-01T00:00:00.000Z';
+  useProjectStore.getState().setCurrentProject({
+    id: projectId, userId: useAuthStore.getState().user.id, name: '灯塔尽头的来信',
+    summary: '', kvJson: '[]', storylineTemplateKvJson: '[]', createdAt: at, updatedAt: at,
+  });
+  useDataStore.setState({ bookNodes: [{
+    id: 'chapter-5', projectId, kind: 'chapter', title: '第五章 · 夜潮', summary: '',
+    narrativeOrder: null, driftGroupId: null, position: { x: 0, y: 0 }, wordCount: 0,
+    createdAt: at, updatedAt: at, bookOrder: 5, writingStatus: 'draft',
+  }] });
+}
 
 if (params.has('notifications')) {
   const { ingest } = useNotificationStore.getState();
@@ -82,10 +99,24 @@ export function OpenedBook(): ReactNode {
   return <p id="opened-book">{useLocation().pathname}</p>;
 }
 
+function ProjectHomeFixture() {
+  return (
+    <WorkspaceNavigationProvider navigator={{
+      projectId: 'synthetic-home', open: () => {}, activate: () => {},
+      showProjectHome: () => {}, leaveDeletedTarget: () => {},
+    }}>
+      <div className="m-root" data-stage="home">
+        <div className="m-paper" style={{ bottom: 0 }}><ProjectDashboard /></div>
+      </div>
+    </WorkspaceNavigationProvider>
+  );
+}
+
 createRoot(document.getElementById('root')!).render(
   <MemoryRouter initialEntries={[params.has('settings') ? '/settings' : '/']}>
     <Routes>
-      <Route path="/" element={params.has('dock') ? <DockFixture /> : <ProjectPickerView compact={compact} />} />
+      <Route path="/" element={params.has('project-home') ? <ProjectHomeFixture />
+        : params.has('dock') ? <DockFixture /> : <ProjectPickerView compact={compact} />} />
       <Route path="/settings" element={<MobileSettingsView />} />
       <Route path="/project/:id" element={<OpenedBook />} />
     </Routes>

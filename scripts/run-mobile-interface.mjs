@@ -105,9 +105,9 @@ try {
     check();
   })`);
   const settle = () => evaluate('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
-  const open = async (width, query, ready) => {
+  const open = async (width, query, ready, height = 820) => {
     const mobile = width < 1000;
-    await client.Emulation.setDeviceMetricsOverride({ width, height: 820, deviceScaleFactor: 1, mobile });
+    await client.Emulation.setDeviceMetricsOverride({ width, height, deviceScaleFactor: 1, mobile });
     await client.Emulation.setTouchEmulationEnabled({ enabled: mobile });
     await client.Emulation.setEmulatedMedia({ features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     const loaded = client.Page.loadEventFired();
@@ -362,6 +362,42 @@ try {
   assert.equal(await evaluate("document.querySelector('.pp-mobile-menu').textContent.includes('移除云端副本')"), false);
   samples.push({ screen: 'cloud-removal', width: 320, ...removalDialog, cancelSendsNothing: true,
     confirmationTargetsSelectedBook: true, localOnlyStatus: true, repeatActionHidden: true });
+
+  for (const [width, height] of [[320, 640], [360, 640], [430, 820]]) {
+    const dark = width !== 320;
+    await open(width, dark ? '?project-home&dark' : '?project-home', '.home-create__tile', height);
+    const home = await evaluate(`(() => {
+      const find = selector => document.querySelector(selector);
+      const rect = selector => find(selector).getBoundingClientRect();
+      const caption = rect('.dash-title__main .dash-ro');
+      const views = rect('.dash-title__views');
+      const dockStart = innerHeight - 54;
+      return {
+        titleSize: parseFloat(getComputedStyle(find('.dash-title__name')).fontSize),
+        groupGap: parseFloat(getComputedStyle(find('.dash__inner')).rowGap),
+        captionSharesViewRow: caption.top < views.bottom && caption.bottom > views.top && caption.right <= views.left,
+        createColumns: getComputedStyle(find('.home-create--tiles')).gridTemplateColumns.split(' ').length,
+        createFitsAboveDock: rect('.home-create--tiles').bottom < dockStart,
+        touchTargets: ['.dash-title__views button', '.dash-continue', '.home-create__tile']
+          .every(selector => rect(selector).height >= 44),
+        overflow: find('.dash').scrollWidth > innerWidth,
+      };
+    })()`);
+    await screenshot(`project-home-${width}`);
+    if (home.overflow) {
+      const excess = await evaluate(`Array.from(document.querySelectorAll('.dash *')).filter(node =>
+        node.getBoundingClientRect().right > innerWidth + 1).slice(0, 10).map(node => [node.className, node.getBoundingClientRect().right])`);
+      assert.fail(JSON.stringify(excess));
+    }
+    assert.deepEqual(home, { titleSize: 24, groupGap: 16, captionSharesViewRow: true,
+      createColumns: 3, createFitsAboveDock: true, touchTargets: true, overflow: false });
+    await tap('.dash-title__views button', '设定');
+    await waitFor('.dash-title__views button[aria-checked=true]');
+    assert.equal(await evaluate("document.querySelector('.dash-title__views button[aria-checked=true]').textContent.trim()"), '设定');
+    await tap('.dash-title__views button', '概览');
+    await waitFor('.home-create__tile');
+    samples.push({ screen: 'project-home', width, height, theme: dark ? 'dark' : 'light', ...home, settingsRoundTrip: true });
+  }
 
   assert.deepEqual(errors, []);
   writeFileSync('docs/qa/mobile-interface-browser.json', JSON.stringify({

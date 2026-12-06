@@ -23,6 +23,11 @@ Opening a project mounts `MobileAppShell`: `ProjectRuntimeProvider`, then
 `MobileDesk` (`src/renderer/shells/mobile/desk/MobileDesk.tsx`).
 Only the active paper mounts a full editor.
 
+On mobile Project Home, the overview/settings switch shares the book
+caption's row. A 24 px title, 16 px section rhythm and a three-column
+creation grid keep the work and its actions in view together. The switch,
+continue row and creation buttons retain 44 px touch targets.
+
 This is verified in the iOS Simulator through the frontend debug bridge
 (synthetic DOM input) and by source and unit tests. It is not a claim about
 physical-device appearance or feel: native keyboard geometry (the keyboard bar

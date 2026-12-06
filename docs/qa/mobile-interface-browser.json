@@ -150,6 +150,48 @@
       "confirmationTargetsSelectedBook": true,
       "localOnlyStatus": true,
       "repeatActionHidden": true
+    },
+    {
+      "screen": "project-home",
+      "width": 320,
+      "height": 640,
+      "theme": "light",
+      "titleSize": 24,
+      "groupGap": 16,
+      "captionSharesViewRow": true,
+      "createColumns": 3,
+      "createFitsAboveDock": true,
+      "touchTargets": true,
+      "overflow": false,
+      "settingsRoundTrip": true
+    },
+    {
+      "screen": "project-home",
+      "width": 360,
+      "height": 640,
+      "theme": "dark",
+      "titleSize": 24,
+      "groupGap": 16,
+      "captionSharesViewRow": true,
+      "createColumns": 3,
+      "createFitsAboveDock": true,
+      "touchTargets": true,
+      "overflow": false,
+      "settingsRoundTrip": true
+    },
+    {
+      "screen": "project-home",
+      "width": 430,
+      "height": 820,
+      "theme": "dark",
+      "titleSize": 24,
+      "groupGap": 16,
+      "captionSharesViewRow": true,
+      "createColumns": 3,
+      "createFitsAboveDock": true,
+      "touchTargets": true,
+      "overflow": false,
+      "settingsRoundTrip": true
     }
   ],
   "limitations": [

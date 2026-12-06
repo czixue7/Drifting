@@ -158,19 +158,17 @@
   min-height: 0;
 }
 
-.m-paper .editor-scroll,
-.m-paper .dash {
+.m-paper .editor-scroll {
   padding-bottom: calc(var(--m-foot) + 88px);
   scroll-padding-bottom: calc(var(--m-foot) + 88px);
   overscroll-behavior-y: contain;
-}
-
-.m-paper .editor-scroll {
   padding-top: calc(var(--m-safe-top) + 8px);
 }
 
 .m-paper .dash {
-  padding-top: calc(var(--m-safe-top) + 8px);
+  padding-top: var(--m-safe-top);
+  scroll-padding-bottom: calc(var(--m-foot) + 12px);
+  overscroll-behavior-y: contain;
 }
 
 /* The paper's page fills the phone: its gutters are the paper's own. */
@@ -732,23 +730,103 @@
 
 /* ── Project Home on a phone ──────────────────────────────────────── */
 .m-paper .dash__inner {
-  gap: 34px;
-  padding: 8px 20px calc(var(--m-foot) + 150px);
+  gap: 16px;
+  padding: 4px var(--m-gutter) calc(var(--m-foot) + 12px);
 }
 
-/* The title gets the whole width; the overview/settings switch sits above it. */
+.m-paper .dash-stage:has(.dash-float) .dash__inner {
+  padding-bottom: calc(var(--m-foot) + 96px);
+}
+
+/* The view switch shares the caption's row. The editable title keeps its full width. */
 .m-paper .dash-title__top {
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.m-paper .dash-title__main {
+  display: contents;
 }
 
 .m-paper .dash-title__views {
-  order: -1;
-  align-self: flex-end;
+  grid-area: 1 / 2;
+  margin-top: 0;
+}
+
+.m-paper .dash-title__views .glass-slider__option {
+  min-height: var(--ui-row-height);
+  font-size: var(--ui-font-caption);
 }
 
 .m-paper .dash-title__name {
-  font-size: 30px;
+  grid-column: 1 / -1;
+  min-width: 0;
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+.m-paper .dash-title__readouts {
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.m-paper .dash-progress {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.m-paper .dash-sec {
+  gap: 4px;
+}
+
+.m-paper .dash-sec__head {
+  gap: 4px;
+}
+
+.m-paper .dash-sec__title {
+  font-size: var(--ui-font-secondary);
+}
+
+.m-paper .dash-text-button {
+  min-height: var(--ui-row-height);
+  font-size: var(--ui-font-caption);
+  color: var(--ui-text-muted);
+}
+
+.m-paper .dash-continue {
+  min-height: var(--ui-row-height);
+  justify-content: center;
+  padding-block: 6px;
+}
+
+.m-paper .home-create--tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-inline: 0;
+}
+
+.m-paper .home-create__tile {
+  flex-direction: row;
+  gap: 4px;
+  height: var(--ui-row-height);
+  font-size: var(--ui-font-caption);
+}
+
+.m-paper .home-create__tile .kind-mark {
+  transform: none;
+}
+
+.m-paper .home-create--tiles .home-create__slot:nth-child(3n + 1) > .home-create__picks {
+  left: 0;
+  transform: none;
+}
+
+.m-paper .home-create--tiles .home-create__slot:nth-child(3n) > .home-create__picks {
+  right: 0;
+  left: auto;
+  transform: none;
 }
 
 /* A finger never needs the keyboard's focus ring; a hardware keyboard's
