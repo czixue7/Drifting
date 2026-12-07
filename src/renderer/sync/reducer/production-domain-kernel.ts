@@ -1086,9 +1086,16 @@ async function upsertLifecycleLive(
     case 'comment':
       await context.tx.insert(CommentTable).values({ id: effect.target.id, projectId: context.changeSet.projectId, kind: seed.kind as string, targetKind: (seed.targetKind as string | null | undefined) ?? null, targetId: (seed.targetId as string | null | undefined) ?? null, targetBlockId: (seed.targetBlockId as string | null | undefined) ?? null, anchorJson: (seed.anchorJson as string | undefined) ?? '{}', authorKind: (seed.authorKind as string | undefined) ?? 'user', authorId: (seed.authorId as string | null | undefined) ?? null, authorName: (seed.authorName as string | null | undefined) ?? null, bodyJson: seed.bodyJson as string, status: (seed.status as string | undefined) ?? 'open', priority: (seed.priority as string | null | undefined) ?? null, source: (seed.source as string | undefined) ?? 'manual', metadataJson: (seed.metadataJson as string | null | undefined) ?? null, targetBlockIdsJson: (seed.targetBlockIdsJson as string | undefined) ?? '[]', resolvedAt: (seed.resolvedAt as string | null | undefined) ?? null, createdAt: seed.createdAt as string, updatedAt: seed.updatedAt as string }).onConflictDoNothing();
       return;
-    case 'comment-action':
+    case 'comment-action': {
+      const parent = effectsForEntity(context.effects, 'comment', seed.commentId as string);
+      // A late action can survive independently in the journal after its
+      // parent was purged. The comment purge owns the domain-row cascade.
+      if (parent.some((effect) => effect.type === 'entity.lifecycle' && effect.status === 'purged')) {
+        return;
+      }
       await context.tx.insert(CommentActionTable).values({ id: effect.target.id, projectId: context.changeSet.projectId, commentId: seed.commentId as string, kind: seed.kind as string, label: (seed.label as string | null | undefined) ?? null, payloadJson: (seed.payloadJson as string | undefined) ?? '{}', status: (seed.status as string | undefined) ?? 'pending', resultJson: (seed.resultJson as string | null | undefined) ?? null, createdByKind: (seed.createdByKind as string | undefined) ?? 'user', createdById: (seed.createdById as string | null | undefined) ?? null, createdAt: seed.createdAt as string, updatedAt: seed.updatedAt as string, appliedAt: (seed.appliedAt as string | null | undefined) ?? null }).onConflictDoNothing();
       return;
+    }
     case 'agent-memory':
       await context.tx.insert(AgentMemoryTable).values({ id: effect.target.id, projectId: context.changeSet.projectId, kind: seed.kind as string, body: seed.body as string, targetKind: (seed.targetKind as string | null | undefined) ?? null, targetId: (seed.targetId as string | null | undefined) ?? null, targetBlockId: (seed.targetBlockId as string | null | undefined) ?? null, source: (seed.source as string | undefined) ?? 'agent', originRef: (seed.originRef as string | null | undefined) ?? null, status: (seed.status as string | undefined) ?? 'pending', supersedesId: (seed.supersedesId as string | null | undefined) ?? null, deletedAt: (seed.deletedAt as string | null | undefined) ?? null, createdAt: seed.createdAt as string, updatedAt: seed.updatedAt as string }).onConflictDoNothing();
       return;

@@ -248,6 +248,10 @@ transfer failures separately. A failed native attachment transfer discards
 its staging object, and a completed transfer is validated against the actual
 byte count returned by the native download.
 
+Journal replay retains late comment actions in sync history when their
+parent has a permanent deletion marker. The client leaves those actions
+out of the local comment table and continues applying subsequent changes.
+
 First-time device identity creation publishes the flushed marker with an
 atomic rename. Android serializes creation in its application process.
 Desktop clients use an OS file lock. Restore can retry an interrupted first

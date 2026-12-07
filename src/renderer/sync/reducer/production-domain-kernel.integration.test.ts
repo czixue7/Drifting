@@ -1139,6 +1139,37 @@ describe('production SyncDomainMaterializationKernel on file-backed SQLite', () 
     ]));
   });
 
+  it('advances replay past a late comment action whose parent was already purged', async () => {
+    const db = await createDatabase();
+    const commentId = 'purged-comment';
+    const actionId = 'late-comment-action';
+    const seed = {
+      kind: 'todo', targetKind: 'node', targetId: NODE_ID,
+      bodyJson: '{"type":"doc","content":[]}', createdAt: NOW, updatedAt: NOW,
+    };
+    await apply(db, await changeSet(1, [{
+      action: 'entity.create', kind: 'comment', id: commentId, payload: { seed },
+    }]));
+    expect(await db.select({ id: CommentTable.id }).from(CommentTable)).toEqual([{ id: commentId }]);
+    await apply(db, await changeSet(2, [{
+      action: 'entity.purge', kind: 'comment', id: commentId, payload: {},
+    }]));
+    const lateAction = await apply(db, await changeSet(3, [{
+      action: 'entity.create', kind: 'comment-action', id: actionId,
+      payload: { seed: { commentId, kind: 'start_agent_task', createdAt: NOW, updatedAt: NOW } },
+    }]));
+    expect(lateAction.conflicts).toEqual([]);
+    expect(await db.select().from(CommentActionTable).where(eq(CommentActionTable.id, actionId))).toEqual([]);
+    expect(await db.select({ state: SyncEntityLifecycleTable.state }).from(SyncEntityLifecycleTable)
+      .where(eq(SyncEntityLifecycleTable.entityId, actionId))).toEqual([{ state: 'live' }]);
+
+    const nextId = 'comment-after-late-action';
+    await apply(db, await changeSet(4, [{
+      action: 'entity.create', kind: 'comment', id: nextId, payload: { seed },
+    }]));
+    expect(await db.select({ id: CommentTable.id }).from(CommentTable)).toEqual([{ id: nextId }]);
+  });
+
   it('keeps restored Yjs and asset ownership when late incarnation-zero operations arrive', async () => {
     const db = await createDatabase();
     const elementId = 'restored-external-owner';
