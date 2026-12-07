@@ -35,6 +35,11 @@ afterEach(() => {
 });
 
 describe('mobile Tauri environment', () => {
+  it('forwards Android window resume to the renderer lifecycle', () => {
+    const native = readFileSync('src-tauri/src/lib.rs', 'utf8');
+    expect(native).toMatch(/#\[cfg\(target_os = "android"\)\]\s+if let WindowEvent::Resumed = _event \{\s+let _ = _window\.emit\(\s+LIFECYCLE_EVENT,\s+LifecyclePayload \{\s+event: "resumed"/u);
+  });
+
   it('enables Android Hosted explicitly and allows the exact HTTPS origin in both CSPs', () => {
     const envFile = localEnv('VITE_LOCAL_ONLY_MODE=true\nVITE_API_BASE_URL=http://localhost:3000\n');
     const NDK_HOME = temporaryDirectory();

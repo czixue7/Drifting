@@ -491,6 +491,22 @@ pub fn run() {
                 );
             }
 
+            // Android's activity resume arrives as a window event. A
+            // suspended sync coordinator must resume on that same lifecycle.
+            #[cfg(target_os = "android")]
+            if let WindowEvent::Resumed = _event {
+                let _ = _window.emit(
+                    LIFECYCLE_EVENT,
+                    LifecyclePayload {
+                        event: "resumed",
+                        request_id: None,
+                        deadline_ms: None,
+                        reason: None,
+                        confirmation_required: false,
+                    },
+                );
+            }
+
             #[cfg(desktop)]
             if let WindowEvent::CloseRequested { api, .. } = _event {
                 let coordinator = _window

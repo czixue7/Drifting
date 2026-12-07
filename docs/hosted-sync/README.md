@@ -202,7 +202,9 @@ in to the same verified account resumes authentication-blocked generations.
 Another account is rejected while the library owns the current Hosted authority;
 on the desktop signing in with another account opens that account's library
 instead, so the check is a safeguard.
-Pause/resume applies to the active project bindings. Disconnect first uploads
+Pause/resume applies to the active project bindings. On Android, returning to
+the activity resumes the client scheduler after a background suspend so it
+can continue applying downloaded changes. Disconnect first uploads
 what only this Mac holds (this installation's change sets no published segment
 covers, and verified blobs the provider lacks), showing how many remain; it does
 not wait for downloads, and **Disconnect now** stops waiting and leaves the rest
