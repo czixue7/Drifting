@@ -247,7 +247,8 @@ its staging object, and a completed transfer is validated against the actual
 byte count returned by the native download.
 
 First-time device identity creation publishes the flushed marker with an
-atomic rename under an OS file lock. Restore can retry an interrupted first
+atomic rename. Android serializes creation in its application process.
+Desktop clients use an OS file lock. Restore can retry an interrupted first
 creation using the same library. Existing valid markers retain their identity,
 and an unreadable marker is preserved for recovery. Identity errors distinguish
 the native bridge, app directory, marker reads, storage, and randomness.

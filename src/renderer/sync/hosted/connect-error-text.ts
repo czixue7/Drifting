@@ -44,7 +44,7 @@ export function hostedConnectFailureCode(error: unknown): string | null {
       'feature' in error && error.feature === 'sync_installation_identity') return 'DEVICE-IDENTITY-IPC';
   if (error.name === 'PlatformCommandError' &&
       'command' in error && error.command === 'sync_installation_identity') {
-    return error.message.match(/: (DEVICE-IDENTITY-(?:PATH|READ|STORAGE|RANDOM|WORKER))$/u)?.[1]
+    return error.message.match(/: (DEVICE-IDENTITY-(?:PATH|READ|STORAGE|RANDOM|WORKER|CREATE|WRITE|PUBLISH))$/u)?.[1]
       ?? 'DEVICE-IDENTITY-IPC';
   }
   const code = 'code' in error ? error.code : error.message;

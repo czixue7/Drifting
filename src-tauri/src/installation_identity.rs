@@ -6,7 +6,10 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 const FILE_NAME: &str = "sync-installation-v2.json";
+#[cfg(not(target_os = "android"))]
 const LOCK_NAME: &str = "sync-installation-v2.lock";
+#[cfg(any(target_os = "android", test))]
+static ANDROID_IDENTITY_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -57,6 +60,7 @@ fn read_existing(path: &Path) -> Result<Option<String>, String> {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn load_or_create(root: &Path) -> Result<String, String> {
     let path = root.join(FILE_NAME);
     if let Some(id) = read_existing(&path)? {
@@ -79,9 +83,32 @@ fn load_or_create(root: &Path) -> Result<String, String> {
         return Ok(id);
     }
 
+    create_identity(root, &path)
+}
+
+#[cfg(target_os = "android")]
+use load_or_create_android as load_or_create;
+
+#[cfg(any(target_os = "android", test))]
+fn load_or_create_android(root: &Path) -> Result<String, String> {
+    // The Android manifest runs the Tauri activity in one app process.
+    // Serialize first creation there without requiring a filesystem lock.
+    let _guard = ANDROID_IDENTITY_LOCK
+        .lock()
+        .map_err(|_| "DEVICE-IDENTITY-WORKER")?;
+    let path = root.join(FILE_NAME);
+    if let Some(id) = read_existing(&path)? {
+        return Ok(id);
+    }
+    drifting_core::file_io::ensure_parent_directory(&path)
+        .map_err(|_| "DEVICE-IDENTITY-STORAGE")?;
+    create_identity(root, &path)
+}
+
+fn create_identity(root: &Path, path: &Path) -> Result<String, String> {
     let id = random_id().map_err(|_| "DEVICE-IDENTITY-RANDOM")?;
     let temporary = root.join(format!(".{id}.tmp"));
-    let result: std::io::Result<()> = (|| {
+    let result: Result<(), &str> = (|| {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -89,19 +116,24 @@ fn load_or_create(root: &Path) -> Result<String, String> {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        let mut file = options.open(&temporary)?;
+        let mut file = options
+            .open(&temporary)
+            .map_err(|_| "DEVICE-IDENTITY-CREATE")?;
         let bytes = serde_json::to_vec(&Identity {
             version: 2,
             installation_id: id.clone(),
-        })?;
-        file.write_all(&bytes)?;
-        file.sync_all()?;
+        })
+        .map_err(|_| "DEVICE-IDENTITY-CREATE")?;
+        file.write_all(&bytes)
+            .map_err(|_| "DEVICE-IDENTITY-WRITE")?;
+        file.sync_all().map_err(|_| "DEVICE-IDENTITY-WRITE")?;
         drop(file);
-        drifting_core::file_io::durable_replace_file(&temporary, &path)
+        drifting_core::file_io::durable_replace_file(&temporary, path)
+            .map_err(|_| "DEVICE-IDENTITY-PUBLISH")
     })();
-    if result.is_err() {
+    if let Err(code) = result {
         let _ = fs::remove_file(temporary);
-        return Err("DEVICE-IDENTITY-STORAGE".into());
+        return Err(code.into());
     }
     Ok(id)
 }
@@ -131,12 +163,13 @@ mod tests {
         assert_ne!(load_or_create(a.path()).unwrap(), id);
     }
 
-    #[test]
-    fn concurrent_first_reads_converge() {
+    fn assert_concurrent_first_reads(
+        load: fn(&Path) -> Result<String, String>,
+    ) -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
         let ids = std::thread::scope(|scope| {
             let threads: Vec<_> = (0..12)
-                .map(|_| scope.spawn(|| load_or_create(dir.path()).unwrap()))
+                .map(|_| scope.spawn(|| load(dir.path()).unwrap()))
                 .collect();
             threads
                 .into_iter()
@@ -144,8 +177,22 @@ mod tests {
                 .collect::<Vec<_>>()
         });
         assert!(ids.iter().all(|id| id == &ids[0]));
+        dir
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn concurrent_first_reads_converge() {
+        let dir = assert_concurrent_first_reads(load_or_create);
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
         assert!(dir.path().join(LOCK_NAME).is_file());
+    }
+
+    #[test]
+    fn android_creates_one_marker_without_a_filesystem_lock() {
+        let dir = assert_concurrent_first_reads(load_or_create_android);
+        assert!(dir.path().join(FILE_NAME).is_file());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]
