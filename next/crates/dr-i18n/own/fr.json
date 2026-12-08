@@ -72,6 +72,17 @@
     "table_delete_col": "Supprimer la colonne",
     "table_delete_row": "Supprimer la ligne"
   },
+  "entryPage": {
+    "weekday": {
+      "sunday": "dimanche",
+      "monday": "lundi",
+      "tuesday": "mardi",
+      "wednesday": "mercredi",
+      "thursday": "jeudi",
+      "friday": "vendredi",
+      "saturday": "samedi"
+    }
+  },
   "entrySnapshot": {
     "empty": "Aucun instantané pour le moment",
     "save": "Enregistrer un instantané",
@@ -127,7 +138,7 @@
           "membership_target_trashed": "Les appartenances aux intrigues supprimées ont été gardées ; à la restauration de l’intrigue, les chapitres reviennent avec elle",
           "multiple_primary_memberships": "Quand il y avait plusieurs intrigues principales, la dernière a été gardée comme dans la version 0.1 ; les autres restent des intrigues",
           "orphan_history_source": "Les instantanés d’éléments supprimés définitivement ont été ignorés",
-          "pin_binding_missing_idea": "Les repères temporels dont l’idée a disparu ou est dans les suppressions récentes ont été gardés, sans lien",
+          "pin_binding_missing_idea": "Les repères d’échelle dont l’idée a disparu ou est dans les suppressions récentes ont été gardés, sans lien",
           "plot_grid_position_key_regenerated": "Les clés de position abîmées du planificateur d’intrigue ont été recréées dans l’ordre de la version 0.1",
           "source_tree_cycle": "Les groupes et dossiers de ressources parents l’un de l’autre ont été séparés à celui de plus petit id et placés au premier niveau",
           "source_tree_missing_parent": "Les groupes et dossiers de ressources dont le parent n’existe plus sont au premier niveau, comme dans la version 0.1",
@@ -142,8 +153,6 @@
           "writing_day_invalid": "Les jours d’écriture dont la date ou l’appareil était illisible n’avaient nulle part où aller et n’ont pas été repris"
         },
         "lossy": {
-          "act_binding_kept_existing_placement": "Les idées liées à un acte avaient déjà une place dans la vue chronologique par défaut ; elle a été conservée, sans être remplacée par l’étendue de l’acte",
-          "act_binding_shared_idea_split": "Une idée était liée à plusieurs actes : le premier acte garde l’idée, les autres ont chacun reçu une nouvelle entrée du même nom sous « 幕 »",
           "align_unsupported": "Le texte justifié a été importé aligné à gauche",
           "built_in_relation_type_dropped": "Le type intégré « Association » n’a pas été importé",
           "comment_action_dropped": "Les actions du {{product}} retiré sur les commentaires (accepter / refuser) ne sont plus importées",
@@ -467,7 +476,7 @@
     "readProjectFailed": "Impossible de lire ce projet.",
     "saveFailed": "Impossible d’enregistrer comme modèle. Réessayez.",
     "structure": "Structure",
-    "timePins": "Repères temporels"
+    "timePins": "Repères d’échelle"
   },
   "relationGraph": {
     "create": "Créer",
@@ -477,6 +486,9 @@
   },
   "settings": {
     "appearance": {
+      "interface_density": "Densité de l’interface",
+      "interface_density_dense": "Plus dense",
+      "interface_density_standard": "Standard",
       "reduce_motion": "Désactiver les animations"
     },
     "editor": {
@@ -490,6 +502,9 @@
         "focusLeftSidebar": {
           "desc": "Parcourez la barre latérale gauche avec les flèches ; appuyez à nouveau ou sur Échap pour revenir à la page",
           "label": "Aller dans la barre latérale gauche"
+        },
+        "newPage": {
+          "desc": "Ouvre la page « Nouveau »"
         }
       }
     },
@@ -549,6 +564,7 @@
     "project_facts": "Informations du projet",
     "search_hint": "Saisissez un mot-clé pour rechercher dans tout le projet",
     "search_placeholder": "Rechercher titres, textes, champs et fichiers…",
+    "single_column": "Revenir à une colonne",
     "swap_split": "Inverser les volets",
     "templates_plain": "Modèles",
     "toggle_comment_marks": "Afficher les marques de commentaire",
@@ -722,12 +738,13 @@
     "bookView": "Vue livre",
     "changeTemplate": "Changer de modèle",
     "childrenEntries": "Entrées en dessous",
-    "collapseTimeline": "Réduire la chronologie des intrigues",
+    "collapseTimeline": "Réduire le panneau inférieur",
+    "compact": "Compact",
     "editTemplate": "Modifier le modèle",
     "entries": "Entrées",
     "entryUntemplated": "Entrée",
     "entry_count": "{{count}} entrées",
-    "expandTimeline": "Développer la chronologie des intrigues",
+    "expandTimeline": "Développer le panneau inférieur",
     "external_unread": "Modifications externes non lues",
     "grid": "Grille",
     "hideOutline": "Masquer la table des matières",
@@ -747,6 +764,10 @@
     "settings": "Réglages",
     "showOutline": "Afficher la table des matières",
     "templates": "Modèles",
+    "toggleBottomPanel": {
+      "desc": "Affiche ou masque le panneau inférieur",
+      "label": "Basculer le panneau inférieur"
+    },
     "trash": "Déplacer vers les suppressions récentes",
     "turnOffLevelBody_one": "{{count}} entrée en dessous sera déplacée vers les suppressions récentes.",
     "turnOffLevelBody_other": "{{count}} entrées en dessous seront déplacées vers les suppressions récentes.",
@@ -766,37 +787,28 @@
     "views": "Vues"
   },
   "v3Timeline": {
-    "actLevelName": "Actes",
-    "addLane": "Ajouter une piste",
     "bindEntry": "Associer une entrée",
     "colorValue": "Valeur de couleur",
     "deleteView": "Supprimer la vue",
     "detachEntry": "Dissocier l’entrée",
     "empty_book_view": "Placez d’abord au moins une entrée dans cette vue",
-    "laneActions": "Actions de piste",
+    "laneNames": "Noms des pistes",
     "laneTrack": "Piste {{name}}",
+    "lanesFrom": "Pistes depuis",
     "locate_current": "Localiser l’entrée actuelle",
     "members": "{{count}} membres",
     "moveDown": "Descendre",
     "moveUp": "Monter",
-    "newActTrack": "Nouvelle piste d’actes",
     "newEntryInLane": "Nouvelle entrée",
     "newLane": "Nouvelle piste",
     "newView": "Nouvelle vue",
     "pin_color": "Couleur",
     "placeEntry": "Placer une entrée",
-    "placementActions": "Actions de placement",
     "removeEntry": "Retirer de la piste",
-    "removeLane": "Retirer de la vue",
     "renamePin": "Renommer le repère d’échelle",
     "renameView": "Renommer la vue",
     "resize": "Ajuster la longueur",
     "ruler": "Règle d’échelle",
-    "section_create": "Créer",
-    "section_existing": "Ajouter des entrées existantes",
-    "selectLane": "Choisir une piste",
-    "setActTrack": "Utiliser comme piste d’actes · {{name}}",
-    "unsetActTrack": "Revenir à une piste normale · {{name}}",
     "view_actions": "Actions de vue",
     "views": "Vues"
   },
@@ -933,7 +945,7 @@
       "closedBody": "Agent se trouve dans la barre latérale droite et peut lire, rechercher et modifier tout le projet. Ouvrez-le ici."
     },
     "create": {
-      "body": "Ce que ce projet peut créer, tel que son modèle de projet le prévoit."
+      "body": "« + » ouvre la page « Nouveau » : créez d’abord une entrée, puis choisissez un modèle sous son titre."
     },
     "home": {
       "body": "La porte vous ramène à cette page ; à sa gauche, tous les projets, et le carillon à sa droite rassemble les notifications."
@@ -948,7 +960,8 @@
       "title": "Panneau gauche"
     },
     "timeline": {
-      "body": "Glisse depuis le bas de la page et range les entrées rattachées par vue."
+      "body": "Glisse depuis le bas de la page et range les entrées rattachées par vue.",
+      "title": "Panneau inférieur"
     }
   }
 }

@@ -1,5 +1,7 @@
 # K6：通用帮手工具与书的结构说明（方案）
 
+> 2026-12-02（`prose.replace` 原样撤销）：作者拍板发布前补齐。`dr-doc` 新增 `InlineRun`、`ProseView::inline_runs(range)` 与 `ProseTxn::replace_inline_runs(range, runs)`（插入后清除继承自前字的 `ExpandType::After` 行内样式，再无损恢复原有行内样式与手动／自动条目链接）；`dr-workspace` 新增内部命令 `prose.restore_span`，`prose.replace` 改用它记录撤销／重做载荷（含原锚点、并发修改冲突检测及恢复目标已彻底清除时报错）。`prose.restore_span` 在 `dr-agent-tools/src/catalog.rs` 显式排除出 Agent 与 MCP 工具目录（`exclusion_v3`），目录快照与注册表快照同步更新。回归：`dr-doc` `inline_runs_and_replace_inline_runs_round_trip_marks_and_block_inherited_styles`、`dr-workspace/tests/prose_links.rs`、`dr-agent-tools/tests/prose_links.rs`。
+
 > 2026-11-24（CM4b 条目模块自定义：Agent 的工具）：照 [custom-modules.md](../custom-modules.md) 第 5、13 节放开 CM1 先关着的自定义模块命令，规则和数据层接口在 [M44](m44-custom-modules.md) 的「Agent 的工具（CM4b）」。
 >
 > - **目录**：我的模块只开 `custom_module.list`、`get`、`create`、`update`、`rename`、`save_as`（`catalog::OPEN_CUSTOM_MODULE_TOOLS`，按名字放行，照项目模板）；`import`、`export`、`remove`、`adopt`（存进我的模块）、`uses`、`sync_copies` 和以后同族的命令（社区）按名字关着，一个理由。条目里的值 `module.read_custom`、`set_custom_value`、`add_custom_item`、`remove_custom_item`、`move_custom_item` 是书一级的命令，照通用规则在目录里。我的模块是书库的东西，`id` 只认 id，不按名字找（`facade_schema_v3` 像 `project_template` 一样跳过 `custom_module`）。
@@ -59,12 +61,14 @@ v3 需要换掉目录内部按种类的命令和解析器：帮手操作条目�
 | 补丁／情节规划模块 | 按条目＋模块读补丁、来源锚点、格子 | 沿用注册的补丁／格子命令，目标加模块；不再假定每章只有一张表 |
 | 关联模块 | 投影此条目的关系和关系类型 | 委托现有全局 `relations`／`relation_types` 命令。关联模块本身不存另一份关系 |
 | 归属 | 读接收层级、成员、主归属及有效性 | 加入、移出、设主归属。归属不改树上住处；是否允许由接收层级的有效设置决定 |
-| 时间线 | 读视图、泳道顺序、成员与本视图的位置、时间钉 | 建／改视图，增减或重排泳道，条目入泳道、定位／改长度、移出，时间钉增删改；均显式指定视图，不从文稿树推算位置 |
+| 时间线 | 读视图、它绑着的层级、泳道（住在那一层里的活条目，照左栏的先后）、成员与本视图的位置、标尺钉 | 建／改视图（名字、绑着的层级、位置、标尺钉），条目入泳道、定位／改长度、移出，标尺钉增删改；均显式指定视图，不从文稿树推算位置 |
 | 项目外对象 | 关系、批注与现有待办入口、素材／素材夹、事实、Project Memory、搜索、历史等 | 保留当前已开放的注册操作，适配条目／模块引用。未登记的能力不因表中出现一个名词就自动补齐 |
 
 ### 住处、归属、时间线分别执行
 
 树上只有一个住处，兄弟先后是文稿顺序。移动住处与加入归属是不同命令；主归属也不等于住处。叶子没有“可属于几处”的开关。接收层级必须收别处条目并允许其模板，泳道层级始终收别处条目。设置解析复用 `BookViewV3::level_settings`／K2 的规范读取结果，顺序为自身覆盖、自己的模板、最近祖先、默认值，模型不自行重算。
+
+**2026-12-04 作者定：视图绑一个层级（推翻这一节里关于「增减／重排泳道」和幕轨的话）。**视图不再自己存一份泳道名单：它存一个绑着的层级，泳道就是住在那一层里的活条目，先后就是左栏里那一层的先后（由 `entry.move` 改）。所以目录里没有「加泳道／拿出泳道」这两件事，换绑走 `timeline_view.put`（`timeline_view.set_level` 仍在排除名单上，理由不变），`timeline_view.list` 读回的 `lanes` 只读。幕不再是泳道：刻度尺上的钉子统一叫**标尺钉**，带 `span` 的是刻度上的一段。把条目挂上一条还没收别处条目的泳道（`timeline_view.place`、`entry.create` 的 `host`）会顺手替它打开「收别处的条目」。规则见 [kernel-v5.md 第 16 节「泳道」「标尺钉」](../kernel-v5.md#泳道)。
 
 泳道成员取全局归属，不取树上的子条目；只有在某视图的泳道中、且在该视图有 placement 的条目才显示。一个条目在同一视图的两条泳道中共用同一位置／长度，在另一视图可以不同。删除最后一个相关泳道归属时，K2 同时处理相应 placement；共享泳道在多个视图里的影响必须出现在受影响集合与回执中，不能假装只改当前视图。时间钉可挂任意条目，不恢复幕轨或“按书序”时间轴。
 

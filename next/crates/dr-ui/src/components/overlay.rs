@@ -398,8 +398,11 @@ impl RenderOnce for Dialog {
         let viewport = window.viewport_size();
         let close = self.on_close.clone();
         let mist = self.on_mist.clone().or_else(|| close.clone());
+        // Where the card was drawn, by its id, for tests (as a button's).
+        let selector = self.id.clone();
         let card = div()
             .id(self.id.clone())
+            .debug_selector(move || selector.to_string())
             .w(px(self.width))
             .max_w(viewport.width - px(32.0))
             .bg(p.desk.solid())
@@ -465,6 +468,7 @@ impl RenderOnce for Dialog {
             .when(!self.body.is_empty(), |el| {
                 el.child(
                     div()
+                        .min_w_0()
                         .flex()
                         .flex_col()
                         .gap(px(space::S4))

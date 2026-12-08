@@ -20,6 +20,7 @@ mod dock;
 pub mod editors;
 mod fill;
 pub mod find;
+mod frozen;
 pub mod immersive;
 mod left_keys;
 mod links;
@@ -48,6 +49,7 @@ use dr_ui::{
     Theme,
     anim::Tween,
     glass::{self, Ground},
+    style::DrStyled as _,
     tokens::motion,
 };
 use gpui::{
@@ -75,8 +77,8 @@ use crate::{Services, Settings, ShellInfo, keymap, menus};
 
 pub use bottom::{BottomLayout, BottomResize};
 pub use chrome::{
-    LEADING_INSET, MOON_DIM, MOON_DISABLED_DIM, MoonLook, TITLEBAR_HEIGHT, TRAFFIC_LIGHT_POSITION,
-    moon_look, place_traffic_lights,
+    CaptionLog, LEADING_INSET, MOON_DIM, MOON_DISABLED_DIM, MoonLook, TITLEBAR_HEIGHT,
+    TRAFFIC_LIGHT_POSITION, moon_look, place_traffic_lights,
 };
 pub use dock::{DOCK_NEW, DOCK_ROW, DockDrag};
 pub use editors::PageEditor;
@@ -86,7 +88,7 @@ pub use sea::{FIRST_RUN_DONE, SeaState};
 pub use sidebar::{
     LeftTab, RightTab, Side, page_hover_card, page_hover_card_keyed, sidebar_page_hover_card,
 };
-pub use stage::EditorLook;
+pub use stage::{EditorLook, NEW_PAGE, SPLIT_SEAM, SPLIT_SEAM_CONTROLS};
 
 /// The 0.1 client's default and minimum window sizes.
 pub const DEFAULT_SIZE: Size<gpui::Pixels> = size(px(1440.), px(900.));
@@ -299,6 +301,18 @@ pub struct Sidebar<T> {
     pub reveal: Tween,
     pub width: f32,
     pub panes: Panes<T>,
+    /// How much of its width the column takes in the row beside the paper,
+    /// when that is not how much of it shows ([`Self::room`]): a fill
+    /// opened over a closed column lies over the paper and leaves the
+    /// paper's room as it was until the fill goes.
+    room: Option<Tween>,
+    /// The room is held where it was while a fill lies over it.
+    room_held: bool,
+    /// How far it is put away for immersive writing, 0–1: it slides out
+    /// and back on the structural motion as it opens and closes, its own
+    /// state untouched (2026-12-06, the author: 「沉浸写作模式的动画没了。应
+    /// 该让左右下有正常的退场进场动画。」; the 0.1 client's 420 ms slide).
+    away: Tween,
 }
 
 impl<T: Copy + PartialEq> Sidebar<T> {
@@ -313,22 +327,87 @@ impl<T: Copy + PartialEq> Sidebar<T> {
             reveal: Tween::still(if saved.open { 1.0 } else { 0.0 }),
             width: saved.width,
             panes: saved.panes.restored(fallback, valid),
+            room: None,
+            room_held: false,
+            away: Tween::still(0.0),
         }
     }
 
-    /// How much of it shows now, 0–1.
-    pub fn shown(&self) -> f32 {
-        self.reveal.value(dr_ui::anim::now())
+    /// How much of it is left out for immersive writing now, 0–1.
+    fn kept(&self) -> f32 {
+        1.0 - self.away.value(dr_ui::anim::now())
     }
 
-    fn set_open(&mut self, open: bool, reduce: bool) {
-        self.open = open;
-        self.reveal.retarget_motion(
-            if open { 1.0 } else { 0.0 },
+    /// Put away for immersive writing, or brought back, on the structural
+    /// motion; whether it is open stays as it was.
+    fn put_away(&mut self, away: bool, reduce: bool) {
+        self.away.retarget_motion(
+            if away { 1.0 } else { 0.0 },
             dr_ui::anim::now(),
             motion::STRUCTURAL,
             reduce,
         );
+    }
+
+    /// How much of it shows now, 0–1.
+    pub fn shown(&self) -> f32 {
+        self.reveal.value(dr_ui::anim::now()) * self.kept()
+    }
+
+    /// How much of its width it takes in the row now, 0–1: the paper has
+    /// the rest. As much as shows, except under a fill opened over the
+    /// closed column (`k4-panel-fill.md`): the fill lies over the paper and
+    /// the room opens only as the fill goes back to the open column.
+    pub fn room(&self) -> f32 {
+        let now = dr_ui::anim::now();
+        match &self.room {
+            Some(room) if self.room_held || !room.settled(now) => room.value(now) * self.kept(),
+            _ => self.shown(),
+        }
+    }
+
+    fn set_open(&mut self, open: bool, reduce: bool) {
+        self.open = open;
+        let now = dr_ui::anim::now();
+        let to = if open { 1.0 } else { 0.0 };
+        self.reveal
+            .retarget_motion(to, now, motion::STRUCTURAL, reduce);
+        if !self.room_held
+            && let Some(room) = &mut self.room
+        {
+            room.retarget_motion(to, now, motion::STRUCTURAL, reduce);
+        }
+    }
+
+    /// A fill is about to open over the column: its room in the row stays
+    /// where it is now.
+    fn hold_room(&mut self) {
+        if !self.room_held {
+            self.room = Some(Tween::still(self.room()));
+            self.room_held = true;
+        }
+    }
+
+    /// The fill over the column went: its room heads for the column's
+    /// state, open or closed, on the structural motion.
+    fn release_room(&mut self, reduce: bool) {
+        if !std::mem::take(&mut self.room_held) {
+            return;
+        }
+        if let Some(room) = &mut self.room {
+            room.retarget_motion(
+                if self.open { 1.0 } else { 0.0 },
+                dr_ui::anim::now(),
+                motion::STRUCTURAL,
+                reduce,
+            );
+        }
+    }
+
+    /// Whether the room is still moving (a frame more is wanted).
+    fn room_moving(&self) -> bool {
+        let now = dr_ui::anim::now();
+        !self.away.settled(now) || self.room.as_ref().is_some_and(|room| !room.settled(now))
     }
 
     fn saved(&self) -> SideLayout<T> {
@@ -367,8 +446,21 @@ pub struct BookLayout {
     /// The Bottom Panel: which pane, its height.
     #[serde(default)]
     pub bottom: BottomLayout,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    /// How each left Tab fills (`crate::v3::tab_fill`). A list or grid kept
+    /// here before 2026-12-04 reads as never chosen.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "crate::v3::tab_fill::lenient_choices"
+    )]
     pub tab_fill_layouts: BTreeMap<String, crate::v3::tab_fill::FillLayout>,
+    /// How each left Tab shows its entries while the column is not filled.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "crate::v3::tab_fill::lenient_choices"
+    )]
+    pub tab_unfilled_layouts: BTreeMap<String, crate::v3::tab_fill::UnfilledLayout>,
 }
 
 /// Where [`Workspace::book_memory`] lives: F2's `local_state` (scope
@@ -513,6 +605,7 @@ pub struct Workspace {
     /// A module of an entry page filling the middle column (CM2).
     module_fill: Option<fill::ModuleFill>,
     tab_fill_layouts: BTreeMap<String, crate::v3::tab_fill::FillLayout>,
+    tab_unfilled_layouts: BTreeMap<String, crate::v3::tab_fill::UnfilledLayout>,
     want_template_structure: bool,
     /// 「新建模板」 while the left column fills and its sidebar is not made
     /// yet: the structure opens a new template in its floating panel.
@@ -520,6 +613,9 @@ pub struct Workspace {
     /// New full-editor pills in this library, until they close.
     created_templates: BTreeMap<EntryTemplateId, CreatedTemplate>,
     hovered_moon: Option<fill::MoonHalf>,
+    /// What a cover can keep as it was (r1206 P, `frozen.rs`): everything
+    /// under Settings, and the row of the paper under a column's fill.
+    frozen: Option<(frozen::Layer, frozen::Layer)>,
     pub settings: Option<Entity<SettingsPanel>>,
     /// M06's search panel, while open.
     pub search: Option<Entity<dr_view_search::SearchPanel>>,
@@ -561,8 +657,14 @@ pub struct Workspace {
     /// made with the workspace, kept while the window lives.
     /// Versioned Project Home; never rendered for a legacy book.
     pub v3_home: Option<AnyView>,
+    /// The 「新建」 page the dock's `+` and ⌘N open (r1204), when one is
+    /// registered ([`pages::set_v3_create`]): made with the workspace, kept
+    /// while the window lives, like [`Self::v3_home`].
+    pub v3_create: Option<AnyView>,
     /// A left press on a drag region that has not moved yet (macOS).
     drag_armed: bool,
+    /// What the caption strips took (macOS; tests read it).
+    caption: chrome::CaptionLog,
     /// Last author keystroke timestamp (`WritingTyped`) for fading `Syncing` mark.
     pub(crate) last_typing_ms: Option<u64>,
     pub(crate) typing_settle_task: Option<Task<()>>,
@@ -704,10 +806,12 @@ impl Workspace {
             fill: Default::default(),
             module_fill: None,
             tab_fill_layouts: BTreeMap::new(),
+            tab_unfilled_layouts: BTreeMap::new(),
             want_template_structure: false,
             want_new_template: false,
             created_templates: BTreeMap::new(),
             hovered_moon: None,
+            frozen: None,
             settings: None,
             search: None,
             composer: None,
@@ -725,7 +829,9 @@ impl Workspace {
             shelf_if_unread: has_shelf && !shelf_first && named.is_none() && !failed,
             shelf_wanted: false,
             v3_home: None,
+            v3_create: None,
             drag_armed: false,
+            caption: chrome::CaptionLog::default(),
             last_typing_ms: None,
             typing_settle_task: None,
             layout_dirty: false,
@@ -736,6 +842,7 @@ impl Workspace {
         ws.restore_layout(cx);
         ws.listen_to_library(cx);
         ws.v3_home = pages::make_v3_home(cx.weak_entity(), window, cx);
+        ws.v3_create = pages::make_v3_create(cx.weak_entity(), window, cx);
         if shelf_first {
             ws.show_shelf(window, cx);
             ws.sea_first_run(window, cx);
@@ -788,6 +895,10 @@ impl Workspace {
             .as_ref()
             .map(|layout| layout.tab_fill_layouts.clone())
             .unwrap_or_default();
+        self.tab_unfilled_layouts = saved
+            .as_ref()
+            .map(|layout| layout.tab_unfilled_layouts.clone())
+            .unwrap_or_default();
         self.bottom.layout = saved.map(|l| l.bottom).unwrap_or_default();
         self.bottom.forget();
         self.read_book_memory(cx);
@@ -798,6 +909,8 @@ impl Workspace {
         self.outline_hidden = outline_hidden;
         self.book_positions = positions;
         self.editors.clear();
+        self.page_panels.clear();
+        self.page_tabs.clear();
         self.v3_sidebar = None;
         self.v3_sidebar_secondary = None;
         self.focused_editor = None;
@@ -874,10 +987,15 @@ impl Workspace {
                         cur_rev
                     );
                 } else {
+                    // The entries' words come from the derived index, not
+                    // the book document: a background catch-up moves them
+                    // at the same revision (r1206 IX).
                     let same_revision = same_book
                         && cur_rev.is_some()
                         && cur_rev == new_rev
-                        && self.book.v3().map(|v| &v.layouts) == book.v3().map(|v| &v.layouts);
+                        && self.book.v3().map(|v| &v.layouts) == book.v3().map(|v| &v.layouts)
+                        && self.book.v3().map(|v| &v.entry_words)
+                            == book.v3().map(|v| &v.entry_words);
                     if book.id != self.book_id {
                         self.book_id = book.id.clone();
                         self.restore_layout(cx);
@@ -897,7 +1015,10 @@ impl Workspace {
                     }
                     for target in &gone {
                         self.nav.forget(target);
-                        self.editors.remove(&target.key());
+                        let key = target.key();
+                        self.editors.remove(&key);
+                        self.page_panels.remove(&key);
+                        self.page_tabs.remove(&key);
                     }
                     let id = book.id.clone();
                     if !same_revision {
@@ -957,8 +1078,11 @@ impl Workspace {
             if matches!(
                 event,
                 WsEvent::Book(_) | WsEvent::Removed(_) | WsEvent::Prose(_) | WsEvent::Layout(_)
-            ) || matches!(event, WsEvent::Local(c) if undo::is_journal_row(c))
-            {
+            ) || matches!(
+                event,
+                WsEvent::Local(c)
+                    if undo::is_journal_row(c) || dr_workspace::caught_up_book(c).is_some()
+            ) {
                 let _ = tx.unbounded_send(event.clone());
             }
         }));
@@ -992,6 +1116,16 @@ impl Workspace {
             match event {
                 WsEvent::Local(c) if undo::is_journal_row(&c) => {
                     journal.extend(c.key.parse::<i64>().ok());
+                }
+                // dr-store's background catch-up indexed documents of the
+                // book that nobody held open (the samples, an imported
+                // project, a restore, a Markdown file written back): the
+                // words the snapshot read from the index are read again,
+                // once a run (r1206 IX). A keystroke's own index is not this.
+                WsEvent::Local(c)
+                    if dr_workspace::caught_up_book(&c) == Some(self.book_id.as_str()) =>
+                {
+                    reload_book = true;
                 }
                 // The lists are the book's content. Writing days and saved
                 // checkpoints live in their own documents (`Stats`,
@@ -1034,6 +1168,8 @@ impl Workspace {
         }
         if book_purged {
             self.editors.clear();
+            self.page_panels.clear();
+            self.page_tabs.clear();
             self.release_words(cx);
             self.focused_editor = None;
             self.book_id.clear();
@@ -1053,7 +1189,10 @@ impl Workspace {
             let prev_editors = self.editors.len();
             for target in &gone {
                 self.nav.forget(target);
-                self.editors.remove(&target.key());
+                let key = target.key();
+                self.editors.remove(&key);
+                self.page_panels.remove(&key);
+                self.page_tabs.remove(&key);
             }
             self.changed(cx);
             if self.editors.len() < prev_editors {
@@ -1230,6 +1369,8 @@ impl Workspace {
         }
         self.store_layout(cx);
         self.editors.clear();
+        self.page_panels.clear();
+        self.page_tabs.clear();
         self.release_words(cx);
         self.focused_editor = None;
         self.set_immersive(false, cx);
@@ -1366,6 +1507,8 @@ impl Workspace {
         self.pending_v3_links.clear();
         self.touched = None;
         self.editors.clear();
+        self.page_panels.clear();
+        self.page_tabs.clear();
         self.v3_sidebar = None;
         self.v3_sidebar_secondary = None;
         self.release_words(cx);
@@ -1383,14 +1526,18 @@ impl Workspace {
         self.shelf = None;
         self.shelf_open = false;
         self.v3_home = None;
+        self.v3_create = None;
         self.companion.borrow_mut().clear();
         self.library_panel.borrow_mut().clear();
         self.relations_panel.borrow_mut().clear();
         self.fill.reset();
+        self.left.release_room(true);
+        self.right.release_room(true);
         self.want_new_template = false;
         self.created_templates.clear();
         self.hovered_moon = None;
         self.tab_fill_layouts.clear();
+        self.tab_unfilled_layouts.clear();
         self.want_template_structure = false;
         self.bottom.forget();
         self.modules.clear();
@@ -1429,6 +1576,7 @@ impl Workspace {
         self.sea_swapped();
         self.listen_to_library(cx);
         self.v3_home = pages::make_v3_home(cx.weak_entity(), window, cx);
+        self.v3_create = pages::make_v3_create(cx.weak_entity(), window, cx);
         if !self.show_shelf(window, cx) {
             let last = Settings::read(cx).last_book().map(str::to_owned);
             if let Some(book) = first_choice(&lib, last.as_deref()) {
@@ -1526,6 +1674,7 @@ impl Workspace {
             book_positions: self.book_positions.clone(),
             bottom: self.bottom.layout.clone(),
             tab_fill_layouts: self.tab_fill_layouts.clone(),
+            tab_unfilled_layouts: self.tab_unfilled_layouts.clone(),
         }
     }
 
@@ -1771,6 +1920,55 @@ impl Workspace {
         self.click_crescent(sidebar::Side::Right, window, cx);
     }
 
+    /// The split toggle by `side`'s moons (2026-12-03): two halves, or back
+    /// to one. A Tab no longer closes a half. Going back to one keeps the
+    /// half the author was in (the left column's half by the window's edge,
+    /// which the left's closing ✕ used to keep; the right's focused half,
+    /// as when the column gets too narrow), and the split comes back on the
+    /// side it went from (`panes::Panes::close_pane`).
+    pub fn toggle_split(
+        &mut self,
+        side: sidebar::Side,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match side {
+            sidebar::Side::Left => {
+                if self.left.panes.is_split() {
+                    // The keyboard in the half that goes back to the page.
+                    let stranded = self
+                        .v3_sidebar_secondary
+                        .as_ref()
+                        .is_some_and(|half| half.read(cx).has_keyboard(window, cx));
+                    self.left.panes.close_pane(panes::PaneId::Secondary);
+                    if stranded {
+                        self.keyboard_to_page(window, cx);
+                    }
+                } else {
+                    self.left.panes.split(&LeftTab::ORDER);
+                }
+            }
+            sidebar::Side::Right => {
+                if self.right.panes.is_split() {
+                    let focused = self.right.panes.focused;
+                    if let Some(other) = self
+                        .right
+                        .panes
+                        .panes
+                        .iter()
+                        .find(|pane| pane.id != focused)
+                        .map(|pane| pane.id)
+                    {
+                        self.right.panes.close_pane(other);
+                    }
+                } else {
+                    self.right.panes.split(&RightTab::ORDER);
+                }
+            }
+        }
+        self.changed(cx);
+    }
+
     // Layers.
 
     /// Settings, the shelf or a dialog covers the workspace: nothing
@@ -1961,22 +2159,12 @@ impl Workspace {
                 ws.changed(cx);
             }
         }))
+        // The dock's `+` and ⌘N: the 「新建」 page (r1204, the author's
+        // prototype 甲). It no longer goes home: the torii does.
         .on_action(cx.listener(|ws, _: &NewEntity, window, cx| {
-            ws.exit_fill(window, cx);
-            if ws.nav.current().is_some() {
-                if ws.nav.go_home() {
-                    ws.changed(cx);
-                }
-            } else {
-                // Already on Project Home: open the left sidebar if closed so
-                // create controls are immediately visible.
-                if !ws.left.open {
-                    let reduce = ws.reduce_motion(window, cx);
-                    ws.left.set_open(true, reduce);
-                    ws.changed(cx);
-                } else {
-                    cx.notify();
-                }
+            let exited = ws.exit_fill(window, cx);
+            if ws.nav.go_new() || exited {
+                ws.changed(cx);
             }
         }))
         .on_action(cx.listener(|ws, _: &ShowProjectHome, window, cx| {
@@ -2076,6 +2264,7 @@ impl Render for Workspace {
                 .track_focus(&self.focus)
                 .relative()
                 .size_full()
+                .ui_root()
                 .children(Self::backdrop(window, cx))
                 .child(chrome::windows_caption(window, cx))
                 .children(crate::release::curtain(window, cx));
@@ -2088,22 +2277,64 @@ impl Render for Workspace {
         self.sea_guide(window, cx);
 
         let immersive = self.immersive;
-        let left = (!immersive)
+        // The columns lie over the row (a fill reaches over the paper,
+        // `k4-panel-fill.md`); in the row each keeps only its room, so a
+        // fill coming or going never moves or rewraps the paper.
+        // Immersed, the columns slide out and their room closes as they
+        // would shut (2026-12-06); drawn until they are gone.
+        let left = (!immersive || self.left.shown() > 0.0)
             .then(|| sidebar::left(self, window, cx))
             .map(|el| Self::on_sea("sea-left", el, ebbing, cx));
-        let right = (!immersive)
+        let right = (!immersive || self.right.shown() > 0.0)
             .then(|| sidebar::right(self, window, cx))
             .map(|el| Self::on_sea("sea-right", el, ebbing, cx));
         let mid = stage::mid(self, window, cx);
+        dr_ui::anim::keep_going(self.left.room_moving() || self.right.room_moving(), window);
+        let room = |w: f32| div().flex_none().h_full().w(px(w));
+        let left_room = room(self.sidebar_room(sidebar::Side::Left));
+        let right_room = room(self.sidebar_room(sidebar::Side::Right));
         let row = div()
             .size_full()
             .flex()
             .flex_row()
-            .children(left)
+            .child(left_room)
             .child(mid)
-            .children(right);
+            .child(right_room);
 
         let dock = (!immersive || self.immersion.top).then(|| dock::dock(self, window, cx));
+        // r1206 P: Settings lies over all of this, a side column's fill (at
+        // its full width, done moving) over the row of the paper; what lies
+        // under a cover is kept as last drawn (`frozen.rs`).
+        let (desk_layer, paper_layer) = self
+            .frozen
+            .get_or_insert_with(|| (frozen::Layer::new(cx), frozen::Layer::new(cx)));
+        let desk_covered = self.settings.is_some();
+        let paper_covered = desk_covered
+            || (matches!(self.fill.active(), Some(FillPlace::Left | FillPlace::Right))
+                && self.fill.custom_width().is_none()
+                && !self.fill.animating());
+        let row = paper_layer.hold(
+            row.into_any_element(),
+            paper_covered,
+            gpui::StyleRefinement::default().size_full(),
+            window,
+            cx,
+        );
+        let desk = desk_layer.hold(
+            div()
+                .absolute()
+                .inset_0()
+                .children(Self::backdrop(window, cx))
+                .child(row)
+                .children(left)
+                .children(right)
+                .children(dock)
+                .into_any_element(),
+            desk_covered,
+            gpui::StyleRefinement::default().absolute().inset_0(),
+            window,
+            cx,
+        );
         let root = div()
             .id("workspace")
             .key_context(keymap::WORKSPACE)
@@ -2114,6 +2345,7 @@ impl Render for Workspace {
             // saw Ebb. Keep an opaque ground under it in that last frame.
             .bg(p.desk.solid())
             .text_color(p.ink(1).solid())
+            .ui_root()
             .on_drag_move::<sidebar::ResizeDrag>(cx.listener(sidebar::on_resize))
             .on_drag_move::<sidebar::SidebarSplitDrag>(cx.listener(sidebar::on_split_drag))
             .on_drag_move::<stage::SplitResizeDrag>(cx.listener(stage::on_split_resize))
@@ -2136,13 +2368,10 @@ impl Render for Workspace {
                     ws.conceal(cx)
                 }
             }))
-            .children(Self::backdrop(window, cx))
-            .child(row)
-            .children(dock)
+            .child(dr_ui::scroll_activity::tracker())
+            .child(desk)
             .children(self.projects_layer(window, cx))
-            .when(!immersive, |el| {
-                el.child(chrome::sidebar_toggles(self, window, cx))
-            })
+            .children(self.toggles_while_immersing(window, cx))
             .when_some(self.settings.clone(), |el, panel| el.child(panel))
             .when_some(self.search.clone(), |el, panel| el.child(panel))
             .children(self.composer_overlay())
@@ -2271,6 +2500,7 @@ impl Workspace {
             .size_full()
             .bg(p.desk.solid())
             .text_color(p.ink(1).solid())
+            .ui_root()
             .child(page)
             .child(strip)
             .when_some(self.dialog.clone(), |el, dialog| el.child(dialog))
@@ -2322,6 +2552,7 @@ impl Workspace {
             .size_full()
             .bg(p.desk.solid())
             .text_color(p.ink(1).solid())
+            .ui_root()
             .children(Self::backdrop(window, cx))
             .when(shelf_shows, |el| el.child(shelf.view))
             .children(first_run.map(|(view, _)| view))

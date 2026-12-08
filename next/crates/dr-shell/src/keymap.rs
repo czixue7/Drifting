@@ -148,8 +148,10 @@ pub static REGISTRY: &[Shortcut] = &[
         "toggleBottomTimeline",
         "workspace::ToggleBottomTimeline",
         &["secondary-j"],
-        a::toggle_bottom_timeline::LABEL,
-        a::toggle_bottom_timeline::DESC,
+        // The panel is called the bottom panel (底栏), not the 0.1
+        // client's bottom timeline (author, 2026-12-03).
+        keys::v3_shell::toggle_bottom_panel::LABEL,
+        keys::v3_shell::toggle_bottom_panel::DESC,
     ),
     listed(
         "toggleImmersiveWriting",
@@ -167,12 +169,14 @@ pub static REGISTRY: &[Shortcut] = &[
         a::focus_left_sidebar::LABEL,
         a::focus_left_sidebar::DESC,
     ),
+    // r1204: ⌘N is the dock's `+`, the 「新建」 page (the 0.1 client's went
+    // home to its create row; that sentence is not used any more).
     listed(
         "newEntity",
         "workspace::NewEntity",
         &["secondary-n"],
         a::new_entity::LABEL,
-        a::new_entity::DESC,
+        a::new_page::DESC,
     ),
     // Fixed in the 0.1 client (⌘⌥1). ⌘⌥3–5 retired in v5 T9 (`kernel-v5.md` §17).
     fixed(

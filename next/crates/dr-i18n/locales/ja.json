@@ -20,13 +20,19 @@
       "placeholder": "Agentに質問…（Enterで送信、Shift+Enterで改行）",
       "send": "送信",
       "steer": "追加指示",
-      "stop": "停止"
+      "steerTitle": "現在の操作が終わったら、実行中タスクの指示を追加・修正します",
+      "stop": "停止",
+      "stopAfterToolTitle": "現在のツールが安全な区切りに達したら停止し、自動続行も無効にします"
     },
     "config": {
+      "aria": "モデル・推論の設定",
       "effort": "強度・{{effort}}",
       "effortLabel": "強度",
       "model": "モデル",
-      "modelUnavailable": "選択したモデルは現在の一覧にありません。別のモデルを選んでください。"
+      "modelUnavailable": "選択したモデルは現在の一覧にありません。別のモデルを選んでください。",
+      "reasoning": "推論",
+      "switchModel": "モデルを切り替え",
+      "title": "モデルと推論"
     },
     "context": {
       "allocation": {
@@ -360,6 +366,17 @@
       "aliasConflict": "別名を追加できません。「{{name}}」は要素「{{conflicting}}」で使用されています。"
     }
   },
+  "entryPage": {
+    "weekday": {
+      "friday": "金曜日",
+      "monday": "月曜日",
+      "saturday": "土曜日",
+      "sunday": "日曜日",
+      "thursday": "木曜日",
+      "tuesday": "火曜日",
+      "wednesday": "水曜日"
+    }
+  },
   "entrySnapshot": {
     "empty": "スナップショットはまだありません",
     "save": "スナップショットを保存",
@@ -415,10 +432,6 @@
   "guide": {
     "back": "戻る",
     "done": "完了",
-    "hints": {
-      "search": "すべてを検索",
-      "timeline": "タイムライン"
-    },
     "next": "次へ",
     "skip": "ツアーをスキップ",
     "workspace": {
@@ -427,9 +440,6 @@
       },
       "create": {
         "title": "新規"
-      },
-      "timeline": {
-        "title": "タイムライン"
       }
     }
   },
@@ -479,7 +489,7 @@
           "membership_target_trashed": "削除されたストーリーラインへの所属はそのまま残し、ストーリーラインを復元すると章も戻ります",
           "multiple_primary_memberships": "主ストーリーラインが複数あった場合は、旧版と同じく最後の一つを主にし、ほかは普通のストーリーラインのままです",
           "orphan_history_source": "対象が完全に削除されたスナップショット履歴はスキップしました",
-          "pin_binding_missing_idea": "結び付いたアイデアがないか最近削除した項目にあるタイムピンは、結び付けを外して残しました",
+          "pin_binding_missing_idea": "結び付いたアイデアがないか最近削除した項目にある目盛りピンは、結び付けを外して残しました",
           "plot_grid_position_key_regenerated": "プロットプランナーの壊れた位置キーは、旧版の順番どおりに作り直しました",
           "source_tree_cycle": "互いに親になっていたグループや資料フォルダーは、id が最も小さいもので切り離し、最上位に置きました",
           "source_tree_missing_parent": "親がもうないグループや資料フォルダーは、旧版と同じく最上位に置きました",
@@ -494,8 +504,6 @@
           "writing_day_invalid": "日付やデバイスを読み取れない執筆日は置き場所がないため、持ってきていません"
         },
         "lossy": {
-          "act_binding_kept_existing_placement": "幕に結び付いたアイデアは既定のタイムライン表示ですでに位置があったため、幕の範囲で上書きせず元の位置を残しました",
-          "act_binding_shared_idea_split": "一つのアイデアに複数の幕が結び付いていました。最初の幕がそのアイデアを使い、ほかの幕は「幕」の下に同じ名前の項目を新しく作りました",
           "align_unsupported": "両端揃えは左揃えとしてインポートしました",
           "built_in_relation_type_dropped": "組み込みの「関連」タイプはインポートしていません",
           "comment_action_dropped": "廃止された {{product}} のコメント操作（採用 / 却下）はインポートしません",
@@ -1172,7 +1180,7 @@
     "readProjectFailed": "このプロジェクトを読み取れませんでした。",
     "saveFailed": "テンプレートとして保存できませんでした。もう一度お試しください。",
     "structure": "構造",
-    "timePins": "タイムピン"
+    "timePins": "目盛りピン"
   },
   "referencesPanel": {
     "filters": {
@@ -1409,6 +1417,9 @@
       "animations": "アニメーションと画面遷移",
       "dark": "ダーク",
       "guides": "ガイド",
+      "interface_density": "画面の密度",
+      "interface_density_dense": "高め",
+      "interface_density_standard": "標準",
       "interface_text_large": "大きめ",
       "interface_text_largest": "最大",
       "interface_text_size": "画面の文字サイズ",
@@ -1641,8 +1652,10 @@
           "label": "進む"
         },
         "newEntity": {
-          "desc": "作品ホームを開き、新規作成行を表示します",
           "label": "新規"
+        },
+        "newPage": {
+          "desc": "「新規」ページを開きます"
         },
         "nextTab": {
           "desc": "開いているタブを右へ移動します",
@@ -1651,10 +1664,6 @@
         "prevTab": {
           "desc": "開いているタブを左へ移動します",
           "label": "前のタブ"
-        },
-        "toggleBottomTimeline": {
-          "desc": "下部タイムラインを表示・非表示にします",
-          "label": "下部タイムラインを切り替え"
         },
         "toggleImmersiveWriting": {
           "desc": "ページだけを残します。もう一度押すか Esc で戻ります。",
@@ -1685,7 +1694,7 @@
       "diagnosticsCopyFailed": "クリップボードへ書き込めません。アクセス権限がない可能性があります。",
       "diagnosticsDesc": "バージョン、環境、機能の利用可否、同期件数・エラー種別、更新状態をコピーします。原稿、認証情報、作品ID、絶対パスは含まず、自動送信もしません。",
       "fullPolicy": "プライバシーポリシー全文",
-      "noteLocal": "このビルドはDriftingのサーバーへ接続せず、作品は端末に残ります。AI・音声文字起こしは端末から選択した提供元へ直接送られ、その提供元のデータ・学習規約が適用されます。追加したリモートMCP拡張もネットワークを使います。"
+      "noteLocal": "このビルドはDriftingのサーバーへ接続せず、作品は端末に残ります。AIリクエストは端末から選択した提供元へ直接送られ、その提供元のデータ・学習規約が適用されます。追加したリモートMCP拡張もネットワークを使います。"
     },
     "rail": {
       "about_app": "Driftingについて",
@@ -1804,6 +1813,7 @@
     "project_facts": "作品情報",
     "search_hint": "キーワードを入力してプロジェクト全体を検索",
     "search_placeholder": "タイトル、本文、フィールド、資料を検索…",
+    "single_column": "1列表示に戻す",
     "swap_split": "左右ペインを入れ替え",
     "templates_plain": "テンプレート",
     "toggle_comment_marks": "注釈マークを表示",
@@ -1858,16 +1868,12 @@
         "close": "閉じる",
         "companions": "よく一緒に登場",
         "edit": "編集",
-        "isolate": "これだけ表示",
-        "showAll": "すべて表示",
         "times": "× {{count}}"
       },
       "find": "要素を検索",
       "island": {
-        "category": "カテゴリ",
         "categoryMeta": "{{count}}要素",
         "collapse": "カードに戻す",
-        "element": "要素",
         "mentions": "{{count}}件の言及",
         "openInTab": "タブで開く",
         "resize": "ドラッグして島のサイズを変更",
@@ -1876,18 +1882,12 @@
       "lines": "同じ段落",
       "linesTitle": "同じ章の段落内で言及された2つの要素を砂色の線で結びます",
       "newElement": "ここに要素を作成",
-      "pinned": "固定済み",
-      "thresholdLabel": "段落のつながり",
-      "unpin": "自動配置に戻す"
-    },
-    "layout": {
-      "relate": "関係"
+      "thresholdLabel": "段落のつながり"
     },
     "relate": {
       "relayout": "再配置"
     },
     "reset": "リセット",
-    "startEdgeFromElement": "この要素から関係を作成",
     "uncategorized": "未分類",
     "unnamedCategory": "無題のカテゴリ"
   },
@@ -2079,12 +2079,13 @@
     "bookView": "ブック表示",
     "changeTemplate": "テンプレートを変更",
     "childrenEntries": "下の項目",
-    "collapseTimeline": "ストーリーラインのタイムラインを折りたたむ",
+    "collapseTimeline": "下部パネルを折りたたむ",
+    "compact": "コンパクト",
     "editTemplate": "テンプレートを編集",
     "entries": "項目",
     "entryUntemplated": "項目",
     "entry_count": "{{count}} 件",
-    "expandTimeline": "ストーリーラインのタイムラインを展開",
+    "expandTimeline": "下部パネルを展開",
     "external_unread": "未読の外部編集",
     "grid": "グリッド",
     "hideOutline": "目次を非表示",
@@ -2104,6 +2105,10 @@
     "settings": "設定",
     "showOutline": "目次を表示",
     "templates": "テンプレート",
+    "toggleBottomPanel": {
+      "desc": "下部パネルを表示・非表示にします",
+      "label": "下部パネルを切り替え"
+    },
     "trash": "最近削除した項目に移動",
     "turnOffLevelBody_other": "下の {{count}} 件の項目は最近削除した項目に移動します。",
     "turnOffLevelConfirm": "オフにする",
@@ -2122,37 +2127,28 @@
     "views": "ビュー"
   },
   "v3Timeline": {
-    "actLevelName": "幕",
-    "addLane": "レーンを追加",
     "bindEntry": "項目を関連付け",
     "colorValue": "色の値",
     "deleteView": "ビューを削除",
     "detachEntry": "項目の関連付けを解除",
     "empty_book_view": "先にこのビューへ項目を配置してください",
-    "laneActions": "レーンの操作",
+    "laneNames": "レーン名",
     "laneTrack": "レーン {{name}}",
+    "lanesFrom": "レーンの出どころ",
     "locate_current": "現在の項目へ移動",
     "members": "メンバー {{count}} 件",
     "moveDown": "下へ移動",
     "moveUp": "上へ移動",
-    "newActTrack": "幕トラックを作成",
     "newEntryInLane": "項目を作成",
     "newLane": "レーンを作成",
     "newView": "ビューを作成",
     "pin_color": "色",
     "placeEntry": "項目を配置",
-    "placementActions": "配置の操作",
     "removeEntry": "レーンから外す",
-    "removeLane": "ビューから外す",
     "renamePin": "目盛りピンの名前を変更",
     "renameView": "ビューの名前を変更",
     "resize": "長さを調整",
     "ruler": "目盛り",
-    "section_create": "新規作成",
-    "section_existing": "既存の項目を追加",
-    "selectLane": "レーンを選択",
-    "setActTrack": "幕トラックにする · {{name}}",
-    "unsetActTrack": "通常のレーンに戻す · {{name}}",
     "view_actions": "ビュー操作",
     "views": "ビュー"
   },
@@ -2279,7 +2275,7 @@
       "closedBody": "Agent は右サイドバーにあり、プロジェクト全体を読んだり検索・編集したりできます。ここから開きます。"
     },
     "create": {
-      "body": "このプロジェクトで新しく作れるものが、プロジェクトテンプレートに沿って並びます。"
+      "body": "「＋」で「新規」ページが開きます。まず項目を作り、タイトルの下でテンプレートを選びます。"
     },
     "home": {
       "body": "門のボタンでこのページに戻れます。左は「すべてのプロジェクト」、右の風鈴に通知が届きます。"
@@ -2294,7 +2290,8 @@
       "title": "左サイドバー"
     },
     "timeline": {
-      "body": "ページの下から引き出し、関連付けた項目をビューごとに並べます。"
+      "body": "ページの下から引き出し、関連付けた項目をビューごとに並べます。",
+      "title": "下部パネル"
     }
   },
   "windowCaption": {
@@ -2306,6 +2303,7 @@
   "workspaceWordTally": {
     "book": "全編",
     "counting": "集計中",
-    "selection": "選択範囲"
+    "selection": "選択範囲",
+    "today": "今日"
   }
 }

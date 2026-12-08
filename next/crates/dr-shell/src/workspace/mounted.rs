@@ -207,7 +207,7 @@ impl Workspace {
         let base = base_style(&theme);
         let settings = editor_settings(cx);
         view.restyle(Some(&base), Some(&settings), cx);
-        let looks = decor_looks(&theme, &base);
+        let looks = decor_looks_for(&theme, &base, &settings);
         let mut events = Vec::new();
         match &view {
             PageView::Doc(editor) => {
@@ -272,7 +272,8 @@ impl Workspace {
                     },
                 ));
                 events.push(
-                    cx.subscribe(editor, |ws, _, _: &dr_editor::WritingTyped, cx| {
+                    cx.subscribe(editor, |ws, _, typed: &dr_editor::WritingTyped, cx| {
+                        crate::v3::fresh::wrote(&typed.doc, cx);
                         ws.author_wrote(cx)
                     }),
                 );
@@ -351,7 +352,8 @@ impl Workspace {
                     },
                 ));
                 events.push(
-                    cx.subscribe(editor, |ws, _, _: &dr_editor::WritingTyped, cx| {
+                    cx.subscribe(editor, |ws, _, typed: &dr_editor::WritingTyped, cx| {
+                        crate::v3::fresh::wrote(&typed.doc, cx);
                         ws.author_wrote(cx)
                     }),
                 );
@@ -359,7 +361,7 @@ impl Workspace {
         }
         let prose = view.prose(cx);
         prose.update(cx, |p, cx| {
-            p.set_block_style(block_style(&theme), cx);
+            p.set_block_style(block_style_for(&theme, &settings), cx);
             p.set_reduce_motion(theme.reduce_motion, cx);
         });
         events.push(cx.subscribe(&prose, |ws, prose, event, cx| {

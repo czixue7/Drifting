@@ -1,0 +1,1113 @@
+//! The bottom panel's lanes after the author's 2026-12-03 smoke test, over
+//! dr-testkit's tiny seed:
+//!
+//! - the lanes are the entries living in the level the view binds, in the
+//!   left column's order, and the room stays under the last of them
+//!   (2026-12-04 作者定：视图绑一个层级);
+//! - one plus heads that room: it makes an entry in the bound level, with
+//!   no menu, and there is no second plus for act tracks any more;
+//! - a lane's buttons are on its hover card, beside its name, not over it;
+//! - the lanes' paper reaches past the panel's right edge however wide it
+//!   is, and a screen past the last card;
+//! - a card dragged in its lanes shows only its own slab moving in them; the
+//!   ghost under the hand shows only once it leaves the timeline;
+//! - the panel is called the bottom panel, not the storyline timeline;
+//! - something the lanes take, dragged near their bottom, scrolls them down
+//!   (near their top, up), in the bar and filled (the author's answer to
+//!   that round's open question, the same day);
+//! - one wheel gesture scrolls one way: up and down only the lanes,
+//!   sideways only the tracks (2026-12-04).
+
+use std::{
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+use dr_doc::v3::novel::{TPL_CHAPTER, TPL_GROUP, TPL_STORYLINE};
+use dr_shell::{
+    Services, SettingsFile, ShellInfo, Workspace,
+    book::Book,
+    pages::{BottomHost, PageViewHost},
+    v3::EntryDrag,
+    workspace::FillPlace,
+};
+use dr_view_timeline::v3::{Timeline, model};
+use dr_workspace::{Actor, Workspace as Library};
+use gpui::{
+    Bounds, Context, Entity, Modifiers, MouseButton, Pixels, Render, ScrollDelta, ScrollEvent,
+    ScrollSource, TestAppContext, TouchPhase, VisualTestContext, Window, div, point, prelude::*,
+    px, size,
+};
+use serde_json::{Value, json};
+
+const VIEW: &str = "r1203-view";
+
+fn seed() -> (tempfile::TempDir, Library, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let store =
+        dr_store::Library::open(dir.path(), dr_workspace::library_options("0.2.0-dev")).unwrap();
+    let made = dr_testkit::seed::generate_v3(
+        dr_testkit::seed::Preset::Tiny,
+        dr_testkit::seed::DEFAULT_SEED,
+    )
+    .unwrap();
+    let id = made.books[0].book_id().to_string();
+    made.write_to(&store).unwrap();
+    store.close().unwrap();
+    let lib = Library::open_dir(dir.path(), "0.2.0-dev").unwrap();
+    (dir, lib, id)
+}
+
+fn call(lib: &Library, name: &str, input: Value) -> Value {
+    lib.call(&Actor::User, name, input).unwrap()["output"].clone()
+}
+
+fn root_of(lib: &Library, id: &str, template: &str) -> String {
+    Book::load(lib, id)
+        .unwrap()
+        .v3()
+        .unwrap()
+        .entries
+        .iter()
+        .find(|e| e.template.as_deref() == Some(template) && e.parent.is_none())
+        .unwrap()
+        .id
+        .clone()
+}
+
+fn create(lib: &Library, id: &str, parent: Option<&str>, template: &str, title: &str) -> String {
+    call(
+        lib,
+        "entry.create",
+        json!({"book": id, "parent": parent, "template": template, "title": title}),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// A level of the book's own for the lanes to live in, with a storyline as
+/// its default template, as the left column's 「＋」 on a level row reads it.
+fn lanes_home(lib: &Library, id: &str) -> String {
+    let home = create(lib, id, None, TPL_GROUP, "泳道来自");
+    call(
+        lib,
+        "entry.update",
+        json!({"book": id, "id": home, "overrides": {"default_template": TPL_STORYLINE}}),
+    );
+    home
+}
+
+/// The view the timeline shows, bound to `level`: its lanes are the entries
+/// living there.
+fn view_on(lib: &Library, id: &str, level: &str) {
+    call(
+        lib,
+        "timeline_view.put",
+        json!({"book": id, "view": {"id": VIEW, "name": "Smoke view", "level": level}}),
+    );
+}
+
+/// `n` storylines living in `level`, in order.
+fn lines_in(lib: &Library, id: &str, level: &str, titles: &[&str]) -> Vec<String> {
+    titles
+        .iter()
+        .map(|t| create(lib, id, Some(level), TPL_STORYLINE, t))
+        .collect()
+}
+
+/// The view's lanes, in order: the entries living in the level it binds.
+fn lanes_of(lib: &Library, id: &str) -> Vec<String> {
+    call(lib, "timeline_view.list", json!({"book": id}))
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["id"] == VIEW)
+        .unwrap()["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l.as_str().unwrap().to_owned())
+        .collect()
+}
+
+struct Host {
+    timeline: Entity<Timeline>,
+    workspace: Entity<Workspace>,
+    drag: Option<EntryDrag>,
+}
+
+impl Render for Host {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .when_some(self.drag.clone(), |el, drag| {
+                el.child(
+                    div()
+                        .id("r1203-drag-source")
+                        .debug_selector(|| "r1203-drag-source".into())
+                        .w(px(200.))
+                        .h(px(30.))
+                        .flex_none()
+                        .on_drag(drag, |_, _, _, cx| cx.new(|_| DragPreview)),
+                )
+            })
+            .child(div().flex_1().min_h_0().child(self.timeline.clone()))
+    }
+}
+
+struct DragPreview;
+impl Render for DragPreview {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size(px(1.))
+    }
+}
+
+fn frame(cx: &mut VisualTestContext) {
+    cx.update(|w, cx| w.draw(cx).clear(cx));
+    cx.run_until_parked();
+}
+
+fn wait(cx: &mut VisualTestContext, done: impl Fn(&mut VisualTestContext) -> bool) {
+    let until = Instant::now() + Duration::from_secs(15);
+    loop {
+        frame(cx);
+        if done(cx) {
+            break;
+        }
+        assert!(Instant::now() < until, "the timeline timed out");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+fn visual<'a>(
+    cx: &'a mut TestAppContext,
+    lib: &Library,
+    id: &str,
+) -> (Entity<Host>, &'a mut VisualTestContext) {
+    cx.executor().allow_parking();
+    cx.update(|cx| {
+        dr_shell::init(
+            ShellInfo {
+                app_name: "Drifting Next",
+                bundle_id: "cc.drifting.next.dev",
+                version: "0.2.0-dev",
+                url_scheme: "drifting-next-dev",
+                forced_appearance: None,
+            },
+            Services {
+                library: Some(lib.clone()),
+                book: Some(id.to_owned()),
+                ..Services::default()
+            },
+            SettingsFile::in_memory(),
+            cx,
+        );
+    });
+    let book = Rc::new(Book::load(lib, id).unwrap());
+    let (host, vcx) = cx.add_window_view(|w, cx| {
+        let ws = cx.new(|cx| Workspace::new(w, cx));
+        let host = BottomHost {
+            workspace: ws.downgrade(),
+            library: Some(lib.clone()),
+            book_id: id.to_owned(),
+            book,
+            target: None,
+        };
+        Host {
+            timeline: cx.new(|_| Timeline::new(&host)),
+            workspace: ws,
+            drag: None,
+        }
+    });
+    vcx.simulate_resize(size(px(1280.0), px(720.0)));
+    (host, vcx)
+}
+
+/// The timeline follows the book the workspace holds now, as the shell's
+/// refresh does.
+fn sync(host: &Entity<Host>, lib: &Library, id: &str, cx: &mut VisualTestContext) {
+    let ws = host.read_with(cx, |h, _| h.workspace.clone());
+    let target = Book::load(lib, id).unwrap().v3().unwrap().revision.clone();
+    wait(cx, |cx| {
+        ws.read_with(cx, |ws, _| {
+            ws.book.v3().is_some_and(|b| b.revision == target)
+        })
+    });
+    let book = ws.read_with(cx, |ws, _| ws.book.clone());
+    let bottom = BottomHost {
+        workspace: ws.downgrade(),
+        library: Some(lib.clone()),
+        book_id: id.to_owned(),
+        book,
+        target: None,
+    };
+    host.update(cx, |h, cx| {
+        h.timeline.update(cx, |t, cx| t.refresh(&bottom, cx));
+    });
+    frame(cx);
+    frame(cx);
+}
+
+/// Opens the timeline on [`VIEW`].
+fn open_view(host: &Entity<Host>, lib: &Library, id: &str, cx: &mut VisualTestContext) {
+    sync(host, lib, id, cx);
+    let t = host.read_with(cx, |h, _| h.timeline.clone());
+    t.update(cx, |t, cx| t.select(VIEW.into(), cx));
+    sync(host, lib, id, cx);
+}
+
+fn page(host: &Entity<Host>, lib: &Library, id: &str, cx: &mut VisualTestContext) -> PageViewHost {
+    let ws = host.read_with(cx, |h, _| h.workspace.clone());
+    let book = ws.read_with(cx, |ws, _| ws.book.clone());
+    PageViewHost {
+        workspace: ws.downgrade(),
+        library: lib.clone(),
+        book_id: id.to_owned(),
+        book,
+    }
+}
+
+fn leak(s: String) -> &'static str {
+    Box::leak(s.into_boxed_str())
+}
+
+fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
+    cx.debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} is not drawn"))
+}
+
+/// Drags `drag` from the host's drag source and lets go `offset_x` into
+/// `target`, at its vertical middle.
+fn drop_on(
+    host: &Entity<Host>,
+    drag: EntryDrag,
+    target: &'static str,
+    offset_x: f32,
+    cx: &mut VisualTestContext,
+) {
+    host.update(cx, |h, cx| {
+        h.drag = Some(drag);
+        cx.notify();
+    });
+    frame(cx);
+    let source = bounds(cx, "r1203-drag-source").center();
+    let b = bounds(cx, target);
+    let to = point(b.origin.x + px(offset_x), b.center().y);
+    cx.simulate_mouse_down(source, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        source + point(px(8.), px(0.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    frame(cx);
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+    frame(cx);
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    frame(cx);
+    host.update(cx, |h, cx| {
+        h.drag = None;
+        cx.notify();
+    });
+    frame(cx);
+}
+
+fn click(cx: &mut VisualTestContext, selector: &'static str) {
+    let at = bounds(cx, selector).center();
+    cx.simulate_click(at, Modifiers::none());
+    frame(cx);
+}
+
+/// Rests the pointer on `selector` until its hover card shows (220ms).
+fn hover(cx: &mut VisualTestContext, selector: &'static str) {
+    let at = bounds(cx, selector).center();
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    frame(cx);
+    cx.executor().advance_clock(Duration::from_millis(240));
+    frame(cx);
+    frame(cx);
+}
+
+/// 2026-12-04 作者定：视图绑一个层级 — what the lanes are is no longer
+/// dragged in one by one (that is what 「拖进去一个 lane 后，不能再拖」 was
+/// about): they are the entries living in the level the view binds, in the
+/// left column's order. The room stays under the last lane, so a lane that
+/// scrolls into sight is reachable; nothing is dropped into it.
+#[gpui::test]
+fn the_lanes_are_what_lives_in_the_bound_level_and_the_room_stays_under_the_last(
+    cx: &mut TestAppContext,
+) {
+    let (_dir, lib, id) = seed();
+    let home = lanes_home(&lib, &id);
+    let storylines = root_of(&lib, &id, "tpl-storylines");
+    let lines = lines_in(&lib, &id, &home, &["甲线", "乙线"]);
+    view_on(&lib, &id, &home);
+    let (host, cx) = visual(cx, &lib, &id);
+    open_view(&host, &lib, &id, cx);
+    assert_eq!(lanes_of(&lib, &id), lines);
+
+    let room_under_the_last = |cx: &mut VisualTestContext, last: &str| {
+        let last = bounds(cx, leak(format!("v3-track-{last}")));
+        let room = bounds(cx, "v3-empty-lanes-drop");
+        assert!(
+            room.origin.y + px(0.5) >= last.bottom(),
+            "{room:?} under {last:?}"
+        );
+        assert!(room.size.height + px(0.5) >= px(model::ROW));
+    };
+    room_under_the_last(cx, &lines[1]);
+
+    // A third entry moves into that level: a third lane, last.
+    let third = create(&lib, &id, Some(&storylines), TPL_STORYLINE, "丙线");
+    call(
+        &lib,
+        "entry.move",
+        json!({"book": id, "id": third, "parent": home}),
+    );
+    wait(cx, |_| lanes_of(&lib, &id).len() == 3);
+    sync(&host, &lib, &id, cx);
+    assert_eq!(lanes_of(&lib, &id)[2], third);
+    room_under_the_last(cx, &third);
+
+    // Moved out of it again: no longer a lane.
+    call(
+        &lib,
+        "entry.move",
+        json!({"book": id, "id": third, "parent": storylines}),
+    );
+    wait(cx, |_| lanes_of(&lib, &id).len() == 2);
+    sync(&host, &lib, &id, cx);
+    assert_eq!(lanes_of(&lib, &id), lines);
+
+    // Dropping one into the room adds no lane any more.
+    let drag = EntryDrag::new(page(&host, &lib, &id, cx), &third, "丙线");
+    drop_on(&host, drag, "v3-empty-lanes-drop", 160.0, cx);
+    sync(&host, &lib, &id, cx);
+    assert_eq!(lanes_of(&lib, &id), lines);
+}
+
+/// One plus heads the room under the last lane (2026-12-04 作者定：视图绑
+/// 一个层级): it makes an entry in the level the view binds, with that
+/// level's default template, straight away — no menu, nothing to pick from,
+/// and no second plus for act tracks.
+#[gpui::test]
+fn the_one_plus_heads_the_room_and_makes_an_entry_in_the_bound_level(cx: &mut TestAppContext) {
+    let (_dir, lib, id) = seed();
+    let home = lanes_home(&lib, &id);
+    view_on(&lib, &id, &home);
+    let (host, cx) = visual(cx, &lib, &id);
+    open_view(&host, &lib, &id, cx);
+    assert!(cx.debug_bounds("v3-timeline-lanes").is_none());
+    assert!(
+        cx.debug_bounds("v3-add-act-track").is_none(),
+        "no act tracks any more"
+    );
+
+    // Empty: the one plus at the top left, under the ruler.
+    let rail = bounds(cx, "v3-lane-rail");
+    let plus = bounds(cx, "v3-add-lane");
+    assert!(plus.origin.x >= rail.origin.x && plus.right() <= rail.right());
+    assert!(
+        plus.origin.x - rail.origin.x < px(12.0),
+        "at the start of the row"
+    );
+    assert!(plus.origin.y > rail.origin.y + px(model::RULER - 1.0));
+
+    // It makes the entry at once: no menu opens.
+    click(cx, "v3-add-lane");
+    wait(cx, |_| lanes_of(&lib, &id).len() == 1);
+    assert!(cx.debug_bounds("v3-lane-new-lane").is_none());
+    sync(&host, &lib, &id, cx);
+    let first = lanes_of(&lib, &id)[0].clone();
+    let made = call(&lib, "entry.get", json!({"book": id, "id": first}));
+    assert_eq!(made["template"], TPL_STORYLINE);
+    assert_eq!(made["parent"], json!(home));
+
+    // With a lane in the view the plus is under it.
+    let row = bounds(cx, leak(format!("v3-track-{first}")));
+    let plus = bounds(cx, "v3-add-lane");
+    assert!(plus.origin.y + px(0.5) >= row.bottom(), "the plus under");
+
+    // A second one goes under the first.
+    click(cx, "v3-add-lane");
+    wait(cx, |_| lanes_of(&lib, &id).len() == 2);
+    sync(&host, &lib, &id, cx);
+    let lanes = lanes_of(&lib, &id);
+    assert_eq!(lanes[0], first);
+    let row = bounds(cx, leak(format!("v3-track-{}", lanes[1])));
+    assert!(bounds(cx, "v3-add-lane").origin.y + px(0.5) >= row.bottom());
+}
+
+/// 「hover 时层级开头的区域变成按钮」: nothing comes over a lane's name any
+/// more; its buttons are rows of its hover card, which floats beside the
+/// name as a left-column row's does.
+#[gpui::test]
+fn a_lanes_buttons_are_on_its_hover_card(cx: &mut TestAppContext) {
+    let (_dir, lib, id) = seed();
+    let home = lanes_home(&lib, &id);
+    let lines = lines_in(&lib, &id, &home, &["甲线", "乙线"]);
+    let (first, second) = (lines[0].clone(), lines[1].clone());
+    view_on(&lib, &id, &home);
+    let (host, cx) = visual(cx, &lib, &id);
+    open_view(&host, &lib, &id, cx);
+    let row = |what: &str, lane: &str| leak(format!("v3-lane-hc-{what}-{lane}"));
+
+    // Under the hand but before the card: nothing over the name.
+    let name = leak(format!("v3-lane-row-{first}"));
+    let at = bounds(cx, name).center();
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    frame(cx);
+    assert!(cx.debug_bounds(row("entries", &first)).is_none());
+    assert!(
+        cx.debug_bounds(leak(format!("v3-lane-actions-{first}")))
+            .is_none()
+    );
+
+    hover(cx, name);
+    for what in ["open", "book", "entries", "down"] {
+        assert!(cx.debug_bounds(row(what, &first)).is_some(), "{what}");
+    }
+    assert!(
+        cx.debug_bounds(row("up", &first)).is_none(),
+        "the first lane"
+    );
+    // 2026-12-04 作者定：视图绑一个层级 — a lane is not made an act track
+    // and not taken out of the view from its card any more.
+    for gone in ["act", "remove"] {
+        assert!(cx.debug_bounds(row(gone, &first)).is_none(), "{gone}");
+    }
+    let rail = bounds(cx, "v3-lane-rail");
+    assert!(
+        bounds(cx, row("entries", &first)).origin.x >= rail.right(),
+        "the card floats beside the name"
+    );
+
+    // New entry: the picker of what to hang on the lane.
+    click(cx, row("entries", &first));
+    assert!(cx.debug_bounds("v3-lane-new-entry").is_some());
+    cx.simulate_mouse_move(point(px(900.), px(700.)), None, Modifiers::none());
+    cx.simulate_click(point(px(900.), px(700.)), Modifiers::none());
+    frame(cx);
+
+    // Down: the two lanes change places, and so do they in the left column
+    // (the lanes' order is the level's, 2026-12-04 作者定：视图绑一个层级).
+    hover(cx, name);
+    click(cx, row("down", &first));
+    wait(cx, |_| {
+        lanes_of(&lib, &id) == vec![second.clone(), first.clone()]
+    });
+    sync(&host, &lib, &id, cx);
+    assert_eq!(
+        Book::load(&lib, &id).unwrap().v3().unwrap().levels[&home].children,
+        vec![second.clone(), first.clone()]
+    );
+}
+
+/// 「lane 的白底宽度还是很窄」: the paper was as wide as the scale out to
+/// its last card, at least 800 px, so a wider panel showed its end. Now it
+/// reaches a screen past the last card and twice the panel's width at
+/// least, following the panel as it widens.
+#[gpui::test]
+fn the_lanes_paper_reaches_past_the_panel_and_a_screen_past_the_last_card(cx: &mut TestAppContext) {
+    let (_dir, lib, id) = seed();
+    let home = lanes_home(&lib, &id);
+    let manuscript = root_of(&lib, &id, "tpl-manuscript");
+    let line = create(&lib, &id, Some(&home), TPL_STORYLINE, "甲线");
+    let chapter = create(&lib, &id, Some(&manuscript), TPL_CHAPTER, "第一章");
+    view_on(&lib, &id, &home);
+    call(
+        &lib,
+        "membership.add",
+        json!({"book": id, "host": line, "member": chapter}),
+    );
+    let (host, cx) = visual(cx, &lib, &id);
+    open_view(&host, &lib, &id, cx);
+    let track = leak(format!("v3-track-{line}"));
+    // The tracks' width on screen: the window's (the timeline fills it)
+    // less the name column's.
+    let visible = |cx: &mut VisualTestContext| {
+        let window = cx.update(|w, _| w.viewport_size().width);
+        window - bounds(cx, "v3-lane-rail").right()
+    };
+
+    let tracks_w = visible(cx);
+    let paper = bounds(cx, track);
+    assert!(paper.size.width + px(0.5) >= tracks_w * 2.0, "{paper:?}");
+    assert!(paper.right() >= bounds(cx, "v3-lane-rail").right() + tracks_w);
+
+    // A wider panel: the paper follows.
+    cx.simulate_resize(size(px(2200.0), px(720.0)));
+    frame(cx);
+    frame(cx);
+    let tracks_w = visible(cx);
+    assert!(tracks_w > px(2000.0));
+    assert!(bounds(cx, track).size.width + px(0.5) >= tracks_w * 2.0);
+
+    // A card far to the right: a screen of paper past it.
+    call(
+        &lib,
+        "timeline_view.place",
+        json!({"book": id, "view": VIEW, "entry": chapter, "at": 900.0}),
+    );
+    sync(&host, &lib, &id, cx);
+    let t = host.read_with(cx, |h, _| h.timeline.clone());
+    let unit = t.read_with(cx, |t, _| t.scale().unit());
+    let card_end = (900.0 + model::DEFAULT_SPAN) as f32 * unit;
+    assert!(
+        bounds(cx, track).size.width + px(0.5) >= px(card_end) + tracks_w,
+        "{:?} for a card ending {card_end} px in",
+        bounds(cx, track)
+    );
+}
+
+/// 「拖动时……只保留这个 indicator」: a card dragged in its lanes shows its
+/// own slab moving in them and nothing under the hand; taken out of the
+/// timeline (towards the left column) the ghost shows, and back over the
+/// lanes it goes again. The drop still moves the card to the other lane.
+#[gpui::test]
+fn a_card_dragged_in_the_lanes_shows_only_its_slab(cx: &mut TestAppContext) {
+    let (_dir, lib, id) = seed();
+    let home = lanes_home(&lib, &id);
+    let manuscript = root_of(&lib, &id, "tpl-manuscript");
+    let lines = lines_in(&lib, &id, &home, &["甲线", "乙线"]);
+    let (first, second) = (lines[0].clone(), lines[1].clone());
+    let chapter = create(&lib, &id, Some(&manuscript), TPL_CHAPTER, "第一章");
+    view_on(&lib, &id, &home);
+    call(
+        &lib,
+        "membership.add",
+        json!({"book": id, "host": first, "member": chapter}),
+    );
+    let (host, cx) = visual(cx, &lib, &id);
+    open_view(&host, &lib, &id, cx);
+    let clip = leak(format!("v3-clip-{first}-{chapter}"));
+    wait(cx, |cx| cx.debug_bounds(clip).is_some());
+
+    let from = bounds(cx, clip);
+    let from = point(from.origin.x + px(10.), from.center().y);
+    let other = bounds(cx, leak(format!("v3-track-{second}")));
+    let over_other = point(other.origin.x + px(240.), other.center().y);
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        from + point(px(8.), px(0.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    frame(cx);
+    cx.simulate_mouse_move(over_other, MouseButton::Left, Modifiers::none());
+    frame(cx);
+    assert!(cx.debug_bounds("v3-drag-slab").is_some(), "the slab moves");
+    assert!(
+        cx.debug_bounds("v3-drag-ghost").is_none(),
+        "nothing under the hand"
+    );
+
+    // Out over the header (above the lanes, outside them): the ghost shows.
+    let header = point(px(400.), bounds(cx, "v3-lane-rail").origin.y - px(10.));
+    cx.simulate_mouse_move(header, MouseButton::Left, Modifiers::none());
+    frame(cx);
+    assert!(cx.debug_bounds("v3-drag-ghost").is_some());
+
+    cx.simulate_mouse_move(over_other, MouseButton::Left, Modifiers::none());
+    frame(cx);
+    assert!(cx.debug_bounds("v3-drag-ghost").is_none());
+    cx.simulate_mouse_up(over_other, MouseButton::Left, Modifiers::none());
+    frame(cx);
+    wait(cx, |_| {
+        call(&lib, "membership.list", json!({"book": id}))
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["member"] == chapter)
+            .map(|m| m["host"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+            == vec![second.clone()]
+    });
+}
+
+/// 「底栏别叫故事线时间线了，就叫底栏就行」: the bottom panel's toggle, its
+/// tooltip and screen-reader name, says bottom panel in every language.
+#[test]
+fn the_bottom_panel_is_not_called_the_storyline_timeline() {
+    let own = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../dr-i18n/own");
+    let mut languages = 0;
+    for entry in std::fs::read_dir(&own).unwrap() {
+        let path = entry.unwrap().path();
+        let raw = std::fs::read_to_string(&path).unwrap();
+        for old in [
+            "故事线时间线",
+            "故事線時間線",
+            "Storyline Timeline",
+            "ストーリーラインのタイムライン",
+            "스토리라인 타임라인",
+        ] {
+            assert!(!raw.contains(old), "{path:?} still says {old}");
+        }
+        let v: Value = serde_json::from_str(&raw).unwrap();
+        for key in ["collapseTimeline", "expandTimeline"] {
+            assert!(v["v3Shell"][key].is_string(), "{path:?} {key}");
+        }
+        languages += 1;
+    }
+    assert_eq!(languages, 9);
+    let zh: Value =
+        serde_json::from_str(&std::fs::read_to_string(own.join("zh-CN.json")).unwrap()).unwrap();
+    assert_eq!(zh["v3Shell"]["collapseTimeline"], "收起底栏");
+    assert_eq!(zh["v3Shell"]["expandTimeline"], "展开底栏");
+}
+
+/// The lanes' window on screen: under the ruler, down to the panel's
+/// bottom (the name column is as tall as the panel's body).
+fn lanes_window(cx: &mut VisualTestContext) -> (Pixels, Pixels) {
+    let rail = bounds(cx, "v3-lane-rail");
+    (rail.origin.y + px(model::RULER), rail.bottom())
+}
+
+/// Where the lane `lane` stands now: its track's top and its name's.
+fn lane_tops(cx: &mut VisualTestContext, lane: &str) -> (Pixels, Pixels) {
+    (
+        bounds(cx, leak(format!("v3-track-{lane}"))).origin.y,
+        bounds(cx, leak(format!("v3-lane-row-{lane}"))).origin.y,
+    )
+}
+
+/// The lane's name moved as far as its track (`lane_tops` before, after).
+fn went_together(from: (Pixels, Pixels), to: (Pixels, Pixels)) {
+    let (track, name) = (from.0 - to.0, from.1 - to.1);
+    assert!(
+        (track - name).abs() < px(0.5),
+        "the track went {track:?}, the name {name:?}"
+    );
+}
+
+/// The drag moves to `to`, `times` times over (each move a frame).
+fn drag_over(cx: &mut VisualTestContext, to: gpui::Point<Pixels>, times: usize) {
+    for _ in 0..times {
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        frame(cx);
+    }
+}
+
+/// Starts dragging what the host's drag source holds.
+fn pick_up(cx: &mut VisualTestContext) -> gpui::Point<Pixels> {
+    let source = bounds(cx, "r1203-drag-source").center();
+    cx.simulate_mouse_down(source, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        source + point(px(8.), px(0.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    frame(cx);
+    source
+}
+
+/// 「底栏默认只有 180 高，泳道改 48 后两条就满了」(2026-12-03, the
+/// author took 乙): an entry dragged from the left column near the lanes'
+/// bottom scrolls them down a step on each move, the name column with
+/// them, until the room under the last lane shows, and no further; in the
+/// middle nothing scrolls; near their top they scroll back up, to where
+/// they started and no further. The room that scrolled into sight takes
+/// the drop.
+#[gpui::test]
+fn a_drag_near_the_lanes_bottom_scrolls_them_down_to_the_room_under_the_last(
+    cx: &mut TestAppContext,
+) {
+    let (_dir, lib, id) = seed();
+    let home = lanes_home(&lib, &id);
+    let manuscript = root_of(&lib, &id, "tpl-manuscript");
+    let lines = lines_in(&lib, &id, &home, &["甲线", "乙线", "丙线", "丁线"]);
+    let chapter = create(&lib, &id, Some(&manuscript), TPL_CHAPTER, "第一章");
+    view_on(&lib, &id, &home);
+    let (host, cx) = visual(cx, &lib, &id);
+    open_view(&host, &lib, &id, cx);
+    // The bar at its first height (180), under the host's drag source.
+    let drag = EntryDrag::new(page(&host, &lib, &id, cx), &chapter, "第一章");
+    host.update(cx, |h, cx| {
+        h.drag = Some(drag);
+        cx.notify();
+    });
+    cx.simulate_resize(size(px(1280.0), px(30.0 + 180.0)));
+    frame(cx);
+    frame(cx);
+    let (top, bottom) = lanes_window(cx);
+    assert!(((bottom - top) - px(180.0 - model::HEAD - model::RULER)).abs() < px(0.5));
+    let first = lines[0].as_str();
+    let start = lane_tops(cx, first);
+    let room = bounds(cx, "v3-empty-lanes-drop");
+    assert!(room.origin.y > bottom, "the room is out of sight: {room:?}");
+
+    let source = pick_up(cx);
+    let x = bounds(cx, "v3-lane-rail").right() + px(300.);
+
+    // In the middle: nothing scrolls.
+    drag_over(cx, point(x, (top + bottom) / 2.0), 6);
+    assert_eq!(lane_tops(cx, first), start);
+
+    // Near the bottom: down, the names with the lanes.
+    drag_over(cx, point(x, bottom - px(6.)), 3);
+    let (track, name) = lane_tops(cx, first);
+    assert!(track < start.0, "{track:?} from {:?}", start.0);
+    went_together(start, (track, name));
+
+    // On to the end: the room under the last lane in sight, and no further.
+    drag_over(cx, point(x, bottom - px(6.)), 40);
+    let end = lane_tops(cx, first);
+    let room = bounds(cx, "v3-empty-lanes-drop");
+    assert!(
+        (room.bottom() - bottom).abs() < px(1.0),
+        "{room:?} ends at the lanes' bottom {bottom:?}"
+    );
+    assert!(room.origin.y + px(model::ROW) <= bottom + px(1.0));
+    drag_over(cx, point(x, bottom - px(1.)), 5);
+    assert_eq!(lane_tops(cx, first), end, "stops at the end");
+    went_together(start, end);
+
+    // The last lane, now in sight, takes the drop; the room itself takes
+    // nothing (2026-12-04 作者定：视图绑一个层级).
+    let last = bounds(cx, leak(format!("v3-track-{}", lines[3])));
+    let at = point(x, last.center().y);
+    assert!(at.y > top && at.y < bottom);
+    drag_over(cx, at, 1);
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    frame(cx);
+    wait(cx, |_| {
+        call(&lib, "membership.list", json!({"book": id}))
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["member"] == chapter && m["host"] == json!(lines[3]))
+    });
+    assert_eq!(lanes_of(&lib, &id), lines);
+    sync(&host, &lib, &id, cx);
+
+    // Near the top: back up, to where it started and no further.
+    let drag = EntryDrag::new(page(&host, &lib, &id, cx), &lines[1], "乙线");
+    host.update(cx, |h, cx| {
+        h.drag = Some(drag);
+        cx.notify();
+    });
+    frame(cx);
+    let (top, bottom) = lanes_window(cx);
+    let low = lane_tops(cx, first);
+    assert!(low.0 < start.0, "still scrolled: {low:?}");
+    assert_eq!(pick_up(cx), source);
+    drag_over(cx, point(x, (top + bottom) / 2.0), 3);
+    assert_eq!(lane_tops(cx, first), low);
+    drag_over(cx, point(x, top + px(6.)), 3);
+    let up = lane_tops(cx, first);
+    assert!(up.0 > low.0, "{up:?} from {low:?}");
+    drag_over(cx, point(x, top + px(6.)), 40);
+    assert_eq!(lane_tops(cx, first), start, "back where it started");
+    drag_over(cx, point(x, top - px(4.)), 5);
+    assert_eq!(lane_tops(cx, first), start, "not past the top");
+    // Let go over the drag source, outside the panel: nothing changes.
+    cx.simulate_mouse_up(source, MouseButton::Left, Modifiers::none());
+    frame(cx);
+    assert_eq!(lanes_of(&lib, &id), lines);
+}
+
+/// Filled (lanes 76 high), a card dragged in its lanes near their bottom
+/// scrolls them down as well, and lets go on a lane that was out of sight.
+#[gpui::test]
+fn filled_a_card_dragged_near_the_lanes_bottom_scrolls_them_too(cx: &mut TestAppContext) {
+    let (_dir, lib, id) = seed();
+    let home = lanes_home(&lib, &id);
+    let manuscript = root_of(&lib, &id, "tpl-manuscript");
+    let lines = lines_in(&lib, &id, &home, &["甲线", "乙线", "丙线", "丁线"]);
+    let chapter = create(&lib, &id, Some(&manuscript), TPL_CHAPTER, "第一章");
+    view_on(&lib, &id, &home);
+    call(
+        &lib,
+        "membership.add",
+        json!({"book": id, "host": lines[0], "member": chapter}),
+    );
+    let (host, cx) = visual(cx, &lib, &id);
+    open_view(&host, &lib, &id, cx);
+    let ws = host.read_with(cx, |h, _| h.workspace.clone());
+    ws.update(cx, |ws, cx| {
+        // Reduced motion: filled at once.
+        assert!(ws.enter_fill_with_motion(FillPlace::Bottom, true, cx));
+    });
+    cx.simulate_resize(size(px(1280.0), px(300.0)));
+    frame(cx);
+    frame(cx);
+    let first = lines[0].as_str();
+    let last = leak(format!("v3-track-{}", lines[3]));
+    assert_eq!(
+        bounds(cx, leak(format!("v3-track-{first}"))).size.height,
+        px(model::FILLED_ROW)
+    );
+    let (top, bottom) = lanes_window(cx);
+    assert!(
+        bounds(cx, last).center().y > bottom,
+        "the last lane is below"
+    );
+    let clip = leak(format!("v3-clip-{first}-{chapter}"));
+    wait(cx, |cx| cx.debug_bounds(clip).is_some());
+
+    let from = bounds(cx, clip);
+    let from = point(from.origin.x + px(10.), from.center().y);
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        from + point(px(8.), px(0.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    frame(cx);
+    let start = lane_tops(cx, first);
+    let x = px(600.);
+    drag_over(cx, point(x, (top + bottom) / 2.0), 4);
+    assert_eq!(lane_tops(cx, first), start);
+    drag_over(cx, point(x, bottom - px(4.)), 40);
+    let end = lane_tops(cx, first);
+    assert!(end.0 < start.0, "{end:?} from {start:?}");
+    went_together(start, end);
+    let room = bounds(cx, "v3-empty-lanes-drop");
+    assert!((room.bottom() - bottom).abs() < px(1.0), "{room:?}");
+
+    // Over the last lane, now in sight: let go there.
+    let over = point(x, bounds(cx, last).center().y);
+    assert!(over.y > top && over.y < bottom);
+    drag_over(cx, over, 1);
+    cx.simulate_mouse_up(over, MouseButton::Left, Modifiers::none());
+    frame(cx);
+    wait(cx, |_| {
+        call(&lib, "membership.list", json!({"book": id}))
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["member"] == chapter)
+            .map(|m| m["host"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+            == vec![lines[3].clone()]
+    });
+}
+
+/// A wheel event at `at` with `delta` px (a trackpad's), then a frame.
+fn wheel(
+    cx: &mut VisualTestContext,
+    at: gpui::Point<Pixels>,
+    delta: (f32, f32),
+    phase: TouchPhase,
+    modifiers: Modifiers,
+) {
+    cx.simulate_event(ScrollEvent {
+        position: at,
+        delta: ScrollDelta::Pixels(point(px(delta.0), px(delta.1))),
+        modifiers,
+        touch_phase: phase,
+        source: ScrollSource::Pointer,
+    });
+    frame(cx);
+}
+
+/// A mouse wheel's turn at `at`, `lines` each way (no touch phases).
+fn wheel_lines(
+    cx: &mut VisualTestContext,
+    at: gpui::Point<Pixels>,
+    lines: (f32, f32),
+    modifiers: Modifiers,
+) {
+    cx.simulate_event(ScrollEvent {
+        position: at,
+        delta: ScrollDelta::Lines(point(lines.0, lines.1)),
+        modifiers,
+        touch_phase: TouchPhase::Moved,
+        source: ScrollSource::Pointer,
+    });
+    frame(cx);
+}
+
+/// Where the lanes stand: how far the first lane's track starts from the
+/// left (it moves left as the tracks scroll sideways), and its track's
+/// and name's tops (they move up as the lanes scroll down).
+fn lanes_at(cx: &mut VisualTestContext, lane: &str) -> (Pixels, (Pixels, Pixels)) {
+    (
+        bounds(cx, leak(format!("v3-track-{lane}"))).origin.x,
+        lane_tops(cx, lane),
+    )
+}
+
+/// Four lanes in a view, the timeline in the bar at its first height
+/// (180): the lanes scroll up and down (two show), the tracks sideways
+/// (the paper is two screens wide at least).
+fn four_lanes_in_the_bar(
+    cx: &mut TestAppContext,
+) -> (
+    tempfile::TempDir,
+    Entity<Host>,
+    Vec<String>,
+    &mut VisualTestContext,
+) {
+    let (dir, lib, id) = seed();
+    let home = lanes_home(&lib, &id);
+    let lines = lines_in(&lib, &id, &home, &["甲线", "乙线", "丙线", "丁线"]);
+    view_on(&lib, &id, &home);
+    let (host, cx) = visual(cx, &lib, &id);
+    open_view(&host, &lib, &id, cx);
+    cx.simulate_resize(size(px(1280.0), px(180.0)));
+    frame(cx);
+    frame(cx);
+    (dir, host, lines, cx)
+}
+
+/// 「底栏上下滚动时会触发左右滚动。」(2026-12-04): GPUI turned a vertical
+/// wheel sideways in the box that scrolls only sideways, and gave each
+/// box its own axis of a slanting swipe, so scrolling the lanes also
+/// scrolled the tracks. Now a gesture goes the way its first movement
+/// mostly went, until it ends (the momentum after the lift is part of it):
+/// up and down scrolls only the lanes (their names with them), sideways
+/// only the tracks. A mouse's wheel scrolls up and down; with Shift,
+/// sideways, straight after. ⌘ and the wheel zoom without scrolling. Over
+/// the names the wheel only scrolls up and down, over the ruler only
+/// sideways (each turned the other way before).
+#[gpui::test]
+fn the_wheel_scrolls_the_bottom_panel_one_way_a_gesture(cx: &mut TestAppContext) {
+    let (_dir, host, lines, cx) = four_lanes_in_the_bar(cx);
+    let first = lines[0].as_str();
+    let (top, bottom) = lanes_window(cx);
+    let x = bounds(cx, "v3-lane-rail").right() + px(300.);
+    let over_lanes = point(x, (top + bottom) / 2.0);
+    let start = lanes_at(cx, first);
+
+    // A trackpad's swipe upwards (the lanes scroll down), drifting
+    // sideways, once mostly so; the lift and the momentum after it.
+    let none = Modifiers::none();
+    wheel(cx, over_lanes, (2., -10.), TouchPhase::Started, none);
+    wheel(cx, over_lanes, (-30., -4.), TouchPhase::Moved, none);
+    wheel(cx, over_lanes, (0., -12.), TouchPhase::Moved, none);
+    wheel(cx, over_lanes, (0., 0.), TouchPhase::Ended, none);
+    wheel(cx, over_lanes, (-6., -3.), TouchPhase::Moved, none);
+    let down = lanes_at(cx, first);
+    assert_eq!(down.0, start.0, "the tracks did not scroll sideways");
+    assert!(
+        ((start.1.0 - down.1.0) - px(29.)).abs() < px(0.5),
+        "the lanes went down 29 px: {down:?} from {start:?}"
+    );
+    went_together(start.1, down.1);
+
+    // A sideways swipe, drifting up and down, once mostly so.
+    wheel(cx, over_lanes, (-40., -3.), TouchPhase::Started, none);
+    wheel(cx, over_lanes, (-20., -15.), TouchPhase::Moved, none);
+    wheel(cx, over_lanes, (-5., -30.), TouchPhase::Moved, none);
+    wheel(cx, over_lanes, (0., 0.), TouchPhase::Ended, none);
+    let aside = lanes_at(cx, first);
+    assert_eq!(aside.1, down.1, "the lanes did not scroll up or down");
+    assert!(
+        ((down.0 - aside.0) - px(65.)).abs() < px(0.5),
+        "the tracks went 65 px sideways: {aside:?} from {down:?}"
+    );
+
+    // A mouse's wheel, a moment later (a pause ends the swipe's gesture,
+    // the lift does not): up and down; Shift and the wheel (turned
+    // sideways by the system): sideways, straight after; without Shift
+    // again: up and down.
+    cx.executor().advance_clock(Duration::from_millis(150));
+    wheel_lines(cx, over_lanes, (0., -1.), none);
+    let turned = lanes_at(cx, first);
+    assert_eq!(turned.0, aside.0);
+    assert!(turned.1.0 < aside.1.0, "{turned:?} from {aside:?}");
+    wheel_lines(cx, over_lanes, (-1., 0.), Modifiers::shift());
+    let shifted = lanes_at(cx, first);
+    assert_eq!(shifted.1, turned.1);
+    assert!(shifted.0 < turned.0, "{shifted:?} from {turned:?}");
+    wheel_lines(cx, over_lanes, (0., -1.), none);
+    let again = lanes_at(cx, first);
+    assert_eq!(again.0, shifted.0);
+    assert!(again.1.0 < shifted.1.0, "{again:?} from {shifted:?}");
+
+    // ⌘ and the wheel over the tracks: zoomed, nothing scrolled.
+    let t = host.read_with(cx, |h, _| h.timeline.clone());
+    wheel(
+        cx,
+        over_lanes,
+        (0., -40.),
+        TouchPhase::Started,
+        Modifiers::command(),
+    );
+    assert!(t.read_with(cx, |t, _| t.zoom()) < 1.0);
+    assert_eq!(lanes_at(cx, first).1, again.1);
+
+    // Over the names: sideways scrolls the tracks (2026-12-04 作者定：另加
+    // 一处滚动; between the lock and today it did nothing, and before the
+    // lock it was turned into scrolling them up and down); up and down
+    // scrolls them with the lanes.
+    let names = bounds(cx, "v3-lane-rail");
+    let over_names = point(names.center().x, (top + bottom) / 2.0);
+    let before = lanes_at(cx, first);
+    wheel(cx, over_names, (-40., 0.), TouchPhase::Started, none);
+    let sideways = lanes_at(cx, first);
+    assert_eq!(sideways.1, before.1, "the lanes stayed put");
+    assert!(
+        ((before.0 - sideways.0) - px(40.)).abs() < px(0.5),
+        "the tracks went 40 px sideways: {sideways:?} from {before:?}"
+    );
+    wheel(cx, over_names, (0., 10.), TouchPhase::Started, none);
+    let up = lanes_at(cx, first);
+    assert_eq!(up.0, sideways.0);
+    assert!(
+        ((up.1.0 - sideways.1.0) - px(10.)).abs() < px(0.5),
+        "{up:?}"
+    );
+    went_together(sideways.1, up.1);
+
+    // Over the ruler: up and down scrolls the lanes (2026-12-04 作者定：另加
+    // 一处滚动; between the lock and today it did nothing, and before the
+    // lock it was turned into scrolling the tracks sideways); sideways
+    // scrolls the tracks.
+    let over_ruler = point(x, top - px(model::RULER / 2.0));
+    wheel(cx, over_ruler, (0., -20.), TouchPhase::Started, none);
+    let ruler_down = lanes_at(cx, first);
+    assert_eq!(ruler_down.0, up.0, "the tracks stayed put");
+    assert!(
+        ((up.1.0 - ruler_down.1.0) - px(20.)).abs() < px(0.5),
+        "the lanes went 20 px down: {ruler_down:?} from {up:?}"
+    );
+    went_together(up.1, ruler_down.1);
+    wheel(cx, over_ruler, (-20., 0.), TouchPhase::Started, none);
+    let ruled = lanes_at(cx, first);
+    assert_eq!(ruled.1, ruler_down.1);
+    assert!(
+        ((ruler_down.0 - ruled.0) - px(20.)).abs() < px(0.5),
+        "{ruled:?}"
+    );
+}
+
+/// Filled (lanes 76 high) the wheel goes one way a gesture as well.
+#[gpui::test]
+fn filled_the_wheel_scrolls_one_way_a_gesture_too(cx: &mut TestAppContext) {
+    let (_dir, host, lines, cx) = four_lanes_in_the_bar(cx);
+    let ws = host.read_with(cx, |h, _| h.workspace.clone());
+    ws.update(cx, |ws, cx| {
+        // Reduced motion: filled at once.
+        assert!(ws.enter_fill_with_motion(FillPlace::Bottom, true, cx));
+    });
+    cx.simulate_resize(size(px(1280.0), px(300.0)));
+    frame(cx);
+    frame(cx);
+    let first = lines[0].as_str();
+    assert_eq!(
+        bounds(cx, leak(format!("v3-track-{first}"))).size.height,
+        px(model::FILLED_ROW)
+    );
+    let (top, bottom) = lanes_window(cx);
+    let over_lanes = point(px(600.), (top + bottom) / 2.0);
+    let none = Modifiers::none();
+    let start = lanes_at(cx, first);
+    wheel(cx, over_lanes, (1., -10.), TouchPhase::Started, none);
+    wheel(cx, over_lanes, (-25., -5.), TouchPhase::Moved, none);
+    let down = lanes_at(cx, first);
+    assert_eq!(down.0, start.0, "the tracks did not scroll sideways");
+    assert!(
+        ((start.1.0 - down.1.0) - px(15.)).abs() < px(0.5),
+        "{down:?}"
+    );
+    went_together(start.1, down.1);
+    wheel(cx, over_lanes, (-30., -2.), TouchPhase::Started, none);
+    wheel(cx, over_lanes, (-4., -25.), TouchPhase::Moved, none);
+    let aside = lanes_at(cx, first);
+    assert_eq!(aside.1, down.1, "the lanes did not scroll up or down");
+    assert!(((down.0 - aside.0) - px(34.)).abs() < px(0.5), "{aside:?}");
+}

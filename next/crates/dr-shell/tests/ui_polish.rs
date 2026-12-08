@@ -68,7 +68,7 @@ fn open_with_settings<'a>(
             cx,
         );
         dr_shell::strings::Strings::install(dr_i18n::Locale::ZhCn, cx);
-        for display in ["list", "board", "grid", "island"] {
+        for display in ["list", "board", "grid", "island", "compact"] {
             v3::add_level_display(cx, display, move |_, _, cx| {
                 Rendered::new(cx.new(|_| KindPart(display)))
             });
@@ -77,8 +77,7 @@ fn open_with_settings<'a>(
         v3::set_tab_canvas(cx, |host, _, cx| {
             let kind = match host.layout {
                 dr_shell::v3::tab_fill::FillLayout::Island => "canvas-island",
-                dr_shell::v3::tab_fill::FillLayout::Relation => "canvas-relation",
-                _ => panic!("only the two canvas layouts use this host"),
+                _ => panic!("only the islands use this host"),
             };
             Rendered::new(cx.new(|_| KindPart(kind)))
         });
@@ -253,6 +252,217 @@ fn a_fill_over_the_paper_takes_the_sync_mark_with_the_paper(cx: &mut TestAppCont
     }
 }
 
+/// The paper's bottom left is the sync mark's alone, as in the 0.1 client
+/// (the author, 12-03: the entry's word count there was ugly, the cloud
+/// belongs there). A word-count pill stood on the same spot over the mark:
+/// a press on the mark opened the Stats tab. Now nothing else is there,
+/// with words counted and selected, and a press on the mark opens nothing.
+#[gpui::test]
+fn the_papers_bottom_left_is_the_sync_marks_alone(cx: &mut TestAppContext) {
+    use dr_shell::sync::{MarkSpec, MarkVisual, set_mark_hook};
+    use gpui::Modifiers;
+    let (_dir, lib, id) = seed();
+    let (view, cx) = open(cx, &lib, &id);
+    wait(&view, cx, "the book", |ws, _| ws.book.v3().is_some());
+    cx.update(|_, cx| {
+        // What the old pill showed: the selection's words, and today's.
+        dr_view_stats::LiveWords::set_selection(Some(1234), cx);
+        set_mark_hook(cx, |_, _, _, _, _| {
+            Some(MarkSpec {
+                visual: MarkVisual::DangerExclamation,
+                faded_for_typing: false,
+                title: "Synthetic sync failure".into(),
+                detail: "Synthetic".into(),
+                meta: None,
+                progress: None,
+                actions: Vec::new(),
+            })
+        });
+    });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while cx.debug_bounds("paper-sync-mark").is_none() {
+        cx.executor().advance_clock(Duration::from_millis(40));
+        pump(cx);
+        assert!(Instant::now() < deadline, "the sync mark by the paper");
+    }
+    assert!(view.read_with(cx, |ws, _| !ws.right.open));
+    let mark = cx.debug_bounds("paper-sync-mark").unwrap();
+    cx.simulate_click(mark.center(), Modifiers::none());
+    pump(cx);
+    assert!(
+        view.read_with(cx, |ws, _| !ws.right.open),
+        "nothing over the sync mark takes the press"
+    );
+}
+
+/// What the round button drawn at `at` paints of its own: whether a quad
+/// of its size (or its inset fill) fills its middle with `fill`, and
+/// whether its resting line shows (a quad round its bounds with a visible
+/// border).
+fn painted_over(
+    window: &Window,
+    at: gpui::Bounds<gpui::Pixels>,
+    fill: gpui::Background,
+) -> (bool, bool) {
+    let scale = window.scale_factor();
+    let at = at.scale(scale);
+    let middle = at.center();
+    let near = |a: gpui::ScaledPixels, b: gpui::ScaledPixels| (a.0 - b.0).abs() <= scale + 0.5;
+    let quads = window.painted_quads();
+    let own = |q: &gpui::Quad| {
+        let grown = gpui::Bounds {
+            origin: gpui::point(
+                gpui::ScaledPixels(at.origin.x.0 - scale - 0.5),
+                gpui::ScaledPixels(at.origin.y.0 - scale - 0.5),
+            ),
+            size: gpui::size(
+                gpui::ScaledPixels(at.size.width.0 + 2.0 * scale + 1.0),
+                gpui::ScaledPixels(at.size.height.0 + 2.0 * scale + 1.0),
+            ),
+        };
+        grown.contains(&q.bounds.origin) && grown.contains(&q.bounds.bottom_right())
+    };
+    let filled = quads.iter().any(|q| {
+        own(q)
+            && q.background == fill
+            && q.bounds.contains(&middle)
+            && q.content_mask.bounds.contains(&middle)
+    });
+    let line = quads.iter().any(|q| {
+        near(q.bounds.origin.x, at.origin.x)
+            && near(q.bounds.origin.y, at.origin.y)
+            && near(q.bounds.size.width, at.size.width)
+            && near(q.bounds.size.height, at.size.height)
+            && q.border_widths.top.0 > 0.0
+            && q.border_color.a > 0.0
+    });
+    (filled, line)
+}
+
+/// The buttons right of the traffic lights (全部项目, the Project Home, the
+/// notifications, the account), with the left column shut, stand on the
+/// desk as clear glass: a resting line and no fill of their own, as the
+/// paper's corner and the dock's pills (the author, 2026-12-03, in place of
+/// 11-14's opaque fill). Over the open column they show no glass at rest.
+#[gpui::test]
+fn the_buttons_by_the_traffic_lights_are_clear_glass(cx: &mut TestAppContext) {
+    let (_dir, lib, id) = seed();
+    let (view, cx) = open(cx, &lib, &id);
+    wait(&view, cx, "the book", |ws, _| ws.book.v3().is_some());
+    cx.update(|window, cx| {
+        view.update(cx, |ws, cx| {
+            if ws.left.open {
+                ws.toggle_left(window, cx);
+            }
+        })
+    });
+    wait(&view, cx, "the left column shut", |ws, _| {
+        !ws.left.open && ws.left.shown() <= 0.0
+    });
+    pump(cx);
+    let buttons = ["projects", "home", "notifications", "account"]
+        .map(|id| (id, cx.debug_bounds(id).expect("the button is drawn")));
+    cx.update(|window, cx| {
+        let p = dr_ui::Theme::of(window, cx).palette;
+        for (id, at) in buttons {
+            let (filled, line) = painted_over(window, at, p.page.solid().into());
+            assert!(!filled, "{id}: no paper fill of its own on the desk");
+            assert!(line, "{id}: a resting line on the desk");
+        }
+    });
+
+    cx.update(|window, cx| view.update(cx, |ws, cx| ws.toggle_left(window, cx)));
+    wait(&view, cx, "the left column open", |ws, _| {
+        ws.left.shown() >= 1.0
+    });
+    pump(cx);
+    let buttons = ["projects", "home", "notifications", "account"]
+        .map(|id| (id, cx.debug_bounds(id).expect("the button is drawn")));
+    cx.update(|window, cx| {
+        let p = dr_ui::Theme::of(window, cx).palette;
+        for (id, at) in buttons {
+            let (filled, line) = painted_over(window, at, p.page.solid().into());
+            assert!(!filled, "{id}: no paper fill of its own over the column");
+            // The Project Home is in front: its button holds the selected
+            // glass, still; the others show nothing at rest.
+            assert_eq!(line, id == "home", "{id}: glass at rest over the column");
+        }
+    });
+}
+
+/// 2026-12-04, the author (r1204b): the upright pill on a split's seam
+/// (swap, unsplit) is clear glass as the buttons by the traffic lights: a
+/// resting line and no paper fill of its own, and the seam's line does not
+/// run through it while it shows. It had the paper's fill.
+#[gpui::test]
+fn the_split_seams_pill_is_clear_glass(cx: &mut TestAppContext) {
+    use dr_shell::{
+        nav::{Open, Side, Target},
+        workspace::{SPLIT_SEAM, SPLIT_SEAM_CONTROLS},
+    };
+    let (_dir, lib, id) = seed();
+    let (view, cx) = open(cx, &lib, &id);
+    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(900.0)));
+    wait(&view, cx, "the book", |ws, _| ws.book.v3().is_some());
+    let targets: Vec<Target> = view.read_with(cx, |ws, _| {
+        ws.book.v3().unwrap().manuscript[..2]
+            .iter()
+            .map(|m| Target::Entry {
+                id: m.entry.parse().unwrap(),
+                module: Some("mod-prose".parse().unwrap()),
+            })
+            .collect()
+    });
+    view.update(cx, |ws, cx| {
+        ws.open(targets[0].clone(), Open::KEEP, cx);
+        ws.open(targets[1].clone(), Open::KEEP, cx);
+        ws.nav.activate(0);
+        assert!(
+            ws.nav.split_with(1, Side::Right),
+            "the two pages side by side"
+        );
+        cx.notify();
+    });
+    pump(cx);
+    let seam = cx.debug_bounds(SPLIT_SEAM).expect("the seam");
+    cx.simulate_mouse_move(seam.center(), None, gpui::Modifiers::none());
+    pump(cx);
+    let pill = cx
+        .debug_bounds(SPLIT_SEAM_CONTROLS)
+        .expect("the pill under the hand");
+    cx.update(|window, cx| {
+        let p = dr_ui::Theme::of(window, cx).palette;
+        let (filled, line) = painted_over(window, pill, p.page.solid().into());
+        assert!(!filled, "no paper fill of its own over the seam");
+        assert!(line, "a resting line");
+        // Inside the pill (clear of its top and bottom edges, where the
+        // line above and below it ends), no stretch of the seam's line.
+        let scale = window.scale_factor();
+        let pill = pill.scale(scale);
+        let inside = gpui::Bounds {
+            origin: gpui::point(
+                pill.origin.x,
+                gpui::ScaledPixels(pill.origin.y.0 + 2.0 * scale),
+            ),
+            size: gpui::size(
+                pill.size.width,
+                gpui::ScaledPixels(pill.size.height.0 - 4.0 * scale),
+            ),
+        };
+        let hairline: gpui::Background = p.local_hairline().into();
+        let through: Vec<_> = window
+            .painted_quads()
+            .into_iter()
+            .filter(|q| q.background == hairline && q.bounds.intersects(&inside))
+            .map(|q| q.bounds)
+            .collect();
+        assert!(
+            through.is_empty(),
+            "the seam's line stops at the pill: {through:?}"
+        );
+    });
+}
+
 /// A level display that says which kind it is, where it was drawn.
 struct KindPart(&'static str);
 impl Render for KindPart {
@@ -264,11 +474,12 @@ impl Render for KindPart {
     }
 }
 
-/// UP (kernel-v5 §15 item 50, P10): a Tab has its five displays only when
-/// the left column is filled; unfilled, a board is drawn as the list tree
-/// (grid and island both use the category-framed compact index).
+/// UP (kernel-v5 §15 item 50, P10): the board is the filled column's alone;
+/// unfilled, a board Tab opens as the compact index (2026-12-06 作者定:
+/// 「列表」 for a list, 「紧凑」 for everything else; r1204 opened it on the
+/// list tree, 2026-12-05 had the compact index alone).
 #[gpui::test]
-fn an_unfilled_column_draws_a_board_tab_as_the_list(cx: &mut TestAppContext) {
+fn an_unfilled_column_draws_a_board_tab_as_the_compact_index(cx: &mut TestAppContext) {
     use dr_workspace::Actor;
     use serde_json::json;
     let (_dir, lib, id) = seed();
@@ -292,7 +503,7 @@ fn an_unfilled_column_draws_a_board_tab_as_the_list(cx: &mut TestAppContext) {
     }
     let (view, cx) = open(cx, &lib, &id);
     cx.update(|_, cx| {
-        for kind in ["list", "board", "grid", "island"] {
+        for kind in ["list", "board", "grid", "island", "compact"] {
             v3::add_level_display(cx, kind, move |_, _, cx| {
                 Rendered::new(cx.new(|_| KindPart(kind)))
             });
@@ -312,15 +523,15 @@ fn an_unfilled_column_draws_a_board_tab_as_the_list(cx: &mut TestAppContext) {
     let sidebar = view.read_with(cx, |ws, _| ws.v3_sidebar.clone().unwrap());
     let tab = root.clone();
     sidebar.update(cx, |s, cx| s.select(&tab, cx));
-    wait(&view, cx, "the Tab's list", |_, _| true);
+    wait(&view, cx, "the Tab's index", |_, _| true);
     let deadline = Instant::now() + Duration::from_secs(10);
-    while cx.debug_bounds("kind-part-list").is_none() {
+    while cx.debug_bounds("kind-part-compact").is_none() {
         cx.executor().advance_clock(Duration::from_millis(40));
         pump(cx);
         assert!(
             Instant::now() < deadline,
             "the board Tab drew {:?} unfilled",
-            ["board", "grid", "island"].iter().find(|k| cx
+            ["board", "list", "grid", "island"].iter().find(|k| cx
                 .debug_bounds(Box::leak(format!("kind-part-{k}").into_boxed_str()))
                 .is_some())
         );
@@ -350,8 +561,8 @@ fn drawn_kind(cx: &mut VisualTestContext, kind: &'static str) {
         "board",
         "grid",
         "island",
+        "compact",
         "canvas-island",
-        "canvas-relation",
     ] {
         if other != kind {
             let selector: &'static str = Box::leak(format!("kind-part-{other}").into_boxed_str());
@@ -363,23 +574,38 @@ fn drawn_kind(cx: &mut VisualTestContext, kind: &'static str) {
     }
 }
 
-/// Actual shell routing through fill / exit / refill for all five choices,
-/// followed by a fresh app context using the saved device settings. The
-/// registered parts identify their real host; compact frame geometry is
-/// exercised with the real display in dr-view-elements::ui_polish.
+/// Actual shell routing for both of a Tab's switches: unfilled 「列表」 and
+/// 「紧凑」, filled the board and the islands, each Tab first on what its
+/// entry's `display` gives (列表 → 列表, 网格和紧凑索引 → 紧凑; a Tab on
+/// islands fills with them), then on what was chosen, through fill / exit /
+/// refill, followed by a fresh app context using the saved device settings
+/// (2026-12-06 作者定: the filled 「关系」 went, the unfilled list came back;
+/// 2026-12-05 to 12-06 the unfilled column had the compact index alone). The
+/// registered parts identify their real host; the real displays are
+/// exercised in dr-view-elements.
 #[gpui::test]
-fn all_five_filled_choices_survive_compact_round_trips_and_device_restore(
+fn every_choice_of_both_switches_survives_round_trips_and_device_restore(
     cx: &mut TestAppContext,
     again: &mut TestAppContext,
 ) {
-    use dr_shell::v3::tab_fill::FillLayout;
+    use dr_shell::v3::tab_fill::{FillLayout, UnfilledLayout};
     use dr_workspace::Actor;
     use serde_json::json;
     let (_dir, lib, book) = seed();
     let settings = tempfile::tempdir().unwrap();
-    let raw = ["list", "grid", "board", "island", "list"];
-    let unfilled = ["list", "island", "list", "island", "list"];
-    let filled = ["list", "grid", "board", "canvas-island", "canvas-relation"];
+    let raw = ["list", "grid", "island"];
+    // What each Tab opens on before it is ever switched…
+    let unfilled_first = ["list", "compact", "compact"];
+    let filled_first = ["board", "board", "canvas-island"];
+    // … and what it is switched to.
+    let unfilled = [
+        UnfilledLayout::Compact,
+        UnfilledLayout::List,
+        UnfilledLayout::List,
+    ];
+    let unfilled_kind = ["compact", "list", "list"];
+    let filled = [FillLayout::Island, FillLayout::Island, FillLayout::Board];
+    let filled_kind = ["canvas-island", "canvas-island", "board"];
     let mut entries = Vec::new();
     for (i, display) in raw.iter().enumerate() {
         let made = lib.call(&Actor::User, "entry.create", json!({"book": book, "template": "tpl-group", "title": format!("合成摆法{i}"), "level": true})).unwrap();
@@ -412,81 +638,82 @@ fn all_five_filled_choices_survive_compact_round_trips_and_device_restore(
     });
     let sidebar = view.read_with(cx, |ws, _| ws.v3_sidebar.clone().unwrap());
     let mut tab_ids = Vec::new();
-    for (i, layout) in FillLayout::ALL.into_iter().enumerate() {
+    for i in 0..raw.len() {
         sidebar.update(cx, |s, cx| s.select(&entries[i], cx));
         tab_ids.push(sidebar.read_with(cx, |s, cx| {
             s.state(cx)["selected"].as_str().unwrap().to_owned()
         }));
-        drawn_kind(cx, unfilled[i]);
+        drawn_kind(cx, unfilled_first[i]);
+        sidebar.update(cx, |s, cx| s.choose_unfilled_layout(unfilled[i], cx));
+        drawn_kind(cx, unfilled_kind[i]);
         view.update_in(cx, |ws, window, cx| {
             ws.enter_fill(FillPlace::Left, window, cx)
         });
         wait(&view, cx, "filled", |ws, _| {
             ws.is_filled(FillPlace::Left) && ws.fill_progress(FillPlace::Left) >= 1.0
         });
-        if raw[i] == "island" {
-            drawn_kind(cx, "canvas-relation");
-            assert_eq!(
-                sidebar.read_with(cx, |s, cx| s.state(cx)["fillLayout"].clone()),
-                json!(FillLayout::Relation),
-                "island's original default remains Relation"
-            );
-        }
-        sidebar.update(cx, |s, cx| s.choose_fill_layout(layout, cx));
-        drawn_kind(cx, filled[i]);
+        drawn_kind(cx, filled_first[i]);
+        sidebar.update(cx, |s, cx| s.choose_fill_layout(filled[i], cx));
+        drawn_kind(cx, filled_kind[i]);
         view.update_in(cx, |ws, window, cx| ws.exit_fill(window, cx));
         wait(&view, cx, "unfilled", |ws, _| ws.filled().is_none());
-        drawn_kind(cx, unfilled[i]);
+        drawn_kind(cx, unfilled_kind[i]);
         view.update_in(cx, |ws, window, cx| {
             ws.enter_fill(FillPlace::Left, window, cx)
         });
         wait(&view, cx, "refilled", |ws, _| {
             ws.is_filled(FillPlace::Left) && ws.fill_progress(FillPlace::Left) >= 1.0
         });
-        drawn_kind(cx, filled[i]);
+        drawn_kind(cx, filled_kind[i]);
         view.update_in(cx, |ws, window, cx| ws.exit_fill(window, cx));
         wait(&view, cx, "unfilled again", |ws, _| ws.filled().is_none());
     }
     view.update(cx, |ws, cx| ws.store_layout(cx));
     cx.update(|_, cx| dr_shell::Settings::flush(cx));
     let saved = SettingsFile::open(settings.path());
-    for (i, layout) in FillLayout::ALL.into_iter().enumerate() {
+    for i in 0..raw.len() {
+        let layout = saved.layout(&book).unwrap();
         assert_eq!(
-            saved.layout(&book).unwrap()["tab_fill_layouts"][&tab_ids[i]],
-            json!(layout)
+            layout["tab_unfilled_layouts"][&tab_ids[i]],
+            json!(unfilled[i])
         );
+        assert_eq!(layout["tab_fill_layouts"][&tab_ids[i]], json!(filled[i]));
     }
     let (restored, again) = open_with_settings(again, &lib, &book, saved);
     wait(&restored, again, "the restored book", |ws, _| {
         ws.book.v3().is_some() && ws.book_memory_ready() && ws.v3_sidebar.is_some()
     });
     let sidebar = restored.read_with(again, |ws, _| ws.v3_sidebar.clone().unwrap());
-    for (i, layout) in FillLayout::ALL.into_iter().enumerate() {
+    for i in 0..raw.len() {
         sidebar.update(again, |s, cx| s.select(&entries[i], cx));
-        drawn_kind(again, unfilled[i]);
+        drawn_kind(again, unfilled_kind[i]);
+        assert_eq!(
+            sidebar.read_with(again, |s, cx| s.state(cx)["unfilledLayout"].clone()),
+            json!(unfilled[i])
+        );
         restored.update_in(again, |ws, window, cx| {
             ws.enter_fill(FillPlace::Left, window, cx)
         });
         wait(&restored, again, "restored fill", |ws, _| {
             ws.is_filled(FillPlace::Left) && ws.fill_progress(FillPlace::Left) >= 1.0
         });
-        drawn_kind(again, filled[i]);
+        drawn_kind(again, filled_kind[i]);
         assert_eq!(
             sidebar.read_with(again, |s, cx| s.state(cx)["fillLayout"].clone()),
-            json!(layout)
+            json!(filled[i])
         );
         restored.update_in(again, |ws, window, cx| ws.exit_fill(window, cx));
-        wait(&restored, again, "restored compact", |ws, _| {
+        wait(&restored, again, "restored unfilled", |ws, _| {
             ws.filled().is_none()
         });
-        drawn_kind(again, unfilled[i]);
+        drawn_kind(again, unfilled_kind[i]);
     }
     let snapshot = dr_shell::book::Book::load(&lib, &book).unwrap();
     for (i, entry) in entries.iter().enumerate() {
         assert_eq!(
             snapshot.v3().unwrap().levels[entry].settings.display,
             raw[i],
-            "fill choice never writes the entry's display"
+            "neither switch writes the entry's display"
         );
     }
 }

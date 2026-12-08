@@ -21,8 +21,9 @@ use dr_shell::{
 use dr_ui::sand;
 use dr_workspace::{Actor, Workspace, commands::v3::types::TabMount};
 use gpui::{
-    App, AppContext as _, Context, Entity, IntoElement, Modifiers, Render, ScrollDelta,
-    ScrollEvent, TestAppContext, VisualTestContext, Window, div, point, px,
+    App, AppContext as _, Bounds, Context, Entity, InteractiveElement as _, IntoElement, Modifiers,
+    MouseButton, Pixels, Point, Render, ScrollDelta, ScrollEvent, Styled as _, TestAppContext,
+    VisualTestContext, Window, div, point, px,
 };
 use serde_json::{Value, json};
 
@@ -87,7 +88,7 @@ fn open<'a>(
             cx,
         );
         dr_shell::strings::Strings::install(dr_i18n::Locale::ZhCn, cx);
-        for display in ["list", "board", "grid", "island"] {
+        for display in ["list", "board", "grid", "island", "compact"] {
             v3::add_level_display(cx, display, |_, _, cx| Rendered::new(cx.new(|_| DummyPart)));
         }
         v3::add_level_settings(cx, |_, _, cx| Rendered::new(cx.new(|_| DummyPart)));
@@ -261,6 +262,19 @@ fn managing_adds_reorders_and_removes_tabs_named_after_their_mounts(cx: &mut Tes
                 .all(|r| !views.iter().any(|v| r["row"] == json!(v)))
         );
     });
+    // Lit is full strength, never the brush frame: in the left column the
+    // frame says entries live right in that level (2026-12-06).
+    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    assert!(
+        cx.debug_bounds(leak(format!("v3-structure-row-{category}")))
+            .is_some(),
+        "the lit row is drawn"
+    );
+    assert!(
+        cx.debug_bounds(leak(format!("v3-structure-entry-{category}-selected")))
+            .is_none(),
+        "a lit row is not drawn as a selected one"
+    );
 
     // Dropped into the row: a Tab where the slot opened.
     let mount = TabMount::Entry {
@@ -328,6 +342,247 @@ fn managing_adds_reorders_and_removes_tabs_named_after_their_mounts(cx: &mut Tes
     cx.simulate_keystrokes("escape");
     pump(cx);
     sidebar.read_with(cx, |s, _| assert!(!s.is_managing()));
+}
+
+/// A Tab's chip in the managed row as it is drawn (`None`: not drawn, it
+/// is in the hand).
+fn chip(cx: &mut VisualTestContext, id: &str) -> Option<Bounds<Pixels>> {
+    cx.debug_bounds(Box::leak(format!("v3-tab-chip-{id}").into_boxed_str()))
+}
+
+/// The gap where what is dragged would land.
+fn gap(cx: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
+    cx.debug_bounds("v3-tab-slot")
+}
+
+/// Within the jiggle (a third of a pixel) of each other.
+fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
+    (f32::from(a.x) - f32::from(b.x)).abs() <= 1.5 && (f32::from(a.y) - f32::from(b.y)).abs() <= 1.5
+}
+
+/// The book's Tabs, in order, and its revision.
+fn order(view: &Entity<Shell>, cx: &mut VisualTestContext) -> (Vec<String>, String) {
+    view.read_with(cx, |ws, _| {
+        (
+            tabs_of(ws).into_iter().map(|(id, _)| id).collect(),
+            ws.book.v3().unwrap().revision.clone(),
+        )
+    })
+}
+
+/// Managing, the column open and done sliding in, with the clock stopped
+/// at the moment returned: the second, third and fourth Tabs as drawn, all
+/// on the first line.
+fn managed_row(
+    view: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+) -> (Instant, Vec<String>, [Bounds<Pixels>; 3]) {
+    let sidebar = sidebar(view, cx);
+    wait(view, cx, "the left column open", |ws, _| {
+        ws.left.shown() >= 1.0
+    });
+    let t0 = Instant::now();
+    dr_ui::anim::freeze(Some(t0));
+    cx.update(|window, cx| sidebar.update(cx, |s, cx| s.set_managing(true, window, cx)));
+    pump(cx);
+    let (ids, _) = order(view, cx);
+    let drawn = [1, 2, 3].map(|i| chip(cx, &ids[i]).expect("drawn"));
+    assert!(
+        drawn
+            .iter()
+            .all(|b| near(point(b.left(), b.top()), point(b.left(), drawn[0].top()))),
+        "one line: {drawn:?}"
+    );
+    (t0, ids, drawn)
+}
+
+/// Picks up the Tab drawn at `b`: pressed in its middle, the drag starts
+/// past GPUI's threshold and the row hears of it from the next move, a
+/// little right of the middle.
+fn pick_up(b: Bounds<Pixels>, cx: &mut VisualTestContext) {
+    cx.simulate_mouse_down(b.center(), MouseButton::Left, Modifiers::none());
+    for dx in [3.0, 6.0] {
+        cx.simulate_mouse_move(
+            b.center() + point(px(dx), px(0.0)),
+            MouseButton::Left,
+            Modifiers::none(),
+        );
+        pump(cx);
+    }
+}
+
+fn hand_to(at: Point<Pixels>, cx: &mut VisualTestContext) {
+    cx.simulate_mouse_move(at, MouseButton::Left, Modifiers::none());
+    pump(cx);
+}
+
+/// Lets the row's clock run on to `t`.
+fn at_time(t: Instant, cx: &mut VisualTestContext) {
+    dr_ui::anim::freeze(Some(t));
+    pump(cx);
+}
+
+/// Smoke 2026-12-03 (「没有drag indicator，Tab被移位的时候没动画」): picked
+/// up, a Tab leaves its own place open as an outlined gap; over another
+/// Tab's right half the gap goes after it and the Tabs between slide over on
+/// the reorder's spring; let go, the Tab is shown in the gap at once (sliding
+/// in from the copy in the hand) and the book has it there.
+#[gpui::test]
+fn a_dragged_tab_opens_its_gap_the_others_slide_and_it_lands_there(cx: &mut TestAppContext) {
+    let (_dir, lib, id) = seed();
+    let (view, cx) = open(cx, &lib, &id);
+    wait(&view, cx, "the book", |ws, _| ws.book.v3().is_some());
+    let (t0, ids, [b, c, d]) = managed_row(&view, cx);
+    let spacing = f32::from(c.left() - b.right());
+
+    pick_up(b, cx);
+    assert!(chip(cx, &ids[1]).is_none(), "in the hand");
+    let home = gap(cx).expect("its own place stays open");
+    assert!(near(home.origin, b.origin), "{home:?} {b:?}");
+    assert!((f32::from(home.size.width - b.size.width)).abs() < 1.0);
+    assert!(near(chip(cx, &ids[2]).unwrap().origin, c.origin));
+
+    // Over the fourth Tab's right half: the gap goes after it.
+    let over = point(d.right() - px(3.0), d.center().y);
+    hand_to(over, cx);
+    // The moment it moves the others are still where they were...
+    assert!(near(chip(cx, &ids[2]).unwrap().origin, c.origin));
+    assert!(near(chip(cx, &ids[3]).unwrap().origin, d.origin));
+    // ... on their way a little later ...
+    at_time(t0 + dr_ui::tokens::motion::SPRING_DURATION / 5, cx);
+    let between = f32::from(chip(cx, &ids[2]).unwrap().left());
+    assert!(
+        between < f32::from(c.left()) - 1.0 && between > f32::from(b.left()) + 1.0,
+        "sliding: {between}"
+    );
+    // ... and then each one along to the left, the gap after them.
+    let settled = t0 + dr_ui::tokens::motion::SPRING_DURATION;
+    at_time(settled, cx);
+    let c_now = chip(cx, &ids[2]).unwrap();
+    let d_now = chip(cx, &ids[3]).unwrap();
+    assert!(near(c_now.origin, b.origin), "{c_now:?}");
+    let d_left = b.left() + c.size.width + px(spacing);
+    assert!(near(d_now.origin, point(d_left, b.top())), "{d_now:?}");
+    let there = gap(cx).unwrap();
+    assert!(
+        near(
+            there.origin,
+            point(d_left + d.size.width + px(spacing), b.top())
+        ),
+        "{there:?}"
+    );
+
+    // Let go: in the gap at once, sliding in from the hand's copy.
+    cx.simulate_mouse_up(over, MouseButton::Left, Modifiers::none());
+    pump(cx);
+    assert!(gap(cx).is_none());
+    let landed = chip(cx, &ids[1]).expect("shown again");
+    assert!(
+        f32::from(landed.left()) > f32::from(there.left()) + 1.0,
+        "from the hand: {landed:?}"
+    );
+    at_time(settled + dr_ui::tokens::motion::SPRING_DURATION, cx);
+    assert!(near(chip(cx, &ids[1]).unwrap().origin, there.origin));
+    let mut moved = ids.clone();
+    let tab = moved.remove(1);
+    moved.insert(3, tab);
+    wait(&view, cx, "the move", |ws, _| {
+        tabs_of(ws)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>()
+            == moved
+    });
+    pump(cx);
+    assert!(near(chip(cx, &ids[1]).unwrap().origin, there.origin));
+    dr_ui::anim::freeze(None);
+}
+
+/// Smoke 2026-12-03 (「被拖走之后Tab还放不回之前的位置」): a Tab taken
+/// elsewhere and brought back over its own place (its right half too, where
+/// the row used to close up under the hand) shows its gap there again, and
+/// let go there nothing moves and nothing is written. Taken off the row it
+/// keeps its own gap open; let go off the row it goes back.
+#[gpui::test]
+fn a_tab_taken_away_goes_back_to_its_own_place(cx: &mut TestAppContext) {
+    let (_dir, lib, id) = seed();
+    let (view, cx) = open(cx, &lib, &id);
+    wait(&view, cx, "the book", |ws, _| ws.book.v3().is_some());
+    let (t0, ids, [b, c, d]) = managed_row(&view, cx);
+    let before = order(&view, cx);
+    let spring = dr_ui::tokens::motion::SPRING_DURATION;
+
+    // Elsewhere, then back over its own place's right half.
+    pick_up(b, cx);
+    hand_to(point(d.right() - px(3.0), d.center().y), cx);
+    at_time(t0 + spring, cx);
+    assert!(!near(gap(cx).unwrap().origin, b.origin));
+    let own = point(b.left() + b.size.width * 0.75, b.center().y);
+    hand_to(own, cx);
+    at_time(t0 + spring * 2, cx);
+    assert!(near(gap(cx).unwrap().origin, b.origin), "home again");
+    assert!(near(chip(cx, &ids[2]).unwrap().origin, c.origin));
+    assert!(near(chip(cx, &ids[3]).unwrap().origin, d.origin));
+    cx.simulate_mouse_up(own, MouseButton::Left, Modifiers::none());
+    pump(cx);
+    at_time(t0 + spring * 3, cx);
+    assert!(near(chip(cx, &ids[1]).unwrap().origin, b.origin));
+    for _ in 0..5 {
+        pump(cx);
+    }
+    assert_eq!(order(&view, cx), before, "nothing written");
+
+    // Off the row, it keeps its own gap; over another Tab, the gap goes
+    // there; off the row again, home; let go there, nothing moves.
+    pick_up(b, cx);
+    let off = point(b.center().x, b.bottom() + px(300.0));
+    hand_to(off, cx);
+    assert!(near(gap(cx).unwrap().origin, b.origin), "off the row: home");
+    hand_to(point(d.right() - px(3.0), d.center().y), cx);
+    at_time(t0 + spring * 4, cx);
+    assert!(!near(gap(cx).unwrap().origin, b.origin));
+    hand_to(off, cx);
+    at_time(t0 + spring * 5, cx);
+    assert!(near(gap(cx).unwrap().origin, b.origin), "off the row again");
+    cx.simulate_mouse_up(off, MouseButton::Left, Modifiers::none());
+    pump(cx);
+    assert!(gap(cx).is_none());
+    at_time(t0 + spring * 6, cx);
+    assert!(near(chip(cx, &ids[1]).unwrap().origin, b.origin), "back");
+    assert!(near(chip(cx, &ids[2]).unwrap().origin, c.origin));
+    for _ in 0..5 {
+        pump(cx);
+    }
+    assert_eq!(order(&view, cx), before, "nothing written");
+    dr_ui::anim::freeze(None);
+}
+
+/// r1204 (the author's prototype 甲, 「先建后选」): the column's foot keeps
+/// 「模板」 alone; 「新建条目」 left it for the 「新建」 page the dock's `+`
+/// and ⌘N open (`dr-view-elements/tests/v5_new_page.rs`). Until r1204 a
+/// press on the foot's 「新建条目」 made an entry under the selected Tab's
+/// and opened it kept (smoke 2026-12-03).
+#[gpui::test]
+fn the_columns_foot_has_no_new_entry(cx: &mut TestAppContext) {
+    let (_dir, lib, id) = seed();
+    let (view, cx) = open(cx, &lib, &id);
+    wait(&view, cx, "the book", |ws, _| ws.book.v3().is_some());
+    let sidebar = sidebar(&view, cx);
+    let manuscript = view.read_with(cx, |ws, _| root_of(ws.book.v3().unwrap(), "tpl-manuscript"));
+    sidebar.update(cx, |s, cx| s.select(&manuscript, cx));
+    // Open and done sliding in, so what is drawn is the column's foot.
+    wait(&view, cx, "the left column open", |ws, _| {
+        ws.left.shown() >= 1.0
+    });
+    pump(cx);
+    assert!(
+        cx.debug_bounds("v5-templates-plain").is_some(),
+        "「模板」 at the column's foot"
+    );
+    assert!(
+        cx.debug_bounds("v5-new-entry-plain").is_none(),
+        "no 「新建条目」 at the column's foot"
+    );
 }
 
 #[gpui::test]
@@ -885,7 +1140,7 @@ fn a_lane_lists_what_is_hung_on_it_along_its_scale() {
     let tv = &v.timeline_views[0];
     assert!(!tv.lanes.is_empty());
     for lane in &tv.lanes {
-        let order = v.lane_entries(tv, &lane.entry);
+        let order = v.lane_entries(tv, lane);
         let at: Vec<Option<f64>> = order
             .iter()
             .map(|e| tv.placements.iter().find(|p| p.entry == *e).map(|p| p.at))
@@ -896,7 +1151,7 @@ fn a_lane_lists_what_is_hung_on_it_along_its_scale() {
         let first_unplaced = at.iter().position(Option::is_none).unwrap_or(at.len());
         assert!(at[first_unplaced..].iter().all(Option::is_none));
         // What is hung on it, each once; what only lives under it is not.
-        let level = &v.levels[&lane.entry];
+        let level = &v.levels[lane];
         let mut expect: Vec<&String> = level.members.iter().collect();
         expect.sort();
         expect.dedup();
@@ -909,9 +1164,10 @@ fn a_lane_lists_what_is_hung_on_it_along_its_scale() {
 /// T9 review item 5: the left column redraws every frame. What its filled
 /// Tab shows is refreshed when the book changes, not on every redraw (a
 /// refresh sorts the whole list and may read update times from the
-/// library).
+/// library). Since r1204 a filled Tab shows its board (`FillLayout`); the
+/// list is the unfilled column's.
 #[gpui::test]
-fn a_filled_tab_refreshes_its_list_only_when_the_book_changes(cx: &mut TestAppContext) {
+fn a_filled_tab_refreshes_its_board_only_when_the_book_changes(cx: &mut TestAppContext) {
     use dr_shell::workspace::FillPlace;
     let (_dir, lib, id) = seed();
     let (view, cx) = open(cx, &lib, &id);
@@ -919,7 +1175,7 @@ fn a_filled_tab_refreshes_its_list_only_when_the_book_changes(cx: &mut TestAppCo
     let made = Rc::new(Cell::new(0usize));
     let (count, makes) = (refreshes.clone(), made.clone());
     cx.update(|_, cx| {
-        v3::add_level_display(cx, "list", move |_, _, cx| {
+        v3::add_level_display(cx, "board", move |_, _, cx| {
             makes.set(makes.get() + 1);
             let count = count.clone();
             Rendered::new(cx.new(|_| DummyPart)).on_refresh(move |_, _| count.set(count.get() + 1))
@@ -935,7 +1191,7 @@ fn a_filled_tab_refreshes_its_list_only_when_the_book_changes(cx: &mut TestAppCo
     wait(&view, cx, "the filled column", |ws, _| {
         ws.is_filled(FillPlace::Left) && ws.fill_progress(FillPlace::Left) >= 1.0
     });
-    wait(&view, cx, "the filled list", |_, _| made.get() > 0);
+    wait(&view, cx, "the filled board", |_, _| made.get() > 0);
     let before = refreshes.get();
     for _ in 0..12 {
         // Every frame draws the column again.
@@ -959,10 +1215,193 @@ fn a_filled_tab_refreshes_its_list_only_when_the_book_changes(cx: &mut TestAppCo
     });
     pump(cx);
     let after = refreshes.get();
-    assert!(after > before, "a new book refreshes the list");
+    assert!(after > before, "a new book refreshes the board");
     for _ in 0..12 {
         sidebar.update(cx, |_, cx| cx.notify());
         pump(cx);
     }
     assert_eq!(refreshes.get(), after);
+}
+
+/// What a left Tab shows, as a box that says which level it is: where the
+/// panel lays it out, frame by frame.
+struct PanelProbe(String);
+impl Render for PanelProbe {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let selector = self.0.clone();
+        div().size_full().debug_selector(move || selector)
+    }
+}
+
+fn probe_of(level: &str) -> String {
+    if level.is_empty() {
+        "left-probe-root".into()
+    } else {
+        format!("left-probe-{level}")
+    }
+}
+
+fn probe_bounds(cx: &mut VisualTestContext, level: &str) -> Option<Bounds<Pixels>> {
+    cx.debug_bounds(Box::leak(probe_of(level).into_boxed_str()))
+}
+
+/// The level a Tab on the root or an entry shows.
+fn level_of(mount: &TabMount) -> String {
+    match mount {
+        TabMount::Entry { entry } => entry.clone(),
+        _ => String::new(),
+    }
+}
+
+/// `half` switched to `tab` with the clock held, then let run on past the
+/// sidebars' push and the Tab's glass block (both 265 ms): the new
+/// Tab's panel stands where it lands, at `place`, from the first frame on.
+fn switch_in_place(
+    half: &Entity<Sidebar>,
+    tab: &(String, TabMount),
+    place: Bounds<Pixels>,
+    cx: &mut VisualTestContext,
+) {
+    let t0 = Instant::now();
+    at_time(t0, cx);
+    half.update(cx, |s, cx| s.choose(&tab.0, cx));
+    let level = level_of(&tab.1);
+    for ms in [0u64, 16, 60, 130, 200, 265, 400, 600] {
+        at_time(t0 + Duration::from_millis(ms), cx);
+        assert_eq!(
+            probe_bounds(cx, &level),
+            Some(place),
+            "{ms} ms after the switch to {level:?}, the panel is where it lands"
+        );
+    }
+    dr_ui::anim::freeze(None);
+}
+
+/// The author, 2026-12-03, of the right column: 「右栏切Tab的Panel内部内容
+/// 的左右滑动的动效删了吧。看着太累了」, and the left column alike (12-03,
+/// daytime): a Tab switch changes the panel in place, in one half and in
+/// either of two halves; only the Tab's glass block moves.
+#[gpui::test]
+fn a_left_tab_switch_changes_the_panel_in_place(cx: &mut TestAppContext) {
+    let (_dir, lib, id) = seed();
+    let (view, cx) = open(cx, &lib, &id);
+    cx.update(|_, cx| {
+        for display in ["list", "board", "grid", "island", "compact"] {
+            v3::add_level_display(cx, display, |host, _, cx| {
+                let selector = probe_of(&host.level);
+                Rendered::new(cx.new(move |_| PanelProbe(selector)))
+            });
+        }
+    });
+    cx.simulate_resize(gpui::size(px(1800.0), px(900.0)));
+    wait(&view, cx, "the book", |ws, _| ws.book.v3().is_some());
+    let primary = sidebar(&view, cx);
+    wait(&view, cx, "the column open", |ws, _| ws.left.shown() >= 1.0);
+    let tabs = view.read_with(cx, |ws, _| {
+        tabs_of(ws)
+            .into_iter()
+            .filter(|(_, m)| matches!(m, TabMount::Root | TabMount::Entry { .. }))
+            .collect::<Vec<_>>()
+    });
+    assert!(tabs.len() >= 4, "「全部」 and three levels: {tabs:?}");
+
+    // One half.
+    primary.update(cx, |s, cx| s.choose(&tabs[0].0, cx));
+    pump(cx);
+    pump(cx);
+    let place = probe_bounds(cx, &level_of(&tabs[0].1)).expect("the first Tab's panel");
+    assert!(place.size.width > px(100.0), "a panel: {place:?}");
+    switch_in_place(&primary, &tabs[1], place, cx);
+    switch_in_place(&primary, &tabs[0], place, cx);
+
+    // Two halves: each half's panel changes in place too.
+    view.update(cx, |ws, cx| {
+        ws.left.width = 1000.0;
+        cx.notify();
+    });
+    wait(&view, cx, "two left halves", |ws, _| {
+        ws.left.panes.is_split() && ws.v3_sidebar_secondary.is_some()
+    });
+    let secondary = view.read_with(cx, |ws, _| ws.v3_sidebar_secondary.clone().unwrap());
+    primary.update(cx, |s, cx| s.choose(&tabs[0].0, cx));
+    secondary.update(cx, |s, cx| s.choose(&tabs[1].0, cx));
+    pump(cx);
+    pump(cx);
+    let outer = probe_bounds(cx, &level_of(&tabs[0].1)).expect("the outer half's panel");
+    let inner = probe_bounds(cx, &level_of(&tabs[1].1)).expect("the inner half's panel");
+    assert!(outer.right() <= inner.left(), "{outer:?} {inner:?}");
+    switch_in_place(&secondary, &tabs[2], inner, cx);
+    switch_in_place(&primary, &tabs[3], outer, cx);
+}
+
+/// Where the left Tab row's glass block is painted (its left edge): the
+/// quad of the page's colour as tall as the row, inside the row.
+fn tab_block(cx: &mut VisualTestContext) -> Option<f32> {
+    let row = cx.debug_bounds("v3-level-tabs")?;
+    cx.update(|window, cx| {
+        let page: gpui::Background = dr_ui::Theme::of(window, cx).palette.page.solid().into();
+        let scale = window.scale_factor();
+        let row = row.scale(scale);
+        let blocks: Vec<f32> = window
+            .painted_quads()
+            .iter()
+            .filter(|q| {
+                q.background == page
+                    && (q.bounds.size.height.0 - row.size.height.0).abs() <= scale
+                    && q.bounds.origin.y.0 >= row.origin.y.0 - scale
+                    && q.bounds.bottom().0 <= row.bottom().0 + scale
+            })
+            .map(|q| q.bounds.origin.x.0 / scale)
+            .collect();
+        assert!(blocks.len() <= 1, "one glass block in the row: {blocks:?}");
+        blocks.first().copied()
+    })
+}
+
+/// 2026-12-04, the author (r1204b): the left column's Tab glass block goes
+/// over on the right column's push, 265 ms, slow first and then fast,
+/// landing without overshoot; it went on the 520 ms spring.
+#[gpui::test]
+fn the_left_tabs_glass_block_goes_over_on_the_push(cx: &mut TestAppContext) {
+    let (_dir, lib, id) = seed();
+    let (view, cx) = open(cx, &lib, &id);
+    cx.simulate_resize(gpui::size(px(1800.0), px(900.0)));
+    wait(&view, cx, "the book", |ws, _| ws.book.v3().is_some());
+    let primary = sidebar(&view, cx);
+    wait(&view, cx, "the column open", |ws, _| ws.left.shown() >= 1.0);
+    let tabs = view.read_with(cx, |ws, _| {
+        tabs_of(ws)
+            .into_iter()
+            .filter(|(_, m)| matches!(m, TabMount::Root | TabMount::Entry { .. }))
+            .collect::<Vec<_>>()
+    });
+    assert!(tabs.len() >= 3, "「全部」 and two levels: {tabs:?}");
+    primary.update(cx, |s, cx| s.choose(&tabs[0].0, cx));
+    pump(cx);
+    pump(cx);
+    let from = tab_block(cx).expect("the block under the first Tab");
+
+    let t0 = Instant::now();
+    at_time(t0, cx);
+    primary.update(cx, |s, cx| s.choose(&tabs[2].0, cx));
+    at_time(t0, cx);
+    at_time(t0 + Duration::from_secs(2), cx);
+    let to = tab_block(cx).expect("the block under the third Tab");
+    assert!(
+        to - from > 20.0,
+        "the third Tab is further right: {from} → {to}"
+    );
+    let push = dr_ui::tokens::motion::PUSH;
+    for ms in [0u64, 33, 66, 130, 200, 240, 265, 400] {
+        at_time(t0 + Duration::from_millis(ms), cx);
+        let x = tab_block(cx).expect("the block");
+        let k = push.easing.at((ms as f32 / 265.0).min(1.0));
+        let want = from + (to - from) * k;
+        assert!(
+            (x - want).abs() <= 0.75,
+            "{ms} ms after the switch the block is at {x}, the push puts it at {want}"
+        );
+        assert!(x <= to + 0.5, "{ms} ms: past where it lands ({x} > {to})");
+    }
+    dr_ui::anim::freeze(None);
 }

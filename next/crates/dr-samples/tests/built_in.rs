@@ -120,6 +120,356 @@ fn a_new_library_gets_both_samples_once() {
     assert_both_on_the_shelf(&ws, &books);
 }
 
+/// The text of a paragraph.
+fn para_text(p: &dr_doc::prose::Paragraph) -> String {
+    p.runs.iter().map(|r| r.text.as_str()).collect()
+}
+
+/// *Pride and Prejudice* as a new library gets it is the 0.1 sample, as
+/// importing that sample gives it (r1203 I, item 2; the author, 2026-12-03:
+/// 「都按照推荐做」): Elizabeth and Darcy have their portraits, the five
+/// plates are in 0.1's folder, each plate's note is a resolved note on the
+/// file, and the two letters break the line before the signature inside
+/// their last paragraph.
+/// The samples are written through holders that close right after their
+/// import, before they would have derived their index: the library's
+/// background catch-up indexes every one of them while the library stays
+/// open, so search, word counts and mentions have the samples without a
+/// restart (r1206 IX; the first launch's 140 bodies stayed out of the index
+/// until the app was next opened).
+#[test]
+fn the_samples_are_indexed_without_reopening_the_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = open(dir.path());
+    assert!(matches!(ensure_built_in(&ws), Outcome::Created { .. }));
+    let lib = ws.library();
+    let bodies = lib.docs(None, Some("body")).unwrap();
+    assert!(bodies.len() > 100, "{} bodies", bodies.len());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        let stale = lib.stale_index_docs().unwrap();
+        if stale.is_empty() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{} documents still behind, e.g. {:?}",
+            stale.len(),
+            &stale[..stale.len().min(5)]
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    for body in &bodies {
+        let head = lib.head(&body.doc_id).unwrap().unwrap().seq;
+        let stats = lib.doc_stats(&body.doc_id).unwrap().expect("indexed");
+        assert_eq!(stats.indexed_seq, head, "{}", body.doc_id);
+    }
+    // Read through the index, as the shelf does: no rebuild asked for.
+    let shelf = out(&ws, "book.shelf", json!({}));
+    for book in shelf.as_array().unwrap() {
+        assert!(book["words"].as_u64().unwrap() > 0, "{book}");
+    }
+}
+
+#[test]
+fn pride_and_prejudice_has_the_portraits_plate_notes_folder_and_letters_of_0_1() {
+    use dr_doc::peer::random_device_peer;
+    use dr_doc::v3::novel::{MOD_FIELDS, MOD_PROSE};
+    use dr_model::id::{BookId, ModuleId};
+    use dr_model::kind::{
+        AssetKind, CommentAuthorKind, CommentOrigin, CommentSource, CommentStatus, EntityKind,
+    };
+    use dr_model::prose::LINE_BREAK;
+    use dr_samples::illustrations;
+    use dr_store::asset::Variant;
+
+    let dir = tempfile::tempdir().unwrap();
+    let ws = open(dir.path());
+    let Outcome::Created { books } = ensure_built_in(&ws) else {
+        panic!("a new library gets the samples");
+    };
+    let lib = ws.library();
+    let load = |doc: &dr_model::DocId| {
+        lib.load_copy(&doc.to_string())
+            .unwrap()
+            .export(loro::ExportMode::Snapshot)
+            .unwrap()
+    };
+    let book_id = BookId::parse(&books[0]).unwrap();
+    let book = dr_doc::v3::BookDocV3::load(
+        book_id.clone(),
+        random_device_peer(),
+        &[load(&dr_model::DocId::Book(book_id.clone()))],
+    )
+    .unwrap();
+    let v = book.view();
+    let entries = v.entries();
+    let entry = |title: &str| {
+        entries
+            .iter()
+            .find(|e| e.title == title && !e.is_trashed())
+            .unwrap_or_else(|| panic!("no entry {title}"))
+    };
+    let files = v.assets();
+    let fields = ModuleId::parse(MOD_FIELDS).unwrap();
+    let portrait = |e: &dr_model::v3::Entry| {
+        e.fields
+            .get(&fields)
+            .and_then(|f| f.get("portrait"))
+            .and_then(|p| p.as_str())
+            .map(str::to_owned)
+    };
+
+    // The two portraits, in the 「立绘」 field, with their bytes stored. As
+    // importing 0.1 leaves a portrait: a file of the book at the top of the
+    // asset library, named after its element (the author, 2026-12-04).
+    for (name, image) in [
+        ("Elizabeth Bennet", "portrait-elizabeth"),
+        ("Fitzwilliam Darcy", "portrait-darcy"),
+    ] {
+        let id = portrait(entry(name)).unwrap_or_else(|| panic!("{name} has a portrait"));
+        let file = files
+            .iter()
+            .find(|a| a.id.as_str() == id)
+            .unwrap_or_else(|| panic!("{name}'s portrait is a file of the book"));
+        let bundled = illustrations::bundled(image).unwrap();
+        assert_eq!(file.kind, AssetKind::Image);
+        assert_eq!(file.sha256, illustrations::sha256(bundled), "{name}");
+        assert_eq!(
+            (file.width, file.height),
+            (Some(bundled.width.into()), Some(bundled.height.into()))
+        );
+        assert_eq!(file.name, name);
+        assert_eq!(file.folder, None);
+        let stored = lib.asset(&id, Variant::Source).unwrap().expect("stored");
+        assert_eq!(stored.sha256, file.sha256);
+    }
+    assert_eq!(
+        entries.iter().filter(|e| portrait(e).is_some()).count(),
+        2,
+        "only Elizabeth and Darcy have portraits"
+    );
+
+    // The five plates in 0.1's folder, in 0.1's order, with their bytes.
+    let folders = v.asset_folders();
+    assert_eq!(folders.len(), 1);
+    assert_eq!(folders[0].name, "Hugh Thomson’s illustrations (1894)");
+    assert_eq!(folders[0].parent, None);
+    let mut plates: Vec<_> = files
+        .iter()
+        .filter(|a| a.folder.as_ref() == Some(&folders[0].id))
+        .collect();
+    plates.sort_by(|a, b| a.pos.cmp(&b.pos));
+    assert_eq!(files.len(), 7, "five plates and two portraits");
+    // The notes are 0.1's `ILLUSTRATION_NOTES`, word for word.
+    let expected = [
+        (
+            "Mr. & Mrs. Bennet",
+            "Hugh Thomson, for the George Allen edition of 1894. Faces chapter I.",
+        ),
+        (
+            "“She is tolerable”",
+            "Hugh Thomson, 1894. Chapter III: Darcy declines to dance with Elizabeth at the Meryton assembly.",
+        ),
+        (
+            "“Protested that he never read novels”",
+            "Hugh Thomson, 1894. Chapter XIV: Mr. Collins chooses Fordyce’s Sermons.",
+        ),
+        (
+            "“Hearing herself called”",
+            "Hugh Thomson, 1894. Heading to chapter XXXV: Darcy gives Elizabeth his letter.",
+        ),
+        (
+            "“After a short survey”",
+            "Hugh Thomson, 1894. Chapter LVI: Lady Catherine at Longbourn.",
+        ),
+    ];
+    assert_eq!(
+        plates.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
+        expected.iter().map(|(t, _)| *t).collect::<Vec<_>>()
+    );
+    // Each plate's note: one resolved, hand-written note on the whole file.
+    let comments = v.comments();
+    for (plate, (title, note)) in plates.iter().zip(expected) {
+        assert!(
+            lib.asset(plate.id.as_str(), Variant::Source)
+                .unwrap()
+                .is_some(),
+            "{title} is stored"
+        );
+        let on_file: Vec<_> = comments
+            .iter()
+            .filter(|c| {
+                c.target
+                    .as_ref()
+                    .is_some_and(|t| t.kind == EntityKind::Asset && t.id == plate.id.as_str())
+            })
+            .collect();
+        assert_eq!(on_file.len(), 1, "{title}");
+        let c = on_file[0];
+        // As stored (readers show its links under their entries' titles).
+        assert_eq!(v.comment_body_raw(&c.id).unwrap().text, note, "{title}");
+        assert_eq!(c.status, CommentStatus::Resolved);
+        assert!(c.resolved_at.is_some());
+        assert_eq!(c.origin, CommentOrigin::Manual);
+        assert_eq!(c.source, CommentSource::Manual);
+        assert_eq!(c.author_kind, CommentAuthorKind::User);
+        assert_eq!(c.target_module, None);
+        assert_eq!(c.part, None);
+        assert_eq!(c.anchor, None);
+        assert_eq!(c.metadata, None);
+    }
+    // The sample's six comments and the five plate notes.
+    assert_eq!(comments.len(), 11);
+    assert_eq!(
+        comments
+            .iter()
+            .filter(|c| c.status == CommentStatus::Resolved)
+            .count(),
+        2 + 5
+    );
+
+    // The two letters: the closing and the signature are one quoted
+    // paragraph with a line break between them, not two paragraphs.
+    for (chapter, closing, signature) in [
+        (
+            "Chapter XLVII",
+            "“Your affectionate friend,",
+            "“Lydia Bennet.”",
+        ),
+        ("Chapter LII", "“Yours, very sincerely,", "“M. Gardiner.”"),
+    ] {
+        let id = dr_samples::v3::body_id(entry(chapter).id.as_str(), MOD_PROSE);
+        let prose =
+            dr_doc::prose::ProseDoc::load(id.clone(), random_device_peer(), &[load(&id)]).unwrap();
+        let view = prose.view();
+        let paragraphs: Vec<_> = view.paragraphs().collect();
+        let want = format!("{closing}{LINE_BREAK}{signature}");
+        let last = paragraphs
+            .iter()
+            .find(|p| para_text(p) == want)
+            .unwrap_or_else(|| panic!("{chapter}: the letter ends in one paragraph"));
+        assert!(last.attrs.quote, "{chapter}: it is the letter's");
+        assert!(
+            paragraphs
+                .iter()
+                .all(|p| para_text(p) != signature && para_text(p) != closing),
+            "{chapter}: the signature is not a paragraph of its own"
+        );
+    }
+}
+
+/// A letter or digit that is not Chinese: where a link must not cut in.
+fn latin(c: Option<char>) -> bool {
+    c.is_some_and(|c| c.is_alphanumeric() && !('\u{4E00}'..='\u{9FFF}').contains(&c))
+}
+
+/// Whether a link on `range` of `text` starts or ends inside a Latin word.
+fn cuts_a_word(text: &str, range: std::ops::Range<usize>) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    let at = |i: Option<usize>| i.and_then(|i| chars.get(i).copied());
+    (latin(at(Some(range.start))) && latin(at(range.start.checked_sub(1))))
+        || (latin(at(range.end.checked_sub(1))) && latin(at(Some(range.end))))
+}
+
+/// The links of both samples stop at Latin word boundaries (the author,
+/// 2026-12-04, r1204b A): in the prose, the notes and the relation
+/// descriptions. Before, 「Eliza」 (an alias of Elizabeth Bennet) was linked
+/// inside 「Elizabeth」 in three notes, which read 「Elizabeth Bennetbeth」.
+#[test]
+fn sample_links_stop_at_latin_word_boundaries() {
+    use dr_doc::peer::random_device_peer;
+    use dr_model::id::BookId;
+
+    let dir = tempfile::tempdir().unwrap();
+    let ws = open(dir.path());
+    let Outcome::Created { books } = ensure_built_in(&ws) else {
+        panic!("a new library gets the samples");
+    };
+    let lib = ws.library();
+    let load = |doc: &str| {
+        lib.load_copy(doc)
+            .unwrap()
+            .export(loro::ExportMode::Snapshot)
+            .unwrap()
+    };
+    let mut cut = Vec::new();
+    let mut prose_links = 0;
+    let mut text_links = 0;
+    for book in &books {
+        let book_id = BookId::parse(book).unwrap();
+        let doc = dr_doc::v3::BookDocV3::load(
+            book_id.clone(),
+            random_device_peer(),
+            &[load(&dr_model::DocId::Book(book_id).to_string())],
+        )
+        .unwrap();
+        let v = doc.view();
+        let texts = v
+            .comments()
+            .iter()
+            .map(|c| v.comment_body_raw(&c.id).unwrap())
+            .chain(v.relation_types_raw().into_iter().map(|r| r.description))
+            .collect::<Vec<_>>();
+        for t in &texts {
+            text_links += t.links.len();
+            for l in t.links.iter().filter(|l| cuts_a_word(&t.text, l.range())) {
+                cut.push(format!("{:?} at {:?}", t.text, l.range()));
+            }
+        }
+        for info in lib.docs(Some(book), None).unwrap() {
+            let id = dr_model::DocId::parse(&info.doc_id).unwrap();
+            if !matches!(id, dr_model::DocId::Body(_)) {
+                continue;
+            }
+            let prose =
+                dr_doc::prose::ProseDoc::load(id, random_device_peer(), &[load(&info.doc_id)])
+                    .unwrap();
+            for p in prose.view().paragraphs() {
+                let text = para_text(&p);
+                for run in dr_workspace::autolink::link_runs(&p) {
+                    prose_links += 1;
+                    if cuts_a_word(&text, run.range.clone()) {
+                        cut.push(format!("{} {:?} at {:?}", info.doc_id, text, run.range));
+                    }
+                }
+            }
+        }
+    }
+    assert!(prose_links > 1000, "the prose is linked ({prose_links})");
+    assert!(text_links > 0, "the notes are linked");
+    assert_eq!(cut, Vec::<String>::new(), "links cutting into a word");
+
+    // The plate note that read 「Elizabeth Bennetbeth」: its other names are
+    // still linked, 「Elizabeth」 is not (no name of the book is that word).
+    let book_id = BookId::parse(&books[0]).unwrap();
+    let doc = dr_doc::v3::BookDocV3::load(
+        book_id.clone(),
+        random_device_peer(),
+        &[load(&dr_model::DocId::Book(book_id).to_string())],
+    )
+    .unwrap();
+    let v = doc.view();
+    let note = v
+        .comments()
+        .iter()
+        .map(|c| v.comment_body_raw(&c.id).unwrap())
+        .find(|t| t.text.starts_with("Hugh Thomson, 1894. Chapter III"))
+        .expect("the note of “She is tolerable”");
+    let linked: Vec<String> = note
+        .links
+        .iter()
+        .map(|l| {
+            note.text
+                .chars()
+                .skip(l.start)
+                .take(l.end - l.start)
+                .collect()
+        })
+        .collect();
+    assert_eq!(linked, ["Chapter III", "Darcy", "Meryton"]);
+}
+
 #[test]
 fn a_deleted_sample_never_comes_back() {
     let dir = tempfile::tempdir().unwrap();
@@ -302,7 +652,7 @@ fn an_interrupted_attempt_is_cleaned_up_and_attempts_run_out() {
 }
 
 #[test]
-fn created_markers_never_resurrect_books_and_act_drift_imports_into_act_track_by_default() {
+fn created_markers_never_resurrect_books_and_an_act_imports_as_a_ruler_pin_with_its_idea() {
     let dir = tempfile::tempdir().unwrap();
     let ws = open(dir.path());
     set_marker(
@@ -313,8 +663,9 @@ fn created_markers_never_resurrect_books_and_act_drift_imports_into_act_track_by
     assert!(ws.library().docs(None, None).unwrap().is_empty());
     ws.shutdown().unwrap();
 
-    // Author settled 11-11 (#22): acts import into a top-level act track ("幕")
-    // by default without needing MappingChoices or creating an outline relation.
+    // 2026-12-04 作者定：幕变成标尺钉 — an act imports as one 标尺钉 of the
+    // narrative view, with its idea bound to the pin; no 幕 entry and no act
+    // track are made (it overturns the 11-11 #22 act track).
     let mut source = dr_samples::a_q().unwrap();
     let drift_node = source
         .book
@@ -342,20 +693,39 @@ fn created_markers_never_resurrect_books_and_act_drift_imports_into_act_track_by
         dr_samples::v3::convert(&source, &dr_samples::v3::MappingChoices::default()).unwrap();
     let view = converted.book.view();
     dr_samples::v3::validate(&view).unwrap();
-    let act_track = view
-        .root_entry_by_template(
+    assert!(
+        view.root_entry_by_template(
             &dr_model::id::EntryTemplateId::parse(dr_doc::v3::novel::TPL_ACT_TRACK).unwrap(),
         )
-        .expect("top-level act track level");
-    assert_eq!(act_track.title, "幕");
-    assert_eq!(act_track.parent, None);
+        .is_none(),
+        "no act track is made any more"
+    );
+    assert!(
+        view.entries().iter().all(|e| e.title != "幕"),
+        "no 幕 entry is made any more"
+    );
     let timeline = &view.timeline_views_raw()[0];
-    assert_eq!(timeline.lanes[0].entry, act_track.id);
-    assert_eq!(timeline.lanes[0].act_track, Some(true));
+    let storylines = view
+        .root_entry_by_template(
+            &dr_model::id::EntryTemplateId::parse(dr_doc::v3::novel::TPL_STORYLINES).unwrap(),
+        )
+        .expect("the storylines level");
+    assert_eq!(timeline.level.as_ref(), Some(&storylines.id));
+    let pin = timeline
+        .pins
+        .iter()
+        .find(|p| p.id.as_str() == act_id.as_str())
+        .expect("the act as a 标尺钉");
+    assert_eq!(pin.label, "第一幕");
+    assert_eq!(
+        pin.entry.as_ref().map(dr_model::id::EntryId::as_str),
+        Some(drift_node.as_str())
+    );
     assert!(
         view.memberships_raw()
             .iter()
-            .any(|m| { m.host == act_track.id && m.member.as_str() == drift_node.as_str() })
+            .all(|m| m.member.as_str() != drift_node.as_str() || m.host != storylines.id),
+        "the idea is bound to the pin, not hung on a lane"
     );
 }
 

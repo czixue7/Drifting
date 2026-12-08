@@ -20,13 +20,19 @@
       "placeholder": "询问 Agent…（Enter 发送，Shift+Enter 换行）",
       "send": "发送",
       "steer": "补充",
-      "stop": "停止"
+      "steerTitle": "把补充或纠正加入当前任务，在当前操作结束后交给 Agent 处理",
+      "stop": "停止",
+      "stopAfterToolTitle": "让当前工具安全结束后停止本轮，并停止自动续跑"
     },
     "config": {
+      "aria": "模型与推理设置",
       "effort": "强度 · {{effort}}",
       "effortLabel": "推理强度",
       "model": "模型",
-      "modelUnavailable": "当前目录中没有已选模型，请选择其他模型。"
+      "modelUnavailable": "当前目录中没有已选模型，请选择其他模型。",
+      "reasoning": "推理",
+      "switchModel": "切换模型",
+      "title": "模型与推理"
     },
     "context": {
       "allocation": {
@@ -358,6 +364,17 @@
       "aliasConflict": "无法添加别名：“{{name}}” 已被要素「{{conflicting}}」使用。"
     }
   },
+  "entryPage": {
+    "weekday": {
+      "friday": "星期五",
+      "monday": "星期一",
+      "saturday": "星期六",
+      "sunday": "星期日",
+      "thursday": "星期四",
+      "tuesday": "星期二",
+      "wednesday": "星期三"
+    }
+  },
   "entrySnapshot": {
     "empty": "暂无快照",
     "save": "保存快照",
@@ -413,10 +430,6 @@
   "guide": {
     "back": "上一步",
     "done": "完成",
-    "hints": {
-      "search": "全局搜索",
-      "timeline": "时间线"
-    },
     "next": "下一步",
     "skip": "跳过导览",
     "workspace": {
@@ -425,9 +438,6 @@
       },
       "create": {
         "title": "新建"
-      },
-      "timeline": {
-        "title": "时间线"
       }
     }
   },
@@ -477,7 +487,7 @@
           "membership_target_trashed": "已删除的故事线上的归属照留，故事线恢复时章节一起回来",
           "multiple_primary_memberships": "有几条主故事线时，按旧版留最后一条，其余仍是故事线",
           "orphan_history_source": "所属对象已彻底删除的快照历史跳过",
-          "pin_binding_missing_idea": "时间钉绑的构想已不在或在最近删除里，时间钉留着、不再绑",
+          "pin_binding_missing_idea": "标尺钉绑的构想已不在或在最近删除里，标尺钉留着、不再绑",
           "plot_grid_position_key_regenerated": "情节规划里坏掉的位置键按旧版的顺序重新生成",
           "source_tree_cycle": "互为上级的分组、素材夹在 id 最小的那一个断开，放到最外层",
           "source_tree_missing_parent": "上级已不存在的分组、素材夹放到最外层，和旧版一样",
@@ -492,8 +502,6 @@
           "writing_day_invalid": "日期或设备读不出来的写作日没有地方放，没有带过来"
         },
         "lossy": {
-          "act_binding_kept_existing_placement": "幕绑定的构想在默认时间线视图里原本就有位置，保留了原位置而未用幕跨度覆盖",
-          "act_binding_shared_idea_split": "同一个构想绑了多个幕：最早的一幕沿用该构想，其余各幕在「幕」下新建了同名条目",
           "align_unsupported": "两端对齐按左对齐导入",
           "built_in_relation_type_dropped": "内置的「关联」类型没有导入",
           "comment_action_dropped": "已退役的 {{product}} 批注动作（采纳 / 拒绝）不再导入",
@@ -1165,7 +1173,7 @@
     "readProjectFailed": "没能读出这个项目。",
     "saveFailed": "没能另存为模板，请重试。",
     "structure": "结构",
-    "timePins": "时间钉"
+    "timePins": "标尺钉"
   },
   "referencesPanel": {
     "filters": {
@@ -1402,6 +1410,9 @@
       "animations": "动效与过渡",
       "dark": "深色",
       "guides": "引导",
+      "interface_density": "界面紧凑度",
+      "interface_density_dense": "较密",
+      "interface_density_standard": "标准",
       "interface_text_large": "较大",
       "interface_text_largest": "最大",
       "interface_text_size": "界面字号",
@@ -1634,8 +1645,10 @@
           "label": "前进下一个页面"
         },
         "newEntity": {
-          "desc": "回到作品主页，新建那一排就在手边",
           "label": "新建"
+        },
+        "newPage": {
+          "desc": "打开「新建」页"
         },
         "nextTab": {
           "desc": "在已打开的标签页间向右切换",
@@ -1644,10 +1657,6 @@
         "prevTab": {
           "desc": "在已打开的标签页间向左切换",
           "label": "切换到上一个标签页"
-        },
-        "toggleBottomTimeline": {
-          "desc": "切换底部时间轴的显示与隐藏",
-          "label": "展开 / 收起底部时间轴"
         },
         "toggleImmersiveWriting": {
           "desc": "只留稿纸；再按一次或按 Esc 回来",
@@ -1678,7 +1687,7 @@
       "diagnosticsCopyFailed": "无法写入剪贴板，可能没有剪贴板权限。",
       "diagnosticsDesc": "复制版本、平台、功能可用性、同步计数/错误类别与更新状态；不含稿件、凭据、项目标识或绝对路径，也不会自动上传。",
       "fullPolicy": "查看完整隐私政策",
-      "noteLocal": "这个构建不连接 Drifting 服务端，作品只保存在这台设备上。AI 与语音转写请求从本机直接发往你选择的服务商，适用该服务商的数据与训练条款；你添加的远程 MCP 扩展也会访问网络。"
+      "noteLocal": "这个构建不连接 Drifting 服务端，作品只保存在这台设备上。AI 请求从本机直接发往你选择的服务商，适用该服务商的数据与训练条款；你添加的远程 MCP 扩展也会访问网络。"
     },
     "rail": {
       "about_app": "关于 Drifting",
@@ -1797,6 +1806,7 @@
     "project_facts": "作品设定",
     "search_hint": "输入关键词搜索整个项目",
     "search_placeholder": "搜索标题、正文、字段与素材…",
+    "single_column": "收起双栏",
     "swap_split": "互换左右分栏",
     "templates_plain": "模板",
     "toggle_comment_marks": "显示批注砂痕",
@@ -1851,16 +1861,12 @@
         "close": "关闭",
         "companions": "常同段",
         "edit": "编辑",
-        "isolate": "只看它",
-        "showAll": "看全部",
         "times": "× {{count}}"
       },
       "find": "找要素",
       "island": {
-        "category": "类目",
         "categoryMeta": "{{count}} 个要素",
         "collapse": "收成小卡",
-        "element": "要素",
         "mentions": "{{count}} 处",
         "openInTab": "在标签页中打开",
         "resize": "拖动调整浮岛宽度",
@@ -1869,18 +1875,12 @@
       "lines": "正文同段",
       "linesTitle": "两个要素在同一章的同一段里都被提到，就连一条砂线",
       "newElement": "在这里新建要素",
-      "pinned": "已固定",
-      "thresholdLabel": "同段连线",
-      "unpin": "恢复自动排布"
-    },
-    "layout": {
-      "relate": "关系"
+      "thresholdLabel": "同段连线"
     },
     "relate": {
       "relayout": "重新排布"
     },
     "reset": "重置",
-    "startEdgeFromElement": "从此要素新建关联",
     "uncategorized": "未分类",
     "unnamedCategory": "未命名分类"
   },
@@ -2072,12 +2072,13 @@
     "bookView": "整书视图",
     "changeTemplate": "换模板",
     "childrenEntries": "下面的条目",
-    "collapseTimeline": "收起故事线时间线",
+    "collapseTimeline": "收起底栏",
+    "compact": "紧凑",
     "editTemplate": "编辑模板",
     "entries": "条目",
     "entryUntemplated": "条目",
     "entry_count": "{{count}} 条",
-    "expandTimeline": "展开故事线时间线",
+    "expandTimeline": "展开底栏",
     "external_unread": "外部未读改动",
     "grid": "网格",
     "hideOutline": "隐藏目录",
@@ -2097,6 +2098,10 @@
     "settings": "设置",
     "showOutline": "显示目录",
     "templates": "模板集合",
+    "toggleBottomPanel": {
+      "desc": "切换底栏的显示与隐藏",
+      "label": "展开 / 收起底栏"
+    },
     "trash": "放进最近删除",
     "turnOffLevelBody_other": "下面的 {{count}} 个条目会放进最近删除。",
     "turnOffLevelConfirm": "关掉",
@@ -2115,37 +2120,28 @@
     "views": "视图"
   },
   "v3Timeline": {
-    "actLevelName": "幕",
-    "addLane": "添加泳道",
     "bindEntry": "挂条目",
     "colorValue": "颜色值",
     "deleteView": "删除视图",
     "detachEntry": "解除条目",
     "empty_book_view": "请先在当前视图中放置条目",
-    "laneActions": "泳道操作",
+    "laneNames": "泳道名",
     "laneTrack": "泳道 {{name}}",
+    "lanesFrom": "泳道来自",
     "locate_current": "定位到当前条目",
     "members": "{{count}} 个成员",
     "moveDown": "下移",
     "moveUp": "上移",
-    "newActTrack": "新建幕轨道",
     "newEntryInLane": "新建条目",
     "newLane": "新建泳道",
     "newView": "新建视图",
     "pin_color": "颜色",
     "placeEntry": "放入条目",
-    "placementActions": "摆放操作",
     "removeEntry": "移出泳道",
-    "removeLane": "移出视图",
     "renamePin": "重命名标尺钉",
     "renameView": "重命名视图",
     "resize": "调整长度",
     "ruler": "刻度标尺",
-    "section_create": "新建",
-    "section_existing": "加入已有条目",
-    "selectLane": "选择泳道",
-    "setActTrack": "设为幕轨道 · {{name}}",
-    "unsetActTrack": "取消幕轨道 · {{name}}",
     "view_actions": "视图操作",
     "views": "视图"
   },
@@ -2272,7 +2268,7 @@
       "closedBody": "右栏里有 Agent，能读、能查、能改整个项目。点这里把右栏打开。"
     },
     "create": {
-      "body": "这一排是这个项目能新建的东西，按项目模板列出来。"
+      "body": "「＋」打开新建页：先建一个条目，再在标题下面选模板。"
     },
     "home": {
       "body": "鸟居回到这一页；左边是全部项目，右边的风铃是通知。"
@@ -2287,7 +2283,8 @@
       "title": "左栏"
     },
     "timeline": {
-      "body": "从稿纸下面滑上来，按视图把挂着的条目排开。"
+      "body": "从稿纸下面滑上来，按视图把挂着的条目排开。",
+      "title": "底栏"
     }
   },
   "windowCaption": {
@@ -2299,6 +2296,7 @@
   "workspaceWordTally": {
     "book": "全书",
     "counting": "统计中",
-    "selection": "选中"
+    "selection": "选中",
+    "today": "今日"
   }
 }

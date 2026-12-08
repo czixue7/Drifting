@@ -1,23 +1,37 @@
 //! A v3 timeline has no manuscript axis or synthetic lanes.
 use dr_shell::book::v3::BookV3;
-use dr_workspace::commands::v3::types::{
-    EntryTemplate, FieldValue, TimelinePlacement, TimelineView,
-};
+use dr_workspace::commands::v3::types::{FieldValue, TimelinePin, TimelinePlacement, TimelineView};
 use gpui::{Font, Hsla, Pixels, SharedString, TextRun, Window};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How wide a card without a span is drawn; the kernel places entries at the
 /// end of the scale after it (`dr_model::v3::timeline_scale_end`).
 pub const DEFAULT_SPAN: f64 = dr_model::v3::DEFAULT_PLACEMENT_SPAN;
-pub const SHORT_ACT_SPAN: f64 = 0.9;
 /// The lane-name column in the bar (`W9Bottom`: `nameW` 96).
 pub const RAIL: f32 = 96.0;
 /// The lane-name column while the bottom panel fills (`W9Bottom`: 140).
 pub const FILLED_RAIL: f32 = 140.0;
+/// The narrowest the author can drag the lane-name column (2026-12-06):
+/// the lane's mark and two or three characters of its name.
+pub const RAIL_MIN: f32 = 72.0;
+/// The widest it can be dragged.
+pub const RAIL_MAX: f32 = 320.0;
+/// How much of the scale stays beside the column however wide it is
+/// dragged, so the ruler is never squeezed out of sight.
+pub const TRACKS_MIN: f32 = 240.0;
 pub const HEAD: f32 = 30.0;
 pub const RULER: f32 = 40.0;
-pub const ROW: f32 = 36.0;
+/// A lane in the bar at first. `W9Bottom` drew 36; the author found lanes
+/// dragged into the bar too low (2026-12-03), so 48.
+pub const ROW: f32 = 48.0;
+/// A lane in the filled panel at first (`W9Bottom`: 76).
 pub const FILLED_ROW: f32 = 76.0;
+/// The row with the one plus of the lane-name column: under the last lane,
+/// its plus at the start of the row (2026-12-03; 2026-12-04 作者定：视图绑
+/// 一个层级, so it makes an entry in the level the view binds).
+pub const PLUS_ROW: f32 = 28.0;
+/// One row of scale pins in the ruler ([`pin_rows`]).
+pub const PIN_ROW: f32 = 20.0;
 /// The narrowest card (`W9Bottom`: 14); it is wider when the title's first
 /// character needs it ([`card_min_width`]).
 pub const MIN_CARD: f32 = 14.0;
@@ -59,9 +73,14 @@ impl Scale {
     }
 }
 
-/// The bar's scale at first (`W9Bottom` `zb`: 24 px a tick, 36 a lane).
+/// The bar's scale at first: 100 px a tick, a lane [`ROW`]. `W9Bottom`'s
+/// `zb` drew 24 px a tick, so a card without a span ([`DEFAULT_SPAN`],
+/// four units) was 19.2 px wide and showed one character; the author found
+/// it too narrow (2026-12-04, 「底栏node默认宽度太窄了。」). Now such a card
+/// is 80 px wide, as in the filled panel and as 0.1's timeline drew a
+/// chapter at its first zoom (four grid units of 20 px).
 pub const BAR: Scale = Scale {
-    step: 24.0,
+    step: 100.0,
     band: ROW,
 };
 /// The filled panel's scale at first (`W9Bottom` `zf`: 100 px a tick, 76 a
@@ -80,28 +99,25 @@ pub struct Lane {
     pub id: String,
     pub title: String,
     pub color: Option<String>,
-    pub act_track: bool,
     pub members: usize,
     pub clips: Vec<TimelinePlacement>,
 }
 
+/// The view's lanes: the entries living in the level it binds, in the left
+/// column's order, whether or not they take entries from elsewhere
+/// (2026-12-04 作者定：视图绑一个层级; the kernel's `lanes`). A lane holds
+/// what is hung on it, not what lives under it (DV, 2026-11-16).
 pub fn lanes(book: &BookV3, view: &TimelineView) -> Vec<Lane> {
     let mut membership: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for m in &book.memberships {
         membership.entry(&m.host).or_default().insert(&m.member);
     }
-    let mut out: Vec<Lane> = view
-        .lanes
+    view.lanes
         .iter()
-        .filter_map(|l| {
-            let e = book.entry(&l.entry).filter(|e| e.deleted_at.is_none())?;
-            // A lane takes entries from elsewhere and holds what is hung on
-            // it; what only lives under it is not on it (DV, 2026-11-16).
-            if !book.accepts_members(&l.entry) {
-                return None;
-            }
+        .filter_map(|lane| {
+            let e = book.entry(lane).filter(|e| e.deleted_at.is_none())?;
             let mut in_lane: BTreeSet<&str> = BTreeSet::new();
-            if let Some(ms) = membership.get(l.entry.as_str()) {
+            if let Some(ms) = membership.get(lane.as_str()) {
                 for &m in ms {
                     if book.entry(m).is_some_and(|me| me.deleted_at.is_none()) {
                         in_lane.insert(m);
@@ -115,46 +131,69 @@ pub fn lanes(book: &BookV3, view: &TimelineView) -> Vec<Lane> {
                 .cloned()
                 .collect();
             Some(Lane {
-                id: l.entry.clone(),
+                id: lane.clone(),
                 title: e.title.clone(),
                 color: book.appearance(&e.id).and_then(|a| a.color),
-                act_track: l.act_track == Some(true),
                 members: in_lane.len(),
                 clips,
             })
         })
-        .collect();
-    out.sort_by_key(|l| !l.act_track);
-    out
-}
-
-/// Live templates whose new entries can serve as swimlanes: those whose
-/// entries take entries from elsewhere by default (`settings.accept ==
-/// Some(true)`, DV 2026-11-16; a template with only its level on is not one),
-/// recognized by template data rather than ID.
-pub fn lane_templates(book: &BookV3) -> Vec<&EntryTemplate> {
-    book.templates
-        .iter()
-        .filter(|t| t.deleted_at.is_none() && t.settings.accept == Some(true))
         .collect()
 }
 
-/// Dropping a lane from a view retains its entry and memberships. Only
-/// positions without any of this view's remaining lanes are removed.
-pub fn remove_lane(
-    view: &mut TimelineView,
-    lane: &str,
-    memberships: &[dr_workspace::commands::v3::types::Membership],
-) {
-    view.lanes.retain(|l| l.entry != lane);
-    let hosts: BTreeSet<_> = view.lanes.iter().map(|l| l.entry.as_str()).collect();
-    let members: BTreeSet<_> = memberships
-        .iter()
-        .filter(|m| hosts.contains(m.host.as_str()))
-        .map(|m| m.member.as_str())
-        .collect();
-    view.placements
-        .retain(|p| members.contains(p.entry.as_str()));
+/// Which row of the ruler each pin is drawn on (2026-12-04 作者定：幕变成
+/// 标尺钉): a pin with a length takes the first row no pin already on it
+/// reaches into, so pins over one another stack and the ruler grows
+/// taller; a pin marking one point of the scale has no stretch to clash,
+/// so it stays on the first row. Pins are taken in scale order; two that
+/// start at the same point take the longer one first, so a stretch that
+/// covers another is the one above it, and ties by id.
+pub fn pin_rows(pins: &[TimelinePin]) -> BTreeMap<String, usize> {
+    let mut order: Vec<&TimelinePin> = pins.iter().filter(|p| p.at.is_finite()).collect();
+    let length = |p: &TimelinePin| p.span.filter(|s| s.is_finite() && *s > 0.0).unwrap_or(0.0);
+    order.sort_by(|a, b| {
+        a.at.total_cmp(&b.at)
+            .then_with(|| length(b).total_cmp(&length(a)))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    let mut ends: Vec<f64> = Vec::new();
+    let mut out = BTreeMap::new();
+    for pin in order {
+        let span = pin.span.filter(|s| s.is_finite() && *s > 0.0);
+        let row = match span {
+            None => 0,
+            Some(span) => {
+                let row = ends
+                    .iter()
+                    .position(|end| *end <= pin.at)
+                    .unwrap_or_else(|| {
+                        ends.push(f64::NEG_INFINITY);
+                        ends.len() - 1
+                    });
+                ends[row] = pin.at + span;
+                row
+            }
+        };
+        out.insert(pin.id.clone(), row);
+    }
+    out
+}
+
+/// How tall the ruler is with `rows` rows of pins in it.
+pub fn ruler_height(rows: usize) -> f32 {
+    RULER + PIN_ROW * rows.saturating_sub(1) as f32
+}
+
+/// How wide the lanes' paper is drawn: the scale out to its last card,
+/// then one more `visible` width (the tracks' width on screen), and never
+/// under twice that, so the paper reaches past the right edge however wide
+/// the panel is and a card can be dropped anywhere in sight; dragging one
+/// to the far end opens another screen of paper (2026-12-03).
+pub fn paper_width(scale_px: f32, visible: f32) -> f32 {
+    let visible = visible.max(0.0);
+    (scale_px.max(0.0) + visible)
+        .max(2.0 * visible)
+        .clamp(800.0, 10_000_000.0)
 }
 
 pub fn extent(view: &TimelineView) -> (f64, f64) {
@@ -169,7 +208,12 @@ pub fn extent(view: &TimelineView) -> (f64, f64) {
         .placements
         .iter()
         .map(|p| p.at + p.span.unwrap_or(DEFAULT_SPAN))
-        .chain(view.pins.iter().map(|p| p.at))
+        // A pin with a length reaches past where it starts (2026-12-04).
+        .chain(
+            view.pins
+                .iter()
+                .map(|p| p.at + p.span.filter(|s| s.is_finite() && *s > 0.0).unwrap_or(0.0)),
+        )
         .fold(40.0, f64::max)
         .ceil()
         + 12.0;
@@ -267,4 +311,75 @@ pub fn slice_whole_chars(
         }
     }
     title[..end].to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_paper_reaches_a_screen_past_the_scale_and_twice_the_panel_at_least() {
+        // A short scale in a wide panel: twice the panel.
+        assert_eq!(paper_width(250.0, 1200.0), 2400.0);
+        // A long one: a screen past its end.
+        assert_eq!(paper_width(5000.0, 1200.0), 6200.0);
+        // Never under 800, even before the panel is measured.
+        assert_eq!(paper_width(0.0, 0.0), 800.0);
+        assert_eq!(paper_width(100.0, 300.0), 800.0);
+    }
+
+    /// 2026-12-04 作者定：幕变成标尺钉: stretches over one another stack,
+    /// and the ruler grows a row taller for each.
+    #[test]
+    fn stretched_pins_over_one_another_stack_into_rows() {
+        let pin = |id: &str, at: f64, span: Option<f64>| TimelinePin {
+            id: id.into(),
+            at,
+            span,
+            label: id.into(),
+            color: None,
+            entry: None,
+        };
+        // 二 starts inside 一; 三 starts where 一 ends, so it fits beside it;
+        // 四 covers all of them. A point pin stays on the first row.
+        let rows = pin_rows(&[
+            pin("四", 0.0, Some(40.0)),
+            pin("三", 10.0, Some(5.0)),
+            pin("二", 4.0, Some(3.0)),
+            pin("一", 0.0, Some(10.0)),
+            pin("点", 6.0, None),
+            pin("零", 8.0, Some(0.0)),
+        ]);
+        assert_eq!(rows["四"], 0);
+        assert_eq!(rows["一"], 1);
+        assert_eq!(rows["二"], 2);
+        assert_eq!(rows["三"], 1);
+        assert_eq!(rows["点"], 0);
+        assert_eq!(rows["零"], 0, "a length of nothing is a point");
+        let deepest = rows.values().copied().max().unwrap() + 1;
+        assert_eq!(deepest, 3);
+        assert_eq!(ruler_height(1), RULER);
+        assert_eq!(ruler_height(3), RULER + 2.0 * PIN_ROW);
+        assert_eq!(ruler_height(0), RULER);
+    }
+
+    #[test]
+    fn lanes_start_taller_in_the_bar_than_w9bottom_drew_them() {
+        assert_eq!(BAR.band, 48.0);
+        assert_eq!(FILLED.band, 76.0);
+        assert!(BAR.band >= BAND_RANGE.0 && BAR.band <= BAND_RANGE.1);
+    }
+
+    /// 「底栏node默认宽度太窄了。」(2026-12-04): a card without a span
+    /// starts 80 px wide in the bar (it was 19.2), as filled and as 0.1's
+    /// timeline drew a chapter; both scales can still be pinched either
+    /// way from there.
+    #[test]
+    fn a_card_without_a_span_starts_as_wide_as_in_0_1() {
+        assert_eq!(DEFAULT_SPAN as f32 * BAR.unit(), 80.0);
+        assert_eq!(DEFAULT_SPAN as f32 * FILLED.unit(), 80.0);
+        for first in [BAR, FILLED] {
+            assert!(first.step > STEP_RANGE.0 && first.step < STEP_RANGE.1);
+        }
+    }
 }

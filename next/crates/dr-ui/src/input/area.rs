@@ -361,6 +361,20 @@ impl TextArea {
         cx.notify();
     }
 
+    /// A press that landed beside the field, in the box that holds it (a
+    /// cell's padding or the space below its text), taken as a press on the
+    /// field: focus, and the caret on the row and at the column nearest
+    /// the point (shift extends, double and triple select a word or a
+    /// paragraph), as a press on the text itself.
+    pub fn press_beside(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.on_mouse_down(event, window, cx);
+    }
+
     /// Newlines as this field takes them: `\r\n` and `\r` are `\n`, and a
     /// one-paragraph field turns them into spaces.
     fn clean(&self, text: &str) -> String {
@@ -1339,7 +1353,7 @@ impl Layout {
         let mut rows = Vec::new();
         let mut y = px(0.0);
         for (ix, para) in paragraphs.iter().enumerate() {
-            for (range, x0) in &para.breaks {
+            for (range, x0) in para.breaks.iter() {
                 rows.push(Row {
                     paragraph: ix,
                     start: para.start + range.start,

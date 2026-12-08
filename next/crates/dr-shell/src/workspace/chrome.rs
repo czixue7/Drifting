@@ -2,8 +2,9 @@
 //! the window, the buttons fixed right of the traffic lights (全部项目, the
 //! Project Home, the notification center, the account menu and the left
 //! sidebar's overlapping moon pair), the right sidebar's overlapping moon pair
-//! in the other corner (`W25Final`, `kernel-v5.md` §17 「栏开关」), and the
-//! Windows caption pill.
+//! (`W25Final`, `kernel-v5.md` §17 「栏开关」: in the other corner while the
+//! right column is shut, just left of its Tabs while it is open), each
+//! column's split toggle beside its moons, and the Windows caption pill.
 
 use dr_ui::{
     Theme,
@@ -72,19 +73,33 @@ pub const LEFT_CRESCENT_X: f32 =
 /// Where the left cluster ends (the right edge of the left moon pair's hitbox).
 pub const CLUSTER_END: f32 = LEFT_CRESCENT_X + MOON_OFFSET + g::ROUND / 2.0;
 
-/// Distance from the right window edge to the inner edge of the right moon pair.
+/// Distance from the right window edge to the inner edge of the right moon
+/// pair while the right column is shut (open, its Tabs stand between).
 pub const RIGHT_TOGGLE_END: f32 = TRAILING_INSET + g::ROUND + MOON_OFFSET;
+
+/// A moon pair's width.
+pub const MOON_PAIR_WIDTH: f32 = g::ROUND + MOON_OFFSET;
+
+/// A split toggle's slot beside its moons: the gap and the round button
+/// (2026-12-03: 0.1's two hanging scrolls, right of the left moons and left
+/// of the right ones).
+pub const SPLIT_SLOT: f32 = TOGGLE_GAP + g::ROUND;
 
 /// Makes `el` a strip that moves the window: on macOS a press that moves
 /// starts a native window drag and a double click does what the system
-/// setting says; on Windows the strip is the caption.
+/// setting says; on Windows the strip is the caption. Only presses nothing
+/// over the strip kept for itself reach it: a pill, a Tab or a button on it
+/// keeps its own ([`keeps_presses`]; the dock's pills, `TabDock`).
 pub fn drag_region(el: Stateful<gpui::Div>, cx: &mut Context<Workspace>) -> Stateful<gpui::Div> {
     if cfg!(target_os = "windows") {
         return el.window_control_area(WindowControlArea::Drag);
     }
     el.on_mouse_down(
         MouseButton::Left,
-        cx.listener(|ws, e: &MouseDownEvent, _, _| ws.drag_armed = e.click_count == 1),
+        cx.listener(|ws, e: &MouseDownEvent, _, _| {
+            ws.caption.presses += 1;
+            ws.drag_armed = e.click_count == 1;
+        }),
     )
     .on_mouse_up(
         MouseButton::Left,
@@ -93,20 +108,66 @@ pub fn drag_region(el: Stateful<gpui::Div>, cx: &mut Context<Workspace>) -> Stat
     .on_mouse_move(cx.listener(|ws, e: &MouseMoveEvent, window, _| {
         if ws.drag_armed && e.pressed_button == Some(MouseButton::Left) {
             ws.drag_armed = false;
+            ws.caption.moves += 1;
             window.start_window_move();
         }
     }))
-    .on_click(|e, window, _| {
+    .on_click(cx.listener(|ws, e: &gpui::ClickEvent, window, _| {
         if e.click_count() == 2 {
+            ws.caption.double_clicks += 1;
             window.titlebar_double_click();
         }
-    })
+    }))
+}
+
+/// A control (or a row of them) on a strip that moves the window keeps its
+/// presses (the author, 2026-12-06: 「双击顶部药丸会穿透到MacOS窗口的双击动作」):
+/// a double click on it does only what it does, never what a double click
+/// on the window's caption does, and a press on it that moves never moves
+/// the window. Its own listeners run first; the strip under it, painted
+/// before it, never hears the press. On Windows the press is the app's, so
+/// the system does not take it as the caption's either (GPUI hands a press
+/// no listener stopped to the system's caption handling).
+pub fn keeps_presses<E: InteractiveElement>(el: E) -> E {
+    el.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
+/// A press on a button by the traffic lights (全部项目's own aside) or on a
+/// split toggle puts 全部项目's row away, as a press anywhere off the row
+/// does: the row's 「点别处收起」 lies under them and, now that they keep
+/// their presses ([`keeps_presses`]), no longer hears them. Put it inside
+/// the element that keeps the presses: listeners on one element run last
+/// added first, and a stopped press goes no further.
+fn puts_projects_away<E: InteractiveElement>(el: E, cx: &mut Context<Workspace>) -> E {
+    el.on_mouse_down(
+        MouseButton::Left,
+        cx.listener(|ws, _: &MouseDownEvent, window, cx| ws.set_projects_open(false, window, cx)),
+    )
+}
+
+/// What the window's caption strips took (tests): presses, presses that
+/// went on to move the window, and double clicks handed to the system.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CaptionLog {
+    pub presses: usize,
+    pub moves: usize,
+    pub double_clicks: usize,
+}
+
+impl Workspace {
+    /// What the window's caption strips have taken so far (tests).
+    pub fn caption_log(&self) -> CaptionLog {
+        self.caption
+    }
 }
 
 /// The buttons right of the traffic lights and the two overlapping moon pairs
 /// (`W25Final`): no outer ring or glass border on the moons; whichever state
 /// the sidebar is in sits in front at full ink, and the other sits `8px` away
 /// behind it at `0.42` opacity with the front moon's circle cut out (`gap = 0`).
+/// A column wide enough for two halves shows its split toggle beside its
+/// moons: right of the left pair, left of the right pair (2026-12-03), so
+/// on the right the row reads split toggle, moons, Tabs towards the edge.
 pub fn sidebar_toggles(
     ws: &Workspace,
     window: &mut Window,
@@ -120,19 +181,34 @@ pub fn sidebar_toggles(
         cx,
     );
     let right_moons = moon_pair(ws, Side::Right, window, cx);
+    let right_inset = right_moons_inset(ws, window, cx);
+    let left_split = split_toggle(ws, Side::Left, cx).map(|button| {
+        keeps_presses(
+            div()
+                .absolute()
+                .top(px(top))
+                .left(px(CLUSTER_END + TOGGLE_GAP)),
+        )
+        .child(puts_projects_away(div(), cx).child(button))
+    });
+    let right_split = split_toggle(ws, Side::Right, cx).map(|button| {
+        keeps_presses(
+            div()
+                .absolute()
+                .top(px(top))
+                .right(px(right_inset + MOON_PAIR_WIDTH + TOGGLE_GAP)),
+        )
+        .child(puts_projects_away(div(), cx).child(button))
+    });
     div()
         .absolute()
         .top_0()
         .left_0()
         .right_0()
         .h(px(TITLEBAR_HEIGHT))
-        .child(
-            div()
-                .absolute()
-                .top(px(top))
-                .left(px(LEADING_INSET))
-                .child(buttons),
-        )
+        // With the left column shut the cluster stands over the paper's
+        // caption strip: its buttons keep their presses.
+        .child(keeps_presses(div().absolute().top(px(top)).left(px(LEADING_INSET))).child(buttons))
         .child(
             div()
                 .absolute()
@@ -140,13 +216,106 @@ pub fn sidebar_toggles(
                 .left(px(LEFT_CRESCENT_X - g::ROUND / 2.0))
                 .child(left_moons),
         )
+        .children(left_split)
         .child(
             div()
                 .absolute()
                 .top(px(top))
-                .right(px(TRAILING_INSET))
+                .right(px(right_inset))
                 .child(right_moons),
         )
+        .children(right_split)
+}
+
+/// How far the right moon pair stands from the window's right edge: in the
+/// corner while the column is shut; open, just left of the Tabs at the
+/// window's edge (2026-12-03: 「把右栏的Toggle放到Tabs左边」), so neither
+/// moves as the column's inner edge is dragged or the column fills. The
+/// Tabs push the pair along as they slide in and out with the column (the
+/// structural motion).
+pub fn right_moons_inset(ws: &Workspace, window: &Window, cx: &App) -> f32 {
+    // Immersed, the pair rides out with the column as both go
+    // (2026-12-06); the column's drawn width says how far it has gone.
+    let window_w = f32::from(window.viewport_size().width);
+    let (laid_out, visible) = ws.sidebar_drawn_widths(Side::Right, window_w);
+    if visible <= 0.0 {
+        return TRAILING_INSET;
+    }
+    // How far the column's content still lies past the window's edge.
+    let hidden = (laid_out - visible).max(0.0);
+    let tabs = super::sidebar::right_edge_tabs_width(ws, window, cx);
+    (TRAILING_INSET + tabs + TOGGLE_GAP - hidden).max(TRAILING_INSET)
+}
+
+/// Where the controls by the moons end, from the window's edge: the left
+/// one's right end, the right one's left end. The pill row keeps clear of
+/// them.
+pub fn controls_extent(ws: &Workspace, side: Side, window: &Window, cx: &App) -> f32 {
+    match side {
+        Side::Left => {
+            CLUSTER_END
+                + if split_toggle_shown(ws, Side::Left) {
+                    SPLIT_SLOT
+                } else {
+                    0.0
+                }
+        }
+        Side::Right => {
+            right_moons_inset(ws, window, cx)
+                + MOON_PAIR_WIDTH
+                + if split_toggle_shown(ws, Side::Right) {
+                    SPLIT_SLOT
+                } else {
+                    0.0
+                }
+        }
+    }
+}
+
+/// Whether `side`'s split toggle shows: the column open and wide enough
+/// for two halves (「进入双栏宽度后始终可见」), not a page's own column,
+/// and not while it fills (the split's halves stay as they were through a
+/// fill).
+pub fn split_toggle_shown(ws: &Workspace, side: Side) -> bool {
+    let (open, can_split, place) = match side {
+        Side::Left => (ws.left.open, ws.left.panes.can_split, FillPlace::Left),
+        Side::Right => (ws.right.open, ws.right.panes.can_split, FillPlace::Right),
+    };
+    open && can_split
+        && !ws.immersive
+        && !ws.page_panels_shown()
+        && !ws.is_filled(place)
+        && ws.fill_progress(place) <= 0.0
+}
+
+/// 0.1's split button (`SidebarSplitButton`, the two hanging scrolls) as a
+/// toggle by the moons: two halves or one. Its glass is held while the
+/// column is split.
+fn split_toggle(ws: &Workspace, side: Side, cx: &mut Context<Workspace>) -> Option<AnyElement> {
+    if !split_toggle_shown(ws, side) {
+        return None;
+    }
+    let split = match side {
+        Side::Left => ws.left.panes.is_split(),
+        Side::Right => ws.right.panes.is_split(),
+    };
+    let id = match side {
+        Side::Left => "split-toggle-left",
+        Side::Right => "split-toggle-right",
+    };
+    let label = if split {
+        keys::shell_ui::SINGLE_COLUMN
+    } else {
+        keys::sidebar_layout::SPLIT
+    };
+    Some(
+        IconButton::new(id, Icon::Split)
+            .in_tray()
+            .selected(split)
+            .label(t(cx, label))
+            .on_click(cx.listener(move |ws, _, window, cx| ws.toggle_split(side, window, cx)))
+            .into_any_element(),
+    )
 }
 
 /// What one overlapping moon pair shows (`W25Final`, `kernel-v5.md` §17
@@ -501,17 +670,16 @@ pub fn place_traffic_lights(window: &Window) {
 pub fn place_traffic_lights(_: &Window) {}
 
 /// 全部项目, the Project Home, the notification center, and the account menu.
+/// Over the open left column they show glass only under the pointer; with
+/// the column shut they stand on the desk as clear glass with a resting
+/// line, no fill of their own, as the paper's corner and the dock's pills
+/// (the author, 2026-12-03, in place of 11-14's opaque fill).
 fn cluster(ws: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) -> AnyElement {
     let p = Theme::of(window, cx).palette;
     let open = ws.left.open;
-    let seat = |button: IconButton| {
-        if open {
-            button.in_tray()
-        } else {
-            button.floating()
-        }
-    };
-    let home = ws.nav.current().is_none() && ws.filled().is_none();
+    let seat = |button: IconButton| if open { button.in_tray() } else { button };
+    // The 「新建」 page has no tab either: the torii is lit on home alone.
+    let home = ws.nav.page() == crate::nav::Page::Home && ws.filled().is_none();
     let bell = overlay::use_bounds("bell-bounds", window, cx);
     let account = overlay::use_bounds("account-bounds", window, cx);
     let projects = crate::pages::anchor(
@@ -534,8 +702,8 @@ fn cluster(ws: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) -> 
         .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowProjectHome), cx)),
         cx,
     );
-    let notifications = div()
-        .relative()
+    let home = puts_projects_away(div().flex_none().flex(), cx).child(home);
+    let notifications = puts_projects_away(div().relative(), cx)
         .child(overlay::probe(bell))
         .child(crate::pages::anchor(
             crate::pages::anchors::NOTIFICATIONS,
@@ -558,40 +726,40 @@ fn cluster(ws: &Workspace, window: &mut Window, cx: &mut Context<Workspace>) -> 
         .child(projects)
         .child(home)
         .child(notifications)
-        .child(account_button(ws, account, window, cx))
+        .child(
+            puts_projects_away(div().flex_none().flex(), cx)
+                .child(account_button(ws, account, window, cx)),
+        )
         .into_any_element()
 }
 
-/// The account menu's button: the avatar in a round of glass.
+/// The account menu's button: the avatar in a round of glass, seated as the
+/// cluster's other buttons are (clear, with no fill of its own).
 fn account_button(
     ws: &Workspace,
     bounds: Entity<Option<Bounds<Pixels>>>,
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> AnyElement {
-    let p = Theme::of(window, cx).palette;
-    let floating = !ws.left.open;
-    let mut spec = Spec::new(Tone::Clear, g::ROUND / 2.0).ground(glass::Ground::Uneven);
-    if floating {
-        spec = spec.filled(p.page);
-    }
+    let on_desk = !ws.left.open;
+    let spec = Spec::new(Tone::Clear, g::ROUND / 2.0).ground(glass::Ground::Uneven);
     let toggle = cx.entity();
     glass::glass_box(
         "account",
-        if floating { Kind::Rest } else { Kind::Hidden },
+        if on_desk { Kind::Rest } else { Kind::Hidden },
         Mode::default(),
         ws.account_open,
         spec,
         window,
         cx,
     )
+    .debug_selector(|| "account".into())
     .size(px(g::ROUND))
     .flex()
     .flex_none()
     .items_center()
     .justify_center()
     .rounded_full()
-    .when(floating, |el| el.bg(p.page.solid()))
     .cursor_pointer()
     .role(gpui::Role::Button)
     .aria_label(crate::account::menu_aria_label(cx))

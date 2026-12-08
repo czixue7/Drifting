@@ -612,7 +612,7 @@ fn sidebar_delegates_displays_and_cards_keep_common_actions_and_extensions(
             SettingsFile::in_memory(),
             cx,
         );
-        for kind in ["list", "grid", "board", "island"] {
+        for kind in ["list", "grid", "board", "island", "compact"] {
             let made = made.clone();
             let refreshed = refreshed.clone();
             v3::add_level_display(cx, kind, move |host, _, cx| {
@@ -652,10 +652,12 @@ fn sidebar_delegates_displays_and_cards_keep_common_actions_and_extensions(
         )
     });
     assert_eq!(roots.len(), 5);
+    // Unfilled, the column is the compact index (2026-12-05; until then
+    // 「全部」 opened on the list).
     assert!(
         made.borrow()
             .iter()
-            .any(|(_, kind, surface)| *kind == "list" && *surface == DisplaySurface::Sidebar)
+            .any(|(_, kind, surface)| *kind == "compact" && *surface == DisplaySurface::Sidebar)
     );
     for id in &roots {
         panel.update(cx, |s, cx| s.select(id, cx));
@@ -706,17 +708,40 @@ fn sidebar_delegates_displays_and_cards_keep_common_actions_and_extensions(
         "entry.update",
         json!({"book":book_id,"id":roots[4],"title":"Synthetic updated level","overrides":{"display":"grid"}}),
     );
+    // 2026-12-06 作者定：the column as it usually is has 「列表 | 紧凑」
+    // again, and a Tab that was never switched is drawn as the one its
+    // entry's `display` gives (列表 → 列表, the rest → 紧凑). This level
+    // went from a list to a grid, so it is made again, once, as 「紧凑」.
+    // (2026-12-05 to 12-06 every Tab was the compact index, so nothing was
+    // made again; before that the Tab was drawn as its new display.)
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         cx.run_until_parked();
         cx.update(|w, cx| w.draw(cx).clear(cx));
-        if made.borrow().len() > count {
+        if panel.read_with(cx, |s, cx| s.state(cx))["display"] == "grid" {
             break;
         }
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(2));
     }
-    assert_eq!(panel.read_with(cx, |s, cx| s.state(cx))["display"], "grid");
+    for _ in 0..4 {
+        cx.run_until_parked();
+        cx.update(|w, cx| w.draw(cx).clear(cx));
+    }
+    assert_eq!(made.borrow().len(), count + 1, "{:?}", made.borrow());
+    assert_eq!(
+        made.borrow().last().map(|(_, kind, _)| *kind),
+        Some("compact"),
+        "the grid is drawn as 「紧凑」: {:?}",
+        made.borrow()
+    );
+    assert!(
+        made.borrow()
+            .iter()
+            .all(|(_, kind, _)| *kind == "compact" || *kind == "list"),
+        "{:?}",
+        made.borrow()
+    );
     assert!(refreshed.get() > 0);
     let invoked = Rc::new(Cell::new(0));
     cx.update(|window, cx| {
@@ -1272,12 +1297,24 @@ fn v4_level_switch_toggle_confirmation_conflict_and_undo(cx: &mut gpui::TestAppC
         assert!(!below.registered && below.display.is_none());
     });
 
-    // 2. Root organizing entry with N > 0 children (one itself a level with a grandchild),
-    //    overrides, swimlane identity, and an affiliated member.
+    // 2. An organizing entry with N > 0 children (one itself a level with a
+    //    grandchild), overrides, an affiliated member, and lane identity: it
+    //    lives in the level the first view binds (2026-12-04 作者定：视图绑一个
+    //    层级), which is what makes it a lane.
+    let storylines_root = Book::load(&lib, &id)
+        .unwrap()
+        .v3()
+        .unwrap()
+        .entries
+        .iter()
+        .find(|e| e.template.as_deref() == Some("tpl-storylines"))
+        .expect("the seed's storylines root")
+        .id
+        .clone();
     let group = call(
         &lib,
         "entry.create",
-        json!({"book": id, "parent": null, "template": "tpl-group", "title": "卷一", "level": true}),
+        json!({"book": id, "parent": storylines_root, "template": "tpl-group", "title": "卷一", "level": true}),
     )["id"]
         .as_str()
         .unwrap()
@@ -1286,14 +1323,6 @@ fn v4_level_switch_toggle_confirmation_conflict_and_undo(cx: &mut gpui::TestAppC
         &lib,
         "entry.update",
         json!({"book": id, "id": group, "overrides": {"accept": true, "display": "board"}}),
-    );
-    let view0_id = Book::load(&lib, &id).unwrap().v3().unwrap().timeline_views[0]
-        .id
-        .clone();
-    call(
-        &lib,
-        "timeline_view.add_lane",
-        json!({"book": id, "view": view0_id, "lane": group}),
     );
     call(
         &lib,
@@ -1988,16 +2017,11 @@ fn v5_turning_off_a_level_asks_only_about_what_lives_below(cx: &mut gpui::TestAp
             json!({"book": id, "host": host, "member": member}),
         );
     };
-    let add_lane = |lane: &str| {
-        call(
-            &lib,
-            "timeline_view.add_lane",
-            json!({"book": id, "view": view_id, "lane": lane}),
-        );
-    };
     // A folder lane with nothing under it; a group taking two assigned
     // entries with nothing under it; a group with entries living under it
-    // at two depths; a group that holds nothing.
+    // at two depths; a group that holds nothing. All four live in 「故事线」,
+    // the level the first view binds, which is what makes them its lanes
+    // (2026-12-04 作者定：视图绑一个层级).
     let bare_line = create(&storylines, "tpl-idea-group", "空目录轨");
     // A lane takes entries from elsewhere (DV, 2026-11-16).
     call(
@@ -2005,7 +2029,6 @@ fn v5_turning_off_a_level_asks_only_about_what_lives_below(cx: &mut gpui::TestAp
         "entry.update",
         json!({"book": id, "id": bare_line, "overrides": {"accept": true}}),
     );
-    add_lane(&bare_line);
     let hosts = create(&storylines, "tpl-idea-group", "挂名组");
     call(
         &lib,
@@ -2091,9 +2114,7 @@ fn v5_turning_off_a_level_asks_only_about_what_lives_below(cx: &mut gpui::TestAp
             .find(|tv| tv.id == view_id)
             .unwrap()
             .lanes
-            .iter()
-            .map(|l| l.entry.clone())
-            .collect()
+            .clone()
     };
     let members = |ws: &Shell, host: &str| -> Vec<String> {
         let mut m: Vec<String> = ws
@@ -2129,10 +2150,13 @@ fn v5_turning_off_a_level_asks_only_about_what_lives_below(cx: &mut gpui::TestAp
     });
     let raw = lib.observe(&format!("book:{id}")).unwrap().value;
     assert!(
-        raw["timeline_views"][&view_id]["lanes"]
-            .get(&bare_line)
-            .is_some(),
-        "the lane record is kept"
+        raw["timeline_views"][&view_id]["lanes"].is_null(),
+        "2026-12-04 作者定：视图绑一个层级 — a view keeps no list of lanes"
+    );
+    assert_eq!(
+        raw["timeline_views"][&view_id]["level"],
+        serde_json::json!(storylines),
+        "the lane comes from the level the view binds"
     );
     toggle(cx, &bare_line);
     wait(cx, "the folder lane's level on", &|ws, _| {

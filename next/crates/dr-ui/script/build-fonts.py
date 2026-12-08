@@ -13,9 +13,14 @@ list only sees registered fonts), and it picks weights among static faces
 only: a variable font always draws its default instance. So every face
 carries both its Latin and its Chinese glyphs and nothing relies on fallback.
 
-    Drifting Sans   Source Sans 3 (Latin) + Noto Sans SC     400 500 600
+    Drifting Sans   Inter 14pt (Latin) + Noto Sans SC         400 500 600
     Drifting Serif  Newsreader 16pt (Latin) + Noto Serif SC   400 700
     Sarasa Mono SC  unchanged                                400
+
+Drifting Sans' Latin was Source Sans 3 until 2026-12-06; the author chose a
+face close to the system's own interface font that ships on every platform.
+Its line box (`line_box` in provenance.json) stays the one Source Sans 3 and
+Noto Sans SC made, so no text in the interface moves up or down.
 
 The merged families are Modified Versions under the SIL OFL 1.1: a new name
 (no Reserved Font Name), every upstream copyright notice kept, still OFL.
@@ -44,6 +49,7 @@ import fontTools
 from fontTools.merge import Merger
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.scaleUpem import scale_upem
+from fontTools.ttLib.tables import otTables
 from fontTools.varLib import instancer
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -127,7 +133,8 @@ def static(path, location, scratch):
     for tag in ("STAT", "BASE", "vhea", "vmtx", "VORG"):
         if tag in font:
             del font[tag]
-    # Newsreader is drawn on 2000 units per em, the Noto faces on 1000.
+    # Newsreader is drawn on 2000 units per em and Inter on 2048, the Noto
+    # faces on 1000.
     if font["head"].unitsPerEm != 1000:
         scale_upem(font, 1000)
     name = "-".join(f"{k}{int(v)}" for k, v in sorted(full.items()))
@@ -170,6 +177,98 @@ def set_names(font, family, weight, notices):
     font["head"].macStyle = 1 if weight == 700 else 0
 
 
+# The scripts whose runs keep the Chinese face's own forms of what both
+# faces draw (latin_stays_latin).
+CJK_SCRIPTS = ("hani", "kana")
+
+
+def latin_stays_latin(font, latin_glyphs):
+    """Keeps the Latin face's glyphs in Latin text.
+
+    A character both faces draw (Latin letters, digits, punctuation, the
+    quotes) maps to the Latin glyph; fontTools.merge renames the Chinese
+    face's one and adds a `locl` lookup swapping the first for the second
+    under every script the Chinese face declares. Noto declares `latn`,
+    `cyrl` and `grek` too, so every Latin run was drawn in Noto's Latin, not
+    Newsreader's or Source Sans 3's (Inter's now), and its full-width ’ showed as
+    「Darcy’ s」 (2026-12-06). The swap stays for Chinese and Japanese runs,
+    where the quotes are full-width; elsewhere it is taken out of `locl`.
+    """
+    gsub = font["GSUB"].table
+    lookups = gsub.LookupList.Lookup
+    swaps = [
+        index
+        for index, lookup in enumerate(lookups)
+        if lookup.LookupType == 1
+        and len(lookup.SubTable) == 1
+        and "A" in lookup.SubTable[0].mapping
+        and set(lookup.SubTable[0].mapping) <= latin_glyphs
+        and not set(lookup.SubTable[0].mapping.values()) & latin_glyphs
+    ]
+    if len(swaps) != 1:
+        sys.exit(f"expected one lookup from fontTools.merge swapping Latin glyphs, found {swaps}")
+    swap = swaps[0]
+    features = gsub.FeatureList.FeatureRecord
+    # A feature shared with a Chinese or Japanese language system is copied
+    # without the swap rather than changed.
+    without = {}
+    for script in gsub.ScriptList.ScriptRecord:
+        if script.ScriptTag in CJK_SCRIPTS:
+            continue
+        systems = [script.Script.DefaultLangSys] + [r.LangSys for r in script.Script.LangSysRecord]
+        for system in filter(None, systems):
+            kept = []
+            for index in system.FeatureIndex:
+                record = features[index]
+                if swap not in record.Feature.LookupListIndex:
+                    kept.append(index)
+                    continue
+                if index not in without:
+                    rest = [i for i in record.Feature.LookupListIndex if i != swap]
+                    without[index] = None
+                    if rest:
+                        copy = otTables.FeatureRecord()
+                        copy.FeatureTag = record.FeatureTag
+                        copy.Feature = otTables.Feature()
+                        copy.Feature.FeatureParams = None
+                        copy.Feature.LookupListIndex = rest
+                        copy.Feature.LookupCount = len(rest)
+                        features.append(copy)
+                        without[index] = len(features) - 1
+                if without[index] is not None:
+                    kept.append(without[index])
+            system.FeatureIndex = kept
+            system.FeatureCount = len(kept)
+    # The feature list stays in tag order, every index moved with it.
+    order = sorted(range(len(features)), key=lambda i: (features[i].FeatureTag, i))
+    moved = {old: new for new, old in enumerate(order)}
+    gsub.FeatureList.FeatureRecord = [features[i] for i in order]
+    gsub.FeatureList.FeatureCount = len(order)
+    for script in gsub.ScriptList.ScriptRecord:
+        systems = [script.Script.DefaultLangSys] + [r.LangSys for r in script.Script.LangSysRecord]
+        for system in filter(None, systems):
+            system.FeatureIndex = sorted(moved[i] for i in system.FeatureIndex)
+            if system.ReqFeatureIndex != 0xFFFF:
+                system.ReqFeatureIndex = moved[system.ReqFeatureIndex]
+
+
+def keep_line_box(font, box):
+    """Sets the ascent, descent and line gap a line of the face is laid out on.
+
+    fontTools.merge takes the larger ascent and the deeper descent of the two
+    faces. GPUI centres that box on the line height (CoreText reads `hhea`,
+    DirectWrite `OS/2`'s typo metrics: USE_TYPO_METRICS is set), so a new
+    Latin face with another descent would move every line of the interface
+    up or down. `box` holds the values the face keeps: `hhea` and `typo`,
+    each [ascender, descender, line gap]. The Windows clipping box (usWin*)
+    stays the merged one, which covers both faces' glyphs.
+    """
+    hhea = font["hhea"]
+    hhea.ascent, hhea.descent, hhea.lineGap = box["hhea"]
+    os2 = font["OS/2"]
+    os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap = box["typo"]
+
+
 def notice(path):
     return TTFont(path, lazy=True)["name"].getDebugName(0)
 
@@ -181,6 +280,9 @@ def merged(spec, sources, out_dir, scratch):
     location = {"wght": weight, **spec.get("latin_location", {})}
     parts = [static(latin, location, scratch), static(cjk, {"wght": weight}, scratch)]
     font = Merger().merge([str(p) for p in parts])
+    latin_stays_latin(font, set(TTFont(parts[0]).getGlyphOrder()))
+    if "line_box" in spec:
+        keep_line_box(font, spec["line_box"])
     # The Chinese face's baselines (BASE) align its ideographs with the
     # Latin; same units per em, so they carry over as they are.
     cjk_face = TTFont(cjk)

@@ -316,6 +316,19 @@ impl SidebarCards {
             });
         }
     }
+
+    /// Closes the card the list has open, if any: a press on a button inside
+    /// a row (its 「＋」) is the row's, which a press closes, but the button
+    /// keeps the press from reaching the row.
+    pub fn dismiss(&self, cx: &mut App) {
+        let open = self.0.borrow().as_ref().and_then(WeakEntity::upgrade);
+        if let Some(card) = open {
+            card.update(cx, |state, cx| {
+                state.dismiss();
+                cx.notify();
+            });
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -323,6 +336,10 @@ pub struct SidebarCard {
     pub cards: SidebarCards,
     /// Returns keyboard focus to its sidebar row when a different card opens.
     pub on_pointer_open: Option<super::Handler>,
+    /// The column's right edge, for a thing narrower than the column (a
+    /// name tile, a row inside a frame): the card beside it floats clear
+    /// of the column, as a full-width row's does, not over its neighbours.
+    pub edge: Option<Pixels>,
 }
 
 fn pointer_on_target(
@@ -331,6 +348,9 @@ fn pointer_on_target(
     window: &Window,
     cx: &mut App,
 ) {
+    if crate::scroll_activity::is_scrolling(cx) {
+        return;
+    }
     state.update(cx, |s, cx| {
         s.over_target = true;
         match s.phase {
@@ -502,34 +522,50 @@ impl RenderOnce for HoverCard {
         {
             sidebar.cards.show(&state, cx);
         }
-        state.update(cx, |s, _| {
-            if keyed {
-                s.keyed = true;
-                if s.phase != Phase::Open {
-                    s.open_now();
-                }
-            } else if s.keyed {
-                s.keyed = false;
-                s.dismiss();
-            }
-        });
-        let hold = self.hold || keyed;
-        state.update(cx, |s, cx| {
-            let was_held = s.hold;
-            s.hold = hold;
-            if hold && s.phase == Phase::Leaving {
-                s.phase = Phase::Open;
-                s.task = None;
-            } else if was_held && !hold && s.phase == Phase::Open && !s.over_target && !s.over_card
-            {
-                s.phase = Phase::Leaving;
-                s.task = Some(after(&cx.entity(), dwell::HOVER_CARD_GRACE, cx, |s| {
-                    if s.phase == Phase::Leaving && !s.over_card && !s.over_target && !s.hold {
-                        s.dismiss();
+        // r1206 P2: the state is written only when this frame changes it.
+        // Every thing with a card (three hundred cards on a heavy book's
+        // islands) went through both writes below every frame, for nothing
+        // while the keyboard is elsewhere and the hold is as it was.
+        if keyed || state.read(cx).keyed {
+            state.update(cx, |s, _| {
+                if keyed {
+                    s.keyed = true;
+                    if s.phase != Phase::Open {
+                        s.open_now();
                     }
-                }));
-            }
-        });
+                } else if s.keyed {
+                    s.keyed = false;
+                    s.dismiss();
+                }
+            });
+        }
+        let hold = self.hold || keyed;
+        let rehold = {
+            let s = state.read(cx);
+            s.hold != hold || (hold && s.phase == Phase::Leaving)
+        };
+        if rehold {
+            state.update(cx, |s, cx| {
+                let was_held = s.hold;
+                s.hold = hold;
+                if hold && s.phase == Phase::Leaving {
+                    s.phase = Phase::Open;
+                    s.task = None;
+                } else if was_held
+                    && !hold
+                    && s.phase == Phase::Open
+                    && !s.over_target
+                    && !s.over_card
+                {
+                    s.phase = Phase::Leaving;
+                    s.task = Some(after(&cx.entity(), dwell::HOVER_CARD_GRACE, cx, |s| {
+                        if s.phase == Phase::Leaving && !s.over_card && !s.over_target && !s.hold {
+                            s.dismiss();
+                        }
+                    }));
+                }
+            });
+        }
         if let Some(open) = self.open {
             state.update(cx, |s, _| {
                 if open && s.phase != Phase::Open {
@@ -539,40 +575,52 @@ impl RenderOnce for HoverCard {
                 }
             });
         }
-        let probe_state = state.clone();
-        let probe = canvas(
-            move |bounds, _, cx| {
-                probe_state.update(cx, |s, cx| {
-                    s.target = Some(bounds);
-                    if s.anchor.is_none() && s.phase == Phase::Open {
-                        s.anchor = Some(bounds);
-                    }
-                    // The list under the thing moved it: close, don't ride along.
-                    if let Some(anchor) = s.anchor
-                        && anchor.origin != bounds.origin
-                        && matches!(s.phase, Phase::Open | Phase::Leaving)
-                    {
-                        s.dismiss();
-                        cx.notify();
-                    }
-                });
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        let need_probe = {
+            let st = state.read(cx);
+            st.phase != Phase::Idle
+                || st.over_target
+                || keyed
+                || self.open == Some(true)
+                || self.press.is_some()
+        };
+        let probe = need_probe.then(|| {
+            let probe_state = state.clone();
+            canvas(
+                move |bounds, _, cx| {
+                    probe_state.update(cx, |s, cx| {
+                        s.target = Some(bounds);
+                        if s.anchor.is_none() && s.phase == Phase::Open {
+                            s.anchor = Some(bounds);
+                            cx.notify();
+                        }
+                        // The list under the thing moved it: close, don't ride along.
+                        if let Some(anchor) = s.anchor
+                            && anchor.origin != bounds.origin
+                            && matches!(s.phase, Phase::Open | Phase::Leaving)
+                        {
+                            s.dismiss();
+                            cx.notify();
+                        }
+                    });
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+        });
         let (hover, moved, scrolled, clicked) =
             (state.clone(), state.clone(), state.clone(), state.clone());
         let pressable = self.press.is_some();
         let expanded = matches!(state.read(cx).phase, Phase::Open | Phase::Leaving);
         let in_sidebar = self.sidebar.is_some();
+        let edge = self.sidebar.as_ref().and_then(|s| s.edge);
         let (hover_sidebar, move_sidebar) = (self.sidebar.clone(), self.sidebar);
         let target = div()
             .id(self.id.clone())
             .relative()
-            .child(probe)
+            .when_some(probe, |el, probe| el.child(probe))
             .child(self.target)
             .when_some(self.press, |el, label| {
                 let focus: Entity<gpui::FocusHandle> = window.use_keyed_state(
@@ -628,18 +676,36 @@ impl RenderOnce for HoverCard {
                 if *on {
                     pointer_on_target(&hover, hover_sidebar.as_ref(), window, cx);
                 } else {
-                    pointer_left(&hover, false, cx);
+                    let active = {
+                        let st = hover.read(cx);
+                        st.over_target || st.phase != Phase::Idle
+                    };
+                    if active {
+                        pointer_left(&hover, false, cx);
+                    }
                 }
             })
             .on_mouse_move(move |_, window, cx| {
-                let waiting = moved.read(cx).phase == Phase::Idle;
-                let settling = moved.read(cx).scrolled_at.is_some();
-                if waiting && settling {
-                    moved.update(cx, |s, _| s.scrolled_at = None);
+                if crate::scroll_activity::is_scrolling(cx) {
+                    return;
+                }
+                let (waiting, needs_open, had_scroll) = {
+                    let st = moved.read(cx);
+                    (
+                        st.phase == Phase::Idle,
+                        st.scrolled_at.is_some() || !st.over_target,
+                        st.scrolled_at.is_some(),
+                    )
+                };
+                if waiting && needs_open {
+                    if had_scroll {
+                        moved.update(cx, |s, _| s.scrolled_at = None);
+                    }
                     pointer_on_target(&moved, move_sidebar.as_ref(), window, cx);
                 }
             })
             .on_scroll(move |_, _, cx| {
+                crate::scroll_activity::record(cx);
                 scrolled.update(cx, |s, cx| {
                     s.scrolled_at = Some(Instant::now());
                     if s.phase != Phase::Idle {
@@ -665,8 +731,12 @@ impl RenderOnce for HoverCard {
             let bounds = anchor.expect("checked");
             let (on_card, off_card) = (state.clone(), state.clone());
             let place = if self.beside {
+                let mut rect = bounds;
+                if let Some(edge) = edge.filter(|edge| *edge > rect.right()) {
+                    rect.size.width = edge - rect.origin.x;
+                }
                 Place::Beside {
-                    rect: bounds,
+                    rect,
                     gap: m::HOVER_CARD_GAP,
                 }
             } else {
@@ -725,7 +795,11 @@ impl RenderOnce for HoverCard {
     }
 }
 
-/// One action row at the bottom of a hover card.
+/// One action row at the bottom of a hover card, in the interface face as
+/// a menu's rows are. The 0.1 client drew these in the index face (its
+/// `.hover-card__row`), and so did this one until 2026-12-06: the author's
+/// board card showed Write comment / Open / New / Edit template as
+/// monospace, a menu unlike every other.
 #[derive(IntoElement)]
 pub struct CardAction {
     id: ElementId,
@@ -826,7 +900,7 @@ impl RenderOnce for CardAction {
             .items_center()
             .gap(px(8.0))
             .rounded(px(radius::MENU_ROW))
-            .font_role(Role::Index)
+            .font_role(Role::Ui)
             .type_px(s.secondary, s.line_body)
             .text_color(ink.solid())
             .cursor_pointer()

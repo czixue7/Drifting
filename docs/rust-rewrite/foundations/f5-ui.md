@@ -119,9 +119,10 @@ gpui_platform::application()
 | `Switch` | 胶囊玻璃轨道：关时一条细线，开时整条晕上静止的强调色玻璃；圆钮是稿纸色（深色为浅墨），不沾色，180 ms 滑过去 | `Switch::new(id, on).on_change(\|on, w, cx\| …).tint(颜色).disabled(bool)` |
 | `ScopeToggle` | 一个永远不变的词，直角；关时细线，开时选中玻璃 | `ScopeToggle::new(id, "当前", on).on_change(…).disabled(bool)` |
 | `Chip` | 一组各自独立的开关：等宽字、2 px 圆角，名字前一道故事线砂笔短横（关着时淡到 35%），后面是数量；数量为 0 时字和线都淡一半 | `Chip::new(id, 名字, on).color(颜色).count(n).on_change(…)` |
-| `Segmented`（多选一，旧版的 `GlassSlider`） | 并排几个字，底下一块无圆角的玻璃方块（不透明稿纸底 + 选中玻璃），换选时沿 520 ms 的弹簧滑过去，纹理随滑过的距离流动。侧栏的 Panel Tab 是同一块方块：跟着面板走 265 ms 的重冰推进、同一刻落地，点当前的标签也回调（收起这一半），字用结构字、`label` 字号。`.keyboard(Some(i))` 是键盘停在第 i 个上（左栏 Tab 行，KB） | `Segmented::new(id, ["全部","批注","TODO"], i).on_change(…).disabled(bool)`；Panel Tab 加 `.motion(motion::PUSH).report_selected().font(Role::Structure).text_size(scale.label)` |
-| `PillGroup`（药丸组） | 玻璃药丸（静止细线、悬停流动），换选中时选中的晕像一道水波从旧药丸推到新药丸：每跨一颗多 70 ms（最多 4 颗），中途变宽、变淡、边变软，途经的药丸按自己的颜色亮起又退去；新药丸在水波到达前保持细线，到达后自己的晕再晕开。药丸能拖：手里是一份静止的副本（稿纸底、选中玻璃、不加阴影），按刚度 150 的临界阻尼弹簧略落后地跟着指针、不越过它；在行上时其余药丸按同一条弹簧让出它会落下的空位（它的前缘越过下一格的一半就算过去，宽的分屏标签也能越过窄的）；拿到离行一行高以外，它原来的位置收拢、两边接上，在这之间晃不动；松手时每颗药丸从显示的位置弹进新位置，手里那颗从副本所在处弹回。拖动换序后选中跟着那颗药丸走，不推水波 | `PillGroup::new(id, vec![Pill::new("第一章").mark(Kind, 颜色).preview(b).loading(b).key(…).content(…)], i).on_change(…).draggable(\|i\| 载荷, \|载荷, 落到第几位, w, cx\| …).map_pill(\|i, pill, 元素\| 元素.on_mouse_up(…))`。落在药丸行上才回调，给的是它让出空位的那一位（落回原位不回调）；载荷是 GPUI 的拖动值，稿纸左右半边这类别处的落点用 `on_drop::<载荷>` 照样接得到，那时药丸弹回原位、组不回调。`map_pill` 给每颗药丸加组件自己不管的事件（双击固定预览、中键关闭）；`.on_lift(\|拿起, w, cx\| …)` 在拿起和松手时各告诉一次 |
-| `TabDock`（标签坞） | 平时一排砂笔记号，一页一个（分屏标签两个并排、窄一点），类型变化处多空 8 px；打开的那页记号大一号；页面准备超过 240 ms 的记号外面一圈小小的流动玻璃。指上去、锁住、或自己的药丸在手里时，每个记号原地长成玻璃药丸（340 ms 的 Dock 药丸曲线：玻璃从记号的 20 px 宽长到自己的宽度，字在 45% 以后才淡入，记号在玻璃下放大散开）；离开后等 260 ms 收回，记号像砂一样落回来。锁和 `+` 由调用方给，只在打开时出现，不随药丸滚动。药丸就是 `PillGroup`：水波、拖动、让位、收拢、落位都一样 | `TabDock::new(id, vec![DockTab::new(Pill…)], 打开的那个).locked(b).leading(\|w, cx\| 锁).trailing(\|w, cx\| 加号).on_change(…).draggable(…).map_pill(…)`；分屏标签 `DockTab::new(pill).marks([DockMark::new(Kind, 颜色).hollow(b), …], 焦点在哪一半)`；`.held_open(b)` 给调用方在别的拖动时撑开它 |
+| `Segmented`（多选一，旧版的 `GlassSlider`） | 并排几个字，底下一块无圆角的玻璃方块（不透明稿纸底 + 选中玻璃），换选时沿 520 ms 的弹簧滑过去，纹理随滑过的距离流动。侧栏的 Panel Tab 是同一块方块：走 265 ms 的重冰推进，点当前的标签也回调（收起这一半），字用结构字、`label` 字号；2026-12-04 作者定：左栏项目 Tab 的方块也走这条推进（原来是 520 ms 的弹簧），两栏都用 `.panel_tabs()`。`.keyboard(Some(i))` 是键盘停在第 i 个上（左栏 Tab 行，KB）。`.reveal_in(滚动句柄)`：这排字放在一截能横着滚的行里时，第一次画出来和每次换选（点、键盘、调用方改）都把选中的那个滚到刚好露出，离边 8 px（2026-12-06，左栏 Tab 行） | `Segmented::new(id, ["全部","批注","TODO"], i).on_change(…).disabled(bool)`；Panel Tab 加 `.panel_tabs().report_selected().text_size(scale.label)`（`panel_tabs()` = `.motion(motion::PUSH).font(Role::Structure)`） |
+| `PillGroup`（药丸组） | 玻璃药丸（静止细线、悬停流动），换选中时选中的晕像一道水波从旧药丸推到新药丸：每跨一颗多 70 ms（最多 4 颗），中途变宽、变淡、边变软，途经的药丸按自己的颜色亮起又退去；新药丸在水波到达前保持细线，到达后自己的晕再晕开。药丸能拖：手里是一份静止的副本（稿纸底、选中玻璃、不加阴影），按刚度 150 的临界阻尼弹簧略落后地跟着指针、不越过它；在行上时其余药丸按同一条弹簧让出它会落下的空位（它的前缘越过下一格的一半就算过去，宽的分屏标签也能越过窄的）；拿到离行一行高以外，它原来的位置收拢、两边接上，在这之间晃不动；松手时每颗药丸从显示的位置弹进新位置，手里那颗从副本所在处弹回。拖动换序后选中跟着那颗药丸走，不推水波 | `PillGroup::new(id, vec![Pill::new("第一章").mark(Kind, 颜色).preview(b).loading(b).key(…).content(…)], i).on_change(…).draggable(\|i\| 载荷, \|载荷, 落到第几位, w, cx\| …).map_pill(\|i, pill, 元素\| 元素.on_mouse_up(…))`。落在药丸行上才回调，给的是它让出空位的那一位（落回原位不回调）；载荷是 GPUI 的拖动值，稿纸左右半边这类别处的落点用 `on_drop::<载荷>` 照样接得到，那时药丸弹回原位、组不回调。`map_pill` 给每颗药丸加组件自己不管的事件（双击固定预览、中键关闭），可以调用几次，每次叠在前面的后面（2026-12-06 以前后加的会替换先加的，外壳的双击顶掉了 `TabDock` 自己的「当前那颗滚进来」）；`.on_lift(\|拿起, w, cx\| …)` 在拿起和松手时各告诉一次 |
+| `TabDock`（标签坞） | 平时一排砂笔记号，一页一个（分屏标签两个并排、窄一点），类型变化处多空 8 px；打开的那页记号大一号；页面准备超过 240 ms 的记号外面一圈小小的流动玻璃。指上去、锁住、或自己的药丸在手里时，每个记号原地长成玻璃药丸（340 ms 的 Dock 药丸曲线：玻璃从记号的 20 px 宽长到自己的宽度，字在 45% 以后才淡入，记号在玻璃下放大散开）；离开后等 260 ms 收回，记号像砂一样落回来。锁和 `+` 由调用方给，只在打开时出现，不随药丸滚动。药丸就是 `PillGroup`：水波、拖动、让位、收拢、落位都一样 | `TabDock::new(id, vec![DockTab::new(Pill…)], 打开的那个).locked(b).leading(\|w, cx\| 锁).trailing(\|w, cx\| 加号).on_change(…).draggable(…).map_pill(…)`；分屏标签 `DockTab::new(pill).marks([DockMark::new(Kind, 颜色).hollow(b), …], 焦点在哪一半)`；`.held_open(b)` 给调用方在别的拖动时撑开它。2026-12-06 起：打开的那颗药丸自己滚进看得见的地方（展开时、换了打开的标签时、预览原位换成另一页时；长开的 340 ms 里一直跟着）；在坞上的左键按下只归坞，坞下面的东西（外壳拖窗口的带子）听不到。药丸那一截的调试选择器是 `<id>-scroll` |
+| `reorder::glide`（让位滑动） | 不画任何东西：一行里先后变了的东西，从刚才显示的地方沿拖药丸的那条弹簧（520 ms）滑进新位置。只有调用方说「排列变了」才滑，整行跟着栏一起挪时不滑；也能从调用方给的一个点开始滑（松手时手里那份所在处）；减少动态效果时直接到位 | `let s = reorder::use_glide(id, window, cx); reorder::glide(s, 排列的版本号, 元素).from(起点)`；左栏管理 Tab 时的 Tab 行用（2026-12-03，只加不改） |
 | `SandCell`（列表 cell） | 侧栏的章节、要素、故事线，统计的跳转行，时间线泳道名：不垫底；指着时沿四边出一圈发丝流动玻璃（取自身颜色与无色玻璃各半），没有按下态；选中时环退去，砂笔从记号旁起笔绕它画一圈；打不开的行没有环。`.keyboard(b)` 是键盘停在这一行：环一直亮、不流动，和砂笔框能同时在（KB）。`.dense()` 是一小列动作里的一行（章末 ⁂ 的菜单）：22 px、等宽字、墨 3，宽度跟着字。`.lead(元素)` 把自己的东西放在最前面（素材库的展开箭头和图标、缩略图），`.subline(文字)` 在名字下面加一行淡字（素材的开头几个字或类型），行高跟着变（M19） | `SandCell::new(id, 名字).mark(Kind).color(颜色).hollow(b).font(Role::Structure).italic(b).selected(b).disabled(b).on_click(\|e, w, cx\| …)`，后面还能 `.child(…)` 放数量这类尾巴；`e.click_count()` 分单击、双击；动作行用 `.icon(Icon).dense()` |
 | `Range`（数值滑块，旧版的 `GlassRange`） | 1 px 发丝轨，走过的部分是 2 px 墨线；圆钮就是 Switch 的圆钮；指着、拖着、键盘焦点在上面时，圆钮周围晕出一圈 24 px 的圆形玻璃并流动，拖住时加深。点轨道任一处跳过去、拖着走（拖出轨道两端停在端点）；方向键一格、Page Up / Down 十分之一、Home / End 到头。读屏软件看到的是带值和上下限的滑块，能增减 | `Range::new(id, 值, 最小, 最大).step(0.05).label(名字).wide().on_change(\|值, w, cx\| …).disabled(b)`，回调的值已经落在格上 |
 | `NumberField`（数字框） | 滑块旁边的小号等宽单行输入框，单位作为读数写在框尾，框里上下两枚平面细笔折微调；停用时连同笔折一起停用 | `NumberField::new(id, 值, 最小, 最大).decimals(2).unit("px").label(名字).on_change(…).disabled(b)`。打字时只有在范围内的数才立即预览；回车或离开时越界的收回到端点、不是数就恢复原值；↑↓ 和笔折按最后一位（整数为 1）加减 |
@@ -134,6 +135,8 @@ gpui_platform::application()
 | `Loading` / `Progress` | 缺角圆相 0.9 s 一圈，等待超过 240 ms 才出现、再 0.16 s 淡入；块级 20 px 字在下，行内 14 px；进度是 1 px 轨道加 2 px 强调色填充，不知道总量时一小段来回走 | `Loading::new(id).inline().label(…)`；`Progress::new(Some(0.6) / None)` |
 | `TextField`（单行输入） | 稿纸色片加静止细玻璃线，悬停流动，光标在里面时是静止的选中玻璃；搜索框前有搜索图标、框尾有等宽读数。`.bare()` 是无边框的：没有玻璃、底色、内边距和自己的高度，字体、字号、字重、行高、颜色都用外面的字的，放在页面上和旁边的字一模一样，只有光标、选区和占位字（墨 4）是自己的 | `cx.new(\|cx\| TextField::new(id, window, cx).placeholder(…).icon(Icon::Search))`，订阅 `FieldEvent::{Changed, Submitted, Cancelled, Blurred}`；原地改书名：`TextField::new(id, window, cx).bare().with_text(书名)`，外面包一层定好字体字号的 `div`；`select_all_text(cx)` 全选 |
 | `TextArea`（多行输入） | 无边框，规则同 `.bare()` 的单行输入：字体字号颜色都跟外面；按自己的宽度自动换行，一行一行长高。断行用编辑器同一套中文规则（`prose-linebreak`：「。」和后引号不落行首、英文单词不拆、放不下的标点悬挂在行尾）。`.framed(行数)` 是带框的（旧版 `ui-field--area`）：和单行框一样的稿纸片加静止细玻璃线，光标在里面时是选中玻璃，内边距 8 × 12、圆角 16、界面正文字，至少几行高、随字长高，点框的内边距也进框 | `TextArea::new(id, window, cx).placeholder(…).with_text(…)`，事件同上；`.submit_on_enter()` 给会换行的标题：回车就是提交，粘贴和输入法送来的换行变成空格。⌘↵ / Ctrl+Enter 两种都提交，Esc 取消；`rows()` 是上一次排出来几行，`select_all_text(cx)` 全选；另一种事件 `AreaEvent::PastEnd`：光标已经在最后时再按 ↓（章节标题借它进正文）；表单的梗概 `.framed(3.0)`，本书简介 `.framed(4.0)` |
+| 砂笔小控件 `traces`（条目页的字段，r1204） | 画成砂笔的痕迹，没有框；指针指上去才出一圈玻璃（`Kind::Hidden`）；选中靠形状不靠颜色。`Seal` 开关是 20 px 方印，关空心、开实心；`Choices` 单选把词都写出来，选中的后面一个砂笔圈，再按圈着的就清掉；`Ticks` 多选，选中的词前面一个勾；`Leaf` 日期是 92 宽的日历小纸（年·月、大号日、星期几），没有日期时是一张空的；`Traced` 条目引用是记号加衬线名字、下面一道砂笔线；`Mount` 图片是 112×140 的卡纸框；`TaskBox` 清单的任务框；`AddMark` 一个小「＋」 | `Seal::new(id, on, 名字).on_change(…)`；`Choices::new(id, 词, Some(i)).on_pick(\|Option<usize>, w, cx\| …)`；`Ticks::new(id, vec![(词, 选没选)]).on_toggle(\|i, on, w, cx\| …)`；`Leaf::new(id, Some(LeafDay{…})).on_press(…)`；`Traced::new(id, 名字).mark(Kind, 颜色).on_press(…)`；`Mount::new(id).picture(元素).on_press(…)`；`TaskBox::new(id, done, 名字).on_change(…)`。调试选择器：`{id}-on/-off`、`{id}-option-{i}`（`-chosen`、`-ticked`）、`{id}-day/-blank`、`{id}-picture/-empty`、`{id}-done/-todo` |
+| 纸 `paper`（条目页的白纸和纸片，r1204） | `sheet` 是抬起来的白纸：页面色、带页面的投影（`sheet_shadow`，一道边加一层落影）、内边距左右 0、上下 32/32（2026-12-06，以前 40/40/44；字离纸边的 40 是编辑器的页边距）、地是页面色；`slip` 是桌面上的纸片：稿纸色、0.5 发丝线、圆角 2、内边距 16/18、没有投影；`narrow` 把一样东西缩成纸片的宽（白纸的 0.8，`SLIP_SHARE`）居中；`label` 是纸上方桌面上的模块名（结构字 15/20、墨 3）。作品主页（H 路）也用纸片 | `paper::sheet(id, &theme, 元素)`、`paper::slip(id, &theme, 元素)`（都返回带地的 `GroundScope`）；`paper::slip_box(id, &palette)` 只要纸片的盒子；`paper::narrow(元素)`；`paper::label(名字, &theme)`；常量 `STACK_GAP` 18、`LABEL_GAP` 7、`SLIP_GAP` 12；`SHEET_REACH` 32 是放白纸的滚动层两边伸出去给落影留的地方（GPUI 竖着滚的元素左右也裁；2026-12-06 起列本身和白纸一样宽，伸出去的那截在白纸贴边时被中间一栏裁掉） |
 | `ColorSwatch`（色标与取色器，旧版的 `ColorPicker`） | 28 px 的圆形玻璃里一团这个颜色的砂笔（或这类东西自己的记号：故事线的短横、类目的折角），可以在旁边用等宽字写出 `#RRGGBB`。点一下打开系统自己的取色板，和旧版的 `<input type=color>` 一样：macOS 是共享的颜色面板（色轮、滑块、调色板；不关、拖着时颜色跟着变），Windows 是系统的颜色对话框 | `ColorSwatch::new(id, 颜色).mark(Kind::Storyline).label(读屏名).show_value().on_pick(\|颜色, w, cx\| …)`；存的时候用 `components::color::hex(颜色)`（`#rrggbb`），读用 `parse_hex`。测试里用 `color::set_color_picker(cx, \|当前, 回调, w, cx\| …)` 换掉系统的（测试窗口没有平台句柄，不换也什么都不开） |
 
 ### 浮层
@@ -145,6 +148,7 @@ gpui_platform::application()
 - 落在哪里由纯函数 `overlay::place(place, 内容尺寸, 窗口尺寸)` 算，`components/overlay.rs` 的测试守着：下方、翻到上方、贴边、按点翻转、居中。
 - `MenuItem::plain(id, 文字)` 是没有图标的一行（一列名字，同一个菜单里要么都有图标要么都没有），`Menu::exactly(宽)` 用设计给的宽度（PT3 的「覆盖…」列表 220）；两者都只加不改。
 - 菜单、悬停卡、下拉列表、对话框都走它；以后图上点开的卡（要素全景、故事图谱）用 `Place::Point` 或 `Place::Rect`，能展开成编辑器只是卡里的内容变大，不另起外壳。悬停的停留和宽限沿用 `tokens::motion::dwell`，数值与旧版 `src/renderer/lib/motion.ts` 相同。
+- `SidebarCards::dismiss(cx)` 关掉一个侧栏列表开着的那张卡：行里自己的按钮（层级行行尾的「＋」）不让按下传到行上时，由它自己关，和按在行上一样（2026-12-03，只加不改）。
 - `ContextMenuSurface` 主要是手机长按菜单，新版不做右键菜单，不搬。
 
 ### 给设置注册表用的控件约定
@@ -176,7 +180,7 @@ gpui_platform::application()
 | `sand::icon(Icon, 尺寸, 颜色)` | 132 个砂笔图标，`Icon` 是编译期枚举（从 `assets/icons/` 生成，测试守着两边一致） |
 | `sand::thinking(…)` | 思考的星芒，六帧来回播，每帧 120 ms；停下时是整颗钝头星 |
 | `KindMark` | 实体记号：章节圆印（按 id 取六枚之一）、要素方印、故事线短横、类目折角、构想小漩涡（不在分组里更淡）、构想分组、素材纸条、通览全书的强调色星号；空心版给 Preview。出现时从 0.8 倍淡入长大（0.3 s），`.shown(false)` 整块淡出 |
-| `SandFrame` | 选中 cell 时画出的砂笔框：从记号旁起笔，60 ms 后沿路径 0.38 s 画完；挂上时已选中的直接显示画好的样子；取消选中整框 0.3 s 淡出。宽度变化时用同一个种子按新尺寸重算，左边不动。`.rest(强度)`：没选中时留一道淡框，在几档强度之间淡入淡出（M19 的区域批注：平时 0.5、指着 0.8、已解决 0.28）；`.seed(种子)`：固定一笔，每次选中沿同一笔重画 |
+| `SandFrame` | 选中 cell 时画出的砂笔框：从记号旁起笔，60 ms 后沿路径 0.38 s 画完；挂上时已选中的直接显示画好的样子；取消选中整框 0.3 s 淡出。宽度变化时用同一个种子按新尺寸重算，左边不动。`.rest(强度)`：没选中时留一道淡框，在几档强度之间淡入淡出（M19 的区域批注：平时 0.5、指着 0.8、已解决 0.28）；`.seed(种子)`：固定一笔，每次选中沿同一笔重画。画不画都不占格子里的位置（r1206）：放在有间距的一排里，前面那格间距由格子自己补成留白，选中前后里面的东西不挪；`SandCell::clear_left(宽)` 让格子连同框从前面的东西（折叠箭头）右边再往里这么多起，里面的东西不动 |
 | `Readout` | 砂笔读数：一笔干笔，长度就是值；短值从笔的起头截取，最后 12 px 变干变细，后面铺一层散砂表示还没写到的部分；淡入 0.24 s，值改变 0.25 s 滑到新长度 |
 | `glass::glass_box(id, Kind, Mode, selected, Spec, …)` | 自己做玻璃控件时用：一个带玻璃层、接好悬停和按下的 `div` |
 | `glass::surface(Ground, 元素)` | 声明一块平色底，里面的玻璃和砂笔据此遮盖、叠色 |
@@ -206,19 +210,25 @@ gpui_platform::application()
 
 ## 字体
 
-旧客户端界面用的字体都是 SIL OFL 1.1，可以再分发：
+用到的字体都是 SIL OFL 1.1，可以再分发：
 
-| 角色 | 旧客户端（CSS 字体栈） | 新版的 | 字重 | 每个文件 |
-| --- | --- | --- | --- | --- |
-| 界面、实体 | Source Sans 3 + Noto Sans SC | **Drifting Sans** | 400 / 500 / 600 | 约 10 MB |
-| 结构、正文默认 | Newsreader + Noto Serif SC | **Drifting Serif** | 400 / 700 | 约 14 MB |
-| 索引 | Sarasa Mono SC | Sarasa Mono SC（原样） | 400 | 13.4 MB |
+| 角色 | 旧客户端（CSS 字体栈） | 新版的 | 西文 + 中文 | 字重 | 每个文件 |
+| --- | --- | --- | --- | --- | --- |
+| 界面、实体 | Source Sans 3 + Noto Sans SC | **Drifting Sans** | Inter + Noto Sans SC | 400 / 500 / 600 | 约 10 MB |
+| 结构、正文默认 | Newsreader + Noto Serif SC | **Drifting Serif** | Newsreader + Noto Serif SC | 400 / 700 | 约 14 MB |
+| 索引 | Sarasa Mono SC | Sarasa Mono SC（原样） | — | 400 | 13.4 MB |
+
+**2026-12-06 作者定：界面字的西文换掉 Source Sans 3。** 作者在群岛详情卡上看到几行意外落到系统字体（SF Pro）的小字，觉得比旁边的 Drifting Sans 好看，要推广；又说「SF Pro不能用。找个Windows也有的字体替换掉。」SF Pro 不能随 App 分发，所以监管会话定 Drifting Sans 的西文换成 **Inter**：OFL 1.1、观感最接近 SF、打进 App 里 Mac 和 Windows 一模一样。取 14 pt 的光学尺寸（Inter 的正文那一端，界面字多在 12–15 px，SF 在这个字号也是 Text 那一档）。中文仍是 Noto Sans SC；Drifting Serif 和等宽字都没动。同样的字号下 Inter 比 Source Sans 3 宽：英文词约宽 12–15%，数字约宽 19%，小写字母也高一些（x 高 0.546 em，Source Sans 3 是 0.478）。
 
 为什么要「合成」字体，而不是照 CSS 那样一个字体栈：
 
-- **GPUI 在 macOS 上不能回退到它从内存里载入的字体。** 它的回退列表交给 CoreText，而 CoreText 只认系统里注册过的字体，所以「Source Sans 3，缺字找 Noto Sans SC」这条路在自带字体之间走不通，缺的中文会掉到系统字体上——正是 Zed 已知的那个问题（斜体乱码、非 400 字重回退失败）。
+- **GPUI 在 macOS 上不能回退到它从内存里载入的字体。** 它的回退列表交给 CoreText，而 CoreText 只认系统里注册过的字体，所以「Inter，缺字找 Noto Sans SC」这条路在自带字体之间走不通，缺的中文会掉到系统字体上——正是 Zed 已知的那个问题（斜体乱码、非 400 字重回退失败）。
 - **GPUI 只在几个静态字面之间挑字重**，可变字体永远画默认那一档。
-- 所以每个字族是几个静态字面，每个字面里同时有拉丁和中文字形：拉丁取原来的 Source Sans 3 / Newsreader，其余全部取 Noto，界面上任何一个字都不靠回退。
+- 所以每个字族是几个静态字面，每个字面里同时有拉丁和中文字形：拉丁取 Inter / Newsreader，其余全部取 Noto，界面上任何一个字都不靠回退。
+
+**没指定字体的字也是 Drifting Sans。** GPUI 给没说字族的字用它的默认值 `.SystemUIFont`，就是系统的界面字体（macOS 上 SF Pro，Windows 上 Segoe UI）；以前窗口的根上没设字体，于是群岛详情卡的说明、「Relations」「Often together」那几行、图例、关系线上的名字这些没写字体角色的字，都画成了 SF Pro（2026-12-06 查清）。现在 GPUI 单独画的每个根都设界面字体（`DrStyled::ui_root()`）：窗口的根（工作区、书架、库打不开的那一页，「关于」窗口本来就设了），以及拖动时手里的那张预览（它不在窗口的树里，自己是一个根）。浮层（`deferred`、`anchored`）排版时还在树里，跟着根走，不用另设。提示（`Tooltip`）自己设了字体。测试 `dr-shell/tests/fonts.rs` 换了一个会记账的文字系统，打开工作区的左栏（不铺满、铺满各一次）、账号菜单和设置，断言没有一个字是用系统字体排的，没写字体的一段字、一张浮动卡和悬停卡底部的一行操作都是 Drifting Sans（去掉根上的字体或把操作行改回等宽字，它都会失败）。
+
+**悬停卡底部的操作行用界面字**（2026-12-06）：旧客户端的 `.hover-card__row` 用等宽字，新版照搬了；作者截图里看板卡片的悬停卡（Write comment / Open / New / Edit template …）因此是等宽字，和其他菜单不一样。现在 `CardAction` 和下拉菜单的行一样用 Drifting Sans，字号行高不变。
 
 **三个字族都没有斜体字面**（2026-11-24 查清，测试 `fonts::tests::no_bundled_face_is_italic` 守着）。所以界面上要斜体的地方（标签页预览的名字、时间线泳道名、头像里的字、设置「关于」最下面那句），两个平台本来画得不一样：macOS 上 GPUI 只在字族自己的几个字面里挑，斜体请求挑到的就是正体那个字面，拉丁字母和中文都是正的（每个字族每档字重都量过：同一个字面、同样的字形和像素）；Windows 上 DirectWrite 找不到斜体字面，就把正体字面整个压斜（oblique 模拟），中文也跟着斜。作者 2026-11-23 定 Windows 跟 Mac 一样，所以界面上要斜体一律用 `DrStyled::italic_face()`：macOS 上就是原来的 `italic()`，一个字都不变；Windows 上（`fonts::SYNTHESIZES_ITALIC`）不要斜体。不给 GPUI 打补丁。正文里作者自己加的斜体（`gpui-prose`）没动，见 [F4](f4-editor.md) 的 G5。
 
@@ -227,16 +237,26 @@ gpui_platform::application()
 72 MB 的字体一旦进了公开仓库的历史就删不掉，所以仓库里只有「配方」：
 
 - **钉住的来源**（`next/crates/dr-ui/assets/fonts/provenance.json`，入库）：每个上游文件的地址、SHA-256 和版本。
-  - Source Sans 3 3.052、Newsreader 1.003、Noto Sans SC 2.004、Noto Serif SC 2.003：google/fonts 仓库某一个提交（`86aced91`）里的完整可变字体。Noto Serif SC 和旧客户端是同一个版本。
+  - Inter 4.001、Newsreader 1.003、Noto Sans SC 2.004、Noto Serif SC 2.003：google/fonts 仓库某一个提交（`86aced91`）里的完整可变字体（Inter 是 `ofl/inter/Inter[opsz,wght].ttf`）。Noto Serif SC 和旧客户端是同一个版本。2026-12-06 以前界面字的西文是同一个提交里的 Source Sans 3 3.052。
   - Sarasa Mono SC 1.0.43：上游发布页的 `SarasaMonoSC-TTF-Unhinted-1.0.43.7z`，取其中的 Regular，原样使用。它的哈希和旧客户端记下的一致。
   - 还记了每个生成出来的字体文件的 SHA-256。
 - **生成脚本**（`next/crates/dr-ui/script/build-fonts.py`，fontTools 4.60.1）做五件事：
   1. 下载并核对哈希，下载过的留在缓存里重用；
-  2. 把可变字体在目标字重上切成静态字面（Newsreader 取 16 pt 的光学尺寸，从 2000 缩到 1000 单位）；
-  3. 拉丁和中文合并成一个文件，把中文的基线表（BASE）放回去；
+  2. 把可变字体在目标字重上切成静态字面（Newsreader 取 16 pt 的光学尺寸，从 2000 缩到 1000 单位；Inter 取 14 pt，从 2048 缩到 1000 单位）；
+  3. 拉丁和中文合并成一个文件，把中文的基线表（BASE）放回去；fontTools 合并时会加一条「两边都有的字形改用中文那份」的替换（`locl`），脚本只把它留在中文、日文两种文字下面，英文段落里仍画 Inter / Newsreader 自己的字形（`latin_stays_latin`）。2026-12-06 以前没去掉它：所有英文都画成 Noto 的拉丁字母，撇号 ’ 占一个全角（「Darcy’ s」）。测试 `latin_runs_keep_the_latin_glyphs` 守着它；Drifting Sans 的行盒（`provenance.json` 里的 `line_box`）固定成换字体以前的那个，见下面「行高和基线」；
   4. 改名，并把时间戳固定，所以同样的输入总得到同样的字节；
   5. 和 `provenance.json` 里记的结果对一遍，对不上就报错。改了某个来源时加 `--update` 重新记录。
 - **输出**在 `next/.cache/fonts`，`next/.gitignore` 忽略它。7z 用系统的 `tar`（bsdtar 能读 7z）打开，没有就用 `7z`。本机从零下载、生成过两次，字节完全一致。
+- **哈希只在 CI 那样的环境里记**：Python 3.12 加 `pip install fonttools==4.60.1`，别的什么都不装。装了 uharfbuzz 的环境里 fontTools 会换一种办法打包 GPOS 表（溢出时用 HarfBuzz 的重排，而不是把每个查找表都升成扩展表），字体一样、字节不一样，CI 就对不上。2026-12-06 这样查出来过：字体修复那次的哈希是在别的环境里记的；同一个脚本在干净的 3.12 环境里生成 11-07 的旧配置，得到的正是 CI 当时记下的哈希。
+
+### 行高和基线
+
+GPUI 排一行字时，把字体的「上伸 + 下伸」那个框放在行高的正中（`padding_top = (行高 − 上伸 − 下伸) / 2`），所以字体自己的上伸、下伸决定字在行里的上下位置。macOS（Core Text）读 `hhea`，Windows（DirectWrite）在设了 USE_TYPO_METRICS 时读 `OS/2` 的 typo 值。fontTools 合并两个字体时取较大的上伸、较深的下伸。
+
+- 换字体以前：Source Sans 3 + Noto Sans SC 合出来是 `hhea` 1160 / −400 / 0，typo 1024 / −400 / 0。
+- Inter + Noto Sans SC 照样合是 `hhea` 1160 / −288，typo 969 / −241。行高不变（行高都是界面自己定的像素数），但基线会往下挪：macOS 上约 0.056 em，Windows 上约 0.052 em（13 px 的字约低 0.7 px）。
+- 所以 2026-12-06 把 Drifting Sans 的 `hhea` 和 typo 值固定成换字体以前的数（`provenance.json` 的 `line_box`，`build-fonts.py` 的 `keep_line_box`），中英混排时每一行的行高、基线都和以前一样；Windows 裁剪用的 usWin 值仍取合并的结果（1160 / 322），盖得住两边的字形。测试 `fonts::tests::the_sans_line_box_stayed_put` 守着。
+- 带来的好处：Inter 的大写字母高 0.727 em（Source Sans 3 是 0.660），在这个行盒里大写字母的中心正好落在行的正中附近（偏下约 0.016 em，以前偏下 0.05 em）；中文的位置和以前一样。
 
 ### 程序怎么找到字体
 
@@ -253,7 +273,9 @@ gpui_platform::application()
 
 ### 许可
 
-合成出来的是 OFL 所说的「修改版」，所以换了名字（不用 Source 这个保留字体名），保留全部上游版权声明，仍按 OFL 1.1 发布（`assets/fonts/OFL-1.1.txt`，和字体一起拷进包里），不并入客户端的 AGPL。旧客户端界面用到的字体都有再分发权，没有因为许可放不进来的。
+合成出来的是 OFL 所说的「修改版」，所以换了名字（不用 Source 这个保留字体名：Noto Sans SC 的许可声明里保留了它），保留全部上游版权声明，仍按 OFL 1.1 发布（`assets/fonts/OFL-1.1.txt`，和字体一起拷进包里），不并入客户端的 AGPL。旧客户端界面用到的字体都有再分发权，没有因为许可放不进来的。
+
+Inter 的 OFL 没有保留字体名（google/fonts `86aced91` 的 `ofl/inter/OFL.txt` 只有一行版权声明），它的名字表里有一句商标声明（「Inter UI and Inter is a trademark of rsms.」）。合成的字体本来就改叫 Drifting Sans，不用 Inter 这个名字；版权声明（字体名字表第 0 项）和商标声明（第 7 项）原样留着。`OFL-1.1.txt` 开头 2026-12-06 改成实际用到的五个上游字体各自的版权声明；以前那一行是 Inter Tight 的，抄错了。
 
 旧客户端正文默认用系统宋体（`ui-serif`、Songti SC），系统字体不能打包；新版正文默认用 Drifting Serif。作者以后在设置里选系统字体时，按名字显式指定那一款，同样不靠回退。
 
@@ -262,7 +284,7 @@ gpui_platform::application()
 - **控件玻璃**（`glass/paint.rs` 的 `paint_cover`）：照 P0-D 的乙。纹理（`glass-thick.png`，150 px 一块）包成单色 SVG，GPU 按当前颜色和强度铺满控件；再用底色盖住中间：一块内缩 1 px 的实色留下那条 1 px 的边，一块柔边阴影做内晕的渐隐；圆角外面用四周的底色补回去。流动就是挪纹理的位置。
 - **底下不平的地方**（图片、字海、压在正文上的东西）传 `Ground::Uneven`，自动退回丙：均匀 1 px 边加一层内阴影，浓度按纹理平均透明度折算。
 - **菜单和悬停卡的边**照旧版的做法：预先着好色的 `glass-ring.png` 铺在一层内缩 1 px 的不透明桌面色下面，露出来的就是一圈细线。纹理按 150 px 一块平铺，GPUI 会把一块图的圆角压到这块宽高的一半以内，所以平铺的网格挪到离原点最近、又不落在四边各 32 px 带子里的位置，每个 16 px 的圆角都整个落在一块里。上一轮没这样做，网格线碰巧落在角附近时，悬停卡右下角圆角外会露出一小块方角（上一轮的浮层截图里有）。
-- **浮起的玻璃**（工具条、浮着的侧栏开关、通知药丸）垫不透明的稿纸色。
+- **浮起的玻璃**（工具条、浮着的侧栏开关、通知药丸）垫不透明的稿纸色。2026-12-03 起作者把外壳里站在桌面上的两组改成透明素玻璃（静止细线、不垫底）：稿纸右下角的工具托盘、竹子、一炷香，和左栏收着时红绿灯右边那一排按钮（见 f6-shell.md）；2026-12-04 作者定：分栏中缝上那颗竖着的药丸（交换、取消分栏）也是透明素玻璃，⌘F 查找条仍垫不透明稿纸色；外壳里不再有用 `IconButton::floating()` 的地方。
 - **状态**（`glass/state.rs`）：静止细线（强度 0.85、无内晕）→ 悬停 0.24 s 晕开、15 s 流一块纹理 → 按下 40 ms 内强度 ×1.7、内晕 ×1.3 并停止流动 → 松开 0.28 s 退回当时该在的状态；选中和悬停一样亮但静止，悬停也不让它流动；离开时流动停在原处不复位；按下覆盖选中。没有投影、顶边高光或上下不对称的边。
 - **取样位置**：小块玻璃固定取纹理上最稠密的那块（-96, -132），大块玻璃在四个位置里轮换，和旧版一样。
 - **深色**：内晕往白里提 45%。遮盖法里边和内晕只能用同一种颜色，取两者中间（P0-D 已说明，作者已看过）。
@@ -298,10 +320,38 @@ F4c 发现 GPUI v1.27 的 G7：读屏软件连着时，一个缓存视图（`Any
 dr-ui 查过，**碰不到**：
 
 - dr-ui 里没有一处 `.cached(…)`。组件都是 `RenderOnce`，每帧随所在的视图一起重建；`TextField`、`TextArea` 是实体视图，但作为子视图放进去时 GPUI 每帧都调它的 `render`，不缓存。所以按钮、滑块、药丸组、标签坞这些设了读屏角色和名字的，每帧都在树里。
-- 整个 `next/` 里用缓存视图的只有编辑器（已绕开）和 `gpui-prose` 的探针、spike。外壳（`dr-shell`）和 `dr-view-*` 也没有。
+- 整个 `next/` 里用缓存视图的只有编辑器（已绕开）、`gpui-prose` 的探针和 spike，以及 r1206 P 起外壳里「被盖住的层」（见下一节，读屏连着时同样不缓存）。`dr-view-*` 没有。
 - 以后谁要把一块放了 dr-ui 组件的界面做成缓存视图（比如为了性能缓存侧栏），照编辑器的做法：读屏连着时（`window.is_a11y_active()`）不调 `.cached(…)`，直接把实体当子视图放进去。GPUI 打了 F4 台账里的 `0003-a11y-draw-views-uncached.patch` 以后就不用管了。
 
 另外一件相关的事：dr-ui 的两种输入框现在**还没有进读屏树**（没有角色，也没有把文字报给读屏），读屏软件看不到它们。要做就得像编辑器那样把文字切成 AccessKit 的文字段，见「下一步」。
+
+## 盖住的层不重画（r1206 P）
+
+作者说设置页、铺满的左栏滑起来卡（2026-12-06）。量出来一半的时间花在**看不见的东西**上：GPUI 每画一帧，窗口的根视图（`Workspace`）都重新渲染，它下面没缓存的子视图跟着全部重来，设置页盖住整个窗口、左栏铺满盖住稿纸的时候，稿纸、Project Home、底栏的时间线、左右两栏照样每帧排版、绘制一遍。
+
+`dr-shell/src/workspace/frozen.rs` 的 `Layer` 把外壳自己画的一部分交给一个专门的视图：
+
+- **桌面**（背景、稿纸那一行、左右两栏、坞）在设置页打开时缓存；**稿纸那一行**在左栏或右栏铺满（满宽、动画走完）时缓存。缓存时 GPUI 原样重放上一帧（像素、点按区域、元素状态），不排版、不绘制，也不渲染里面的视图。
+- 盖着的时候底下有变化，屏幕上本来看不到；盖子拿开的那一帧这一层还按缓存重放，下一帧整个窗口重画（`Window::refresh`），底下的变化晚一帧（约 8 ms）出来。里面的视图自己 `notify` 时照样重画。
+- 为什么拿开时要晚一帧：层里面还套着别的缓存视图（章节的编辑器；设置页底下铺满时的稿纸那一行）。外层重放的那些帧里，里面这些视图记着的「上一帧我画在哪几段」没有跟着挪；外层一改成不缓存，里面的就会去上一帧的列表里按旧位置重放，轻则画错，重则在 `LineLayoutCache::reuse_layouts` 越界崩溃（`dr-view-page` 的测试 `a_sideways_swipe_over_what_keeps_its_wheel_leaves_the_page_where_it_is` 撞到过）。整窗重画时 GPUI 不让任何缓存视图重放，里面的都按这一帧重新记。
+- 层的视图是它里面所有元素的「当前视图」，里面要下一帧的（`request_animation_frame`、`anim::keep_going_within`）通知的是它；`Layer` 把这些通知转给外壳，和没有这一层时一样（Agent 正文靠观察外壳得知自己显不显示，`dr-view-agent` 的测试 `cached_agent_bodies_follow_their_pane_and_settings_cover` 守着）。
+- 读屏连着时不缓存（上一节 G7）。
+- 外壳每帧仍然把这一层的元素建出来交过去（建元素便宜，贵的是排版、绘制和里面各视图的渲染），这样外壳 `render` 里各步的先后一点没变。
+- 底栏铺满（`FillPlace::Bottom`）不算：底栏就在稿纸那一行里。
+
+## 界面文字的折行缓存（r1206 P）
+
+`text::Wrapped`（界面里会折行的字：看板卡片的标题和缩略、各处的说明）每帧都要把每段字折一次行。GPUI 的字形排版有跨帧缓存，折行（`prose_linebreak::break_rows`，标点悬挂、行首行尾禁则）没有，铺满左栏的「全部」看板滑动时它占了一帧的两成。现在按「这段字、各段字体、字号、折行宽度、这一行排出来的宽度、溢出方式」记住每段的行（`text.rs` 的 `rows_for`），只留最近两代、每代最多 2048 段，这一帧和上一帧用到的都在。测试 `rows_are_broken_once_for_what_decides_them` 守着：同样的字和宽度第二次不再折，换宽度、换字就重折，翻过一代还在。
+
+`Wrapped` 预绘时也只切、只画内容遮罩（`window.content_mask()`）里看得见的行：整块在遮罩外就什么都不切；遮罩上方的行只算高度和行数（行数照样算进 `line_clamp`），光标直接跳过去；到遮罩下沿就停。看板卡片的缩略常常是一大段字只露出头几行，原来每帧把整段每一行都从排好的长行里切出来（`ShapedLineCursor::take_until`，每切一行复制一遍字形）再交给绘制裁掉。
+
+## 一帧里少做的几件小事（r1206 P2）
+
+铺满左栏的看板和岛屿一帧里有几百张卡，每张卡上的几件小事乘起来就是毫秒。下面几处都只是不再重复做，画出来、点起来和原来一样：
+
+- **`Wrapped` 不再排两遍**：排版时量高度已经把每段字排好、折好行，预绘时如果折行宽度、字号、字体和颜色都和量的那一次一样，就拿那一次的结果（`text.rs` 的 `Shaped`）；不一样（例如 Taffy 最后一次量的不是最终宽度）照旧重排。
+- **`KindMark` 是一块画布**：原来是一个记号大小的盒子里套一块同样大的画布，现在画布自己就是那个盒子，大小、`flex_none` 都一样。测试 `tests/kind_mark.rs` 把新旧两种放进一行字前面、卡片正中、一段字上面、放不下的窄行里，五种缩放下比四周每样东西的位置和大小，一像素不差。
+- **记号和悬停卡的状态只在要变时才写**：`KindMark` 每帧把淡入淡出瞄向它该有的浓度，瞄的就是现在的目标时 `Tween::retarget` 本来什么都不做，现在先读一下，一样就不写；`HoverCard` 每帧两次写自己的状态（键盘有没有拿着它、要不要按住不收），只在键盘拿着它、刚放开它或按住与否变了的时候写。
 
 ## 测量
 
@@ -478,11 +528,11 @@ M3 Pro，release 构建，1280×800 的样张、2 倍屏。帧时间是离屏（
 | `src/assets.rs`、`assets/icons/`、`assets/sand/`、`assets/glass/` | 资源（从 `src/assets/design/` 拷来，来源见 `ASSET_PROVENANCE.md`）与 `AssetSource` |
 | `src/glass/` | 玻璃的状态（`state.rs`）和画法（`paint.rs`），平色底的声明 |
 | `src/sand/` | 图标、记号、砂笔框（`stroke.rs` 是旧版 `lib/sand-frame.ts` 的移植）、读数 |
-| `src/components/` | 组件；`dock.rs` 是标签坞，`reorder.rs` 是拖动让位、落位和药丸长出的几何与时间（纯函数） |
+| `src/components/` | 组件；`dock.rs` 是标签坞，`reorder.rs` 是拖动让位、落位和药丸长出的几何与时间（纯函数），以及一行先后变了时的让位滑动（`Glide`）；`paper.rs` 是条目页的白纸和纸片，`traces.rs` 是砂笔小控件（r1204） |
 | `src/text.rs` | 按中文规则换行的界面文字（`wrapped`），以及多行输入共用的分段排版 |
 | `src/input/` | 单行输入（`field.rs`，含无边框的 `bare`）、多行输入（`area.rs`：排版、断行、上下移动、软换行处的光标）；`ime.rs` 是 `gpui-ime` 之外的两样：字素边界、让系统丢弃拼音 |
 | `src/transitions.rs` | 翻页（`with_level` 把透明度交给页面）、推进 |
 | `src/components/color.rs` | 色标和系统取色器（macOS `NSColorPanel`、Windows `ChooseColorW`） |
 | `src/anim.rs` | 补间、截图时冻结时钟、只在动的时候要下一帧 |
 | `examples/gallery/` | 样张、离屏截图与测量 |
-| `tests/` | 单行和多行输入、悬停卡、取值控件（Panel Tab、滑块、数字框、拖药丸）、标签坞、对话框的两个关闭回调、界面文字换行、翻页透明度、色标的行为测试 |
+| `tests/` | 单行和多行输入、悬停卡、取值控件（Panel Tab、滑块、数字框、拖药丸）、标签坞、对话框的两个关闭回调、界面文字换行、翻页透明度、色标、让位滑动（`tests/reorder.rs`）、砂笔小控件和纸（`tests/traces.rs`）的行为测试 |

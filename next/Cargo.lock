@@ -2157,6 +2157,7 @@ dependencies = [
  "objc2 0.6.5",
  "prose-linebreak",
  "raw-window-handle",
+ "rustybuzz",
  "smallvec",
  "unicode-segmentation",
  "windows 0.62.2",
@@ -2241,6 +2242,7 @@ dependencies = [
  "dr-ui",
  "dr-view-elements",
  "dr-view-page",
+ "dr-view-peek",
  "dr-view-relations",
  "dr-workspace",
  "futures",
@@ -2266,7 +2268,9 @@ dependencies = [
  "dr-store",
  "dr-testkit",
  "dr-ui",
+ "dr-view-module-look",
  "dr-view-page",
+ "dr-view-peek",
  "dr-view-plot",
  "dr-workspace",
  "futures",
@@ -2499,6 +2503,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dr-view-peek"
+version = "0.0.0"
+dependencies = [
+ "dr-i18n",
+ "dr-model",
+ "dr-shell",
+ "dr-ui",
+ "dr-workspace",
+ "futures",
+ "gpui",
+ "log",
+]
+
+[[package]]
 name = "dr-view-plot"
 version = "0.0.0"
 dependencies = [
@@ -2534,6 +2552,7 @@ dependencies = [
  "dr-store",
  "dr-testkit",
  "dr-ui",
+ "dr-view-peek",
  "dr-workspace",
  "futures",
  "gpui",

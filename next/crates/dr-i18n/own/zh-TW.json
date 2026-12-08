@@ -70,6 +70,17 @@
     "table_delete_col": "刪除欄",
     "table_delete_row": "刪除列"
   },
+  "entryPage": {
+    "weekday": {
+      "sunday": "星期日",
+      "monday": "星期一",
+      "tuesday": "星期二",
+      "wednesday": "星期三",
+      "thursday": "星期四",
+      "friday": "星期五",
+      "saturday": "星期六"
+    }
+  },
   "entrySnapshot": {
     "empty": "尚無快照",
     "save": "儲存快照",
@@ -122,7 +133,7 @@
           "membership_target_trashed": "已刪除的故事線上的歸屬照留，故事線還原時章節一起回來",
           "multiple_primary_memberships": "有幾條主故事線時，照舊版留最後一條，其餘仍是故事線",
           "orphan_history_source": "所屬對象已徹底刪除的快照歷史跳過",
-          "pin_binding_missing_idea": "時間釘綁的構想已不在或在最近刪除裡，時間釘留著、不再綁",
+          "pin_binding_missing_idea": "標尺釘綁的構想已不在或在最近刪除裡，標尺釘留著、不再綁",
           "plot_grid_position_key_regenerated": "情節規劃裡壞掉的位置鍵照舊版的順序重新產生",
           "source_tree_cycle": "互為上層的分組、素材夾在 id 最小的那一個斷開，放到最外層",
           "source_tree_missing_parent": "上層已不存在的分組、素材夾放到最外層，和舊版一樣",
@@ -137,8 +148,6 @@
           "writing_day_invalid": "日期或裝置讀不出來的寫作日沒有地方放，沒有帶過來"
         },
         "lossy": {
-          "act_binding_kept_existing_placement": "幕綁定的構想在預設時間線檢視裡原本就有位置，保留了原位置而未用幕跨度覆蓋",
-          "act_binding_shared_idea_split": "同一個構想綁了多個幕：最早的一幕沿用該構想，其餘各幕在「幕」下新建了同名條目",
           "align_unsupported": "兩端對齊以靠左對齊匯入",
           "built_in_relation_type_dropped": "內建的「關聯」類型沒有匯入",
           "comment_action_dropped": "已退役的 {{product}} 註解動作（採納／拒絕）不再匯入",
@@ -456,7 +465,7 @@
     "readProjectFailed": "沒能讀取這個專案。",
     "saveFailed": "沒能另存為範本，請重試。",
     "structure": "結構",
-    "timePins": "時間釘"
+    "timePins": "標尺釘"
   },
   "relationGraph": {
     "create": "建立",
@@ -466,6 +475,9 @@
   },
   "settings": {
     "appearance": {
+      "interface_density": "介面緊湊度",
+      "interface_density_dense": "較密",
+      "interface_density_standard": "標準",
       "reduce_motion": "關閉動態效果"
     },
     "editor": {
@@ -479,6 +491,9 @@
         "focusLeftSidebar": {
           "desc": "鍵盤到左欄裡用方向鍵走；再按一次或按 Esc 回到頁面",
           "label": "進出左欄"
+        },
+        "newPage": {
+          "desc": "開啟「新增」頁"
         }
       }
     },
@@ -538,6 +553,7 @@
     "project_facts": "作品設定",
     "search_hint": "輸入關鍵字搜尋整個專案",
     "search_placeholder": "搜尋標題、正文、欄位與素材…",
+    "single_column": "收起雙欄",
     "swap_split": "互換左右分欄",
     "templates_plain": "範本",
     "toggle_comment_marks": "顯示批註砂痕",
@@ -711,12 +727,13 @@
     "bookView": "整書檢視",
     "changeTemplate": "更換範本",
     "childrenEntries": "下面的條目",
-    "collapseTimeline": "收合故事線時間線",
+    "collapseTimeline": "收合底欄",
+    "compact": "緊湊",
     "editTemplate": "編輯範本",
     "entries": "條目",
     "entryUntemplated": "條目",
     "entry_count": "{{count}} 項",
-    "expandTimeline": "展開故事線時間線",
+    "expandTimeline": "展開底欄",
     "external_unread": "外部未讀變更",
     "grid": "網格",
     "hideOutline": "隱藏目錄",
@@ -736,6 +753,10 @@
     "settings": "設定",
     "showOutline": "顯示目錄",
     "templates": "範本集合",
+    "toggleBottomPanel": {
+      "desc": "顯示或隱藏底欄",
+      "label": "切換底欄"
+    },
     "trash": "移至最近刪除",
     "turnOffLevelBody_other": "下面的 {{count}} 個條目會移至最近刪除。",
     "turnOffLevelConfirm": "關掉",
@@ -754,37 +775,28 @@
     "views": "視圖"
   },
   "v3Timeline": {
-    "actLevelName": "幕",
-    "addLane": "加入泳道",
     "bindEntry": "掛條目",
     "colorValue": "顏色值",
     "deleteView": "刪除視圖",
     "detachEntry": "解除條目",
     "empty_book_view": "請先在目前檢視中放置條目",
-    "laneActions": "泳道操作",
+    "laneNames": "泳道名",
     "laneTrack": "泳道 {{name}}",
+    "lanesFrom": "泳道來自",
     "locate_current": "定位到目前條目",
     "members": "{{count}} 個成員",
     "moveDown": "下移",
     "moveUp": "上移",
-    "newActTrack": "新增幕軌道",
     "newEntryInLane": "新增條目",
     "newLane": "新增泳道",
     "newView": "新增視圖",
     "pin_color": "顏色",
     "placeEntry": "放入條目",
-    "placementActions": "擺放操作",
     "removeEntry": "移出泳道",
-    "removeLane": "移出視圖",
     "renamePin": "重新命名標尺釘",
     "renameView": "重新命名視圖",
     "resize": "調整長度",
     "ruler": "刻度標尺",
-    "section_create": "新建",
-    "section_existing": "加入已有條目",
-    "selectLane": "選擇泳道",
-    "setActTrack": "設為幕軌道 · {{name}}",
-    "unsetActTrack": "取消幕軌道 · {{name}}",
     "view_actions": "檢視操作",
     "views": "視圖"
   },
@@ -911,7 +923,7 @@
       "closedBody": "右欄裡有 Agent，能讀、能查、能改整個專案。點這裡把右欄打開。"
     },
     "create": {
-      "body": "這一排是這個專案能新增的東西，按專案範本列出來。"
+      "body": "「＋」開啟「新增」頁：先建一個條目，再在標題下面選範本。"
     },
     "home": {
       "body": "鳥居回到這一頁；左邊是全部專案，右邊的風鈴是通知。"
@@ -926,7 +938,8 @@
       "title": "左欄"
     },
     "timeline": {
-      "body": "從稿紙下面滑上來，按視圖把掛著的條目排開。"
+      "body": "從稿紙下面滑上來，按視圖把掛著的條目排開。",
+      "title": "底欄"
     }
   }
 }

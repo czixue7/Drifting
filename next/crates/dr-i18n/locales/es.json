@@ -20,13 +20,19 @@
       "placeholder": "Pregunta a Agent… (Enter para enviar, Shift+Enter para un salto de línea)",
       "send": "Enviar",
       "steer": "Orientar",
-      "stop": "Detener"
+      "steerTitle": "Añade o corrige instrucciones al terminar la operación actual",
+      "stop": "Detener",
+      "stopAfterToolTitle": "Detiene el turno al llegar la herramienta a un punto seguro y desactiva la continuación automática"
     },
     "config": {
+      "aria": "Ajustes de modelo y razonamiento",
       "effort": "Esfuerzo · {{effort}}",
       "effortLabel": "Esfuerzo",
       "model": "Modelo",
-      "modelUnavailable": "El modelo elegido no figura en el catálogo actual. Elige otro."
+      "modelUnavailable": "El modelo elegido no figura en el catálogo actual. Elige otro.",
+      "reasoning": "Razonamiento",
+      "switchModel": "Cambiar modelo",
+      "title": "Modelo y razonamiento"
     },
     "context": {
       "allocation": {
@@ -362,6 +368,17 @@
       "aliasConflict": "No se puede añadir el alias: «{{name}}» ya lo usa el elemento «{{conflicting}}»."
     }
   },
+  "entryPage": {
+    "weekday": {
+      "friday": "viernes",
+      "monday": "lunes",
+      "saturday": "sábado",
+      "sunday": "domingo",
+      "thursday": "jueves",
+      "tuesday": "martes",
+      "wednesday": "miércoles"
+    }
+  },
   "entrySnapshot": {
     "empty": "Aún no hay instantáneas",
     "save": "Guardar instantánea",
@@ -417,10 +434,6 @@
   "guide": {
     "back": "Volver",
     "done": "Listo",
-    "hints": {
-      "search": "Buscar en todo",
-      "timeline": "Cronología"
-    },
     "next": "Siguiente",
     "skip": "Omitir recorrido",
     "workspace": {
@@ -429,9 +442,6 @@
       },
       "create": {
         "title": "Nuevo"
-      },
-      "timeline": {
-        "title": "Cronología"
       }
     }
   },
@@ -484,7 +494,7 @@
           "membership_target_trashed": "Se conservaron las pertenencias a tramas eliminadas; al restaurar la trama, los capítulos vuelven con ella",
           "multiple_primary_memberships": "Donde había varias tramas principales, se dejó la última como en la versión 0.1; las demás siguen siendo tramas",
           "orphan_history_source": "Se omitió el historial de instantáneas de lo que se eliminó definitivamente",
-          "pin_binding_missing_idea": "Las marcas de tiempo cuya idea ya no está o está en eliminados recientemente se conservaron, sin vincular",
+          "pin_binding_missing_idea": "Los marcadores de escala cuya idea ya no está o está en eliminados recientemente se conservaron, sin vincular",
           "plot_grid_position_key_regenerated": "Las claves de posición dañadas del planificador de trama se regeneraron en el orden de la versión 0.1",
           "source_tree_cycle": "Los grupos y carpetas de materiales que eran superiores entre sí se separaron en el de id más pequeño y pasaron al nivel superior",
           "source_tree_missing_parent": "Los grupos y carpetas de materiales cuyo superior ya no existe pasaron al nivel superior, como en la versión 0.1",
@@ -499,8 +509,6 @@
           "writing_day_invalid": "Los días de escritura cuya fecha o dispositivo no se pudo leer no tenían dónde ir y no se trajeron"
         },
         "lossy": {
-          "act_binding_kept_existing_placement": "Las ideas vinculadas a un acto ya tenían posición en la vista de cronología predeterminada; se conservó y no se reemplazó por el tramo del acto",
-          "act_binding_shared_idea_split": "Una idea estaba vinculada a varios actos: el primero conserva la idea y cada uno de los demás recibió una entrada nueva con el mismo nombre en «幕»",
           "align_unsupported": "El texto justificado se importó alineado a la izquierda",
           "built_in_relation_type_dropped": "No se importó el tipo integrado «Asociación»",
           "comment_action_dropped": "Las acciones del {{product}} retirado sobre comentarios (aceptar / rechazar) ya no se importan",
@@ -1190,7 +1198,7 @@
     "readProjectFailed": "No se pudo leer este proyecto.",
     "saveFailed": "No se pudo guardar como plantilla. Inténtalo de nuevo.",
     "structure": "Estructura",
-    "timePins": "Marcas de tiempo"
+    "timePins": "Marcadores de escala"
   },
   "referencesPanel": {
     "filters": {
@@ -1427,6 +1435,9 @@
       "animations": "Animaciones y transiciones",
       "dark": "Oscuro",
       "guides": "Guías",
+      "interface_density": "Densidad de la interfaz",
+      "interface_density_dense": "Más densa",
+      "interface_density_standard": "Estándar",
       "interface_text_large": "Grande",
       "interface_text_largest": "Máximo",
       "interface_text_size": "Tamaño del texto de la interfaz",
@@ -1659,8 +1670,10 @@
           "label": "Adelante"
         },
         "newEntity": {
-          "desc": "Abre el inicio del proyecto con la fila de creación a mano",
           "label": "Nuevo"
+        },
+        "newPage": {
+          "desc": "Abre la página Nuevo"
         },
         "nextTab": {
           "desc": "Recorre las pestañas abiertas hacia la derecha",
@@ -1669,10 +1682,6 @@
         "prevTab": {
           "desc": "Recorre las pestañas abiertas hacia la izquierda",
           "label": "Pestaña anterior"
-        },
-        "toggleBottomTimeline": {
-          "desc": "Muestra u oculta la cronología inferior",
-          "label": "Alternar cronología inferior"
         },
         "toggleImmersiveWriting": {
           "desc": "Solo queda la página; vuelve a pulsar o pulsa Esc para regresar",
@@ -1703,7 +1712,7 @@
       "diagnosticsCopyFailed": "No se pudo escribir en el portapapeles. Puede faltar el permiso de acceso.",
       "diagnosticsDesc": "Copia versión, plataforma, disponibilidad de funciones, recuentos y tipos de error de sincronización y estado de actualización. No incluye manuscrito, credenciales, identificadores de proyecto ni rutas absolutas, y nunca se sube automáticamente.",
       "fullPolicy": "Ver política de privacidad completa",
-      "noteLocal": "Esta compilación nunca contacta con servidores de Drifting; tu obra queda en este dispositivo. La IA y la transcripción van directamente al proveedor elegido, bajo sus condiciones de datos y entrenamiento. Las extensiones MCP remotas añadidas también usan la red."
+      "noteLocal": "Esta compilación nunca contacta con servidores de Drifting; tu obra queda en este dispositivo. Las solicitudes de IA van directamente al proveedor elegido, bajo sus condiciones de datos y entrenamiento. Las extensiones MCP remotas añadidas también usan la red."
     },
     "rail": {
       "about_app": "Acerca de Drifting",
@@ -1822,6 +1831,7 @@
     "project_facts": "Datos del proyecto",
     "search_hint": "Escribe para buscar en todo el proyecto",
     "search_placeholder": "Buscar títulos, texto, campos y archivos…",
+    "single_column": "Volver a una columna",
     "swap_split": "Intercambiar paneles",
     "templates_plain": "Plantillas",
     "toggle_comment_marks": "Mostrar marcas de comentario",
@@ -1876,16 +1886,12 @@
         "close": "Cerrar",
         "companions": "Suelen aparecer juntos",
         "edit": "Editar",
-        "isolate": "Solo este",
-        "showAll": "Mostrar todo",
         "times": "× {{count}}"
       },
       "find": "Buscar elemento",
       "island": {
-        "category": "Categoría",
         "categoryMeta": "{{count}} elementos",
         "collapse": "Volver a la tarjeta",
-        "element": "Elemento",
         "mentions": "{{count}} menciones",
         "openInTab": "Abrir en una pestaña",
         "resize": "Arrastra para cambiar el tamaño de la isla",
@@ -1894,18 +1900,12 @@
       "lines": "Mismo párrafo",
       "linesTitle": "Una línea de color arena une dos elementos mencionados en el mismo párrafo de un capítulo",
       "newElement": "Nuevo elemento aquí",
-      "pinned": "Fijado",
-      "thresholdLabel": "Enlaces por párrafo",
-      "unpin": "Volver al diseño automático"
-    },
-    "layout": {
-      "relate": "Relaciones"
+      "thresholdLabel": "Enlaces por párrafo"
     },
     "relate": {
       "relayout": "Reorganizar"
     },
     "reset": "Restablecer",
-    "startEdgeFromElement": "Crear relación desde este elemento",
     "uncategorized": "Sin categoría",
     "unnamedCategory": "Categoría sin título"
   },
@@ -2097,12 +2097,13 @@
     "bookView": "Vista de libro",
     "changeTemplate": "Cambiar plantilla",
     "childrenEntries": "Entradas debajo",
-    "collapseTimeline": "Contraer cronología de tramas",
+    "collapseTimeline": "Contraer panel inferior",
+    "compact": "Compacto",
     "editTemplate": "Editar plantilla",
     "entries": "Entradas",
     "entryUntemplated": "Entrada",
     "entry_count": "{{count}} entradas",
-    "expandTimeline": "Expandir cronología de tramas",
+    "expandTimeline": "Expandir panel inferior",
     "external_unread": "Cambios externos sin leer",
     "grid": "Cuadrícula",
     "hideOutline": "Ocultar índice",
@@ -2122,6 +2123,10 @@
     "settings": "Ajustes",
     "showOutline": "Mostrar índice",
     "templates": "Plantillas",
+    "toggleBottomPanel": {
+      "desc": "Muestra u oculta el panel inferior",
+      "label": "Alternar panel inferior"
+    },
     "trash": "Mover a Eliminados recientemente",
     "turnOffLevelBody_one": "{{count}} entrada debajo se moverá a Eliminados recientemente.",
     "turnOffLevelBody_other": "{{count}} entradas debajo se moverán a Eliminados recientemente.",
@@ -2141,37 +2146,28 @@
     "views": "Vistas"
   },
   "v3Timeline": {
-    "actLevelName": "Actos",
-    "addLane": "Añadir carril",
     "bindEntry": "Vincular entrada",
     "colorValue": "Valor del color",
     "deleteView": "Eliminar vista",
     "detachEntry": "Desvincular entrada",
     "empty_book_view": "Coloca al menos una entrada en esta vista primero",
-    "laneActions": "Acciones del carril",
+    "laneNames": "Nombres de carriles",
     "laneTrack": "Carril {{name}}",
+    "lanesFrom": "Carriles de",
     "locate_current": "Ubicar entrada actual",
     "members": "{{count}} miembros",
     "moveDown": "Bajar",
     "moveUp": "Subir",
-    "newActTrack": "Nueva pista de actos",
     "newEntryInLane": "Nueva entrada",
     "newLane": "Nuevo carril",
     "newView": "Nueva vista",
     "pin_color": "Color",
     "placeEntry": "Colocar entrada",
-    "placementActions": "Acciones de colocación",
     "removeEntry": "Quitar del carril",
-    "removeLane": "Quitar de la vista",
     "renamePin": "Renombrar marcador de escala",
     "renameView": "Renombrar vista",
     "resize": "Ajustar longitud",
     "ruler": "Regla de escala",
-    "section_create": "Crear",
-    "section_existing": "Añadir entradas existentes",
-    "selectLane": "Elegir carril",
-    "setActTrack": "Usar como pista de actos · {{name}}",
-    "unsetActTrack": "Volver a carril normal · {{name}}",
     "view_actions": "Acciones de vista",
     "views": "Vistas"
   },
@@ -2308,7 +2304,7 @@
       "closedBody": "Agent está en la barra lateral derecha y puede leer, buscar y editar todo el proyecto. Ábrelo aquí."
     },
     "create": {
-      "body": "Lo que este proyecto puede crear, según su plantilla de proyecto."
+      "body": "«+» abre la página Nuevo: primero crea una entrada y luego elige una plantilla bajo su título."
     },
     "home": {
       "body": "La puerta te trae de vuelta a esta página; a su izquierda están todos los proyectos, y la campanilla de la derecha guarda las notificaciones."
@@ -2323,7 +2319,8 @@
       "title": "Barra izquierda"
     },
     "timeline": {
-      "body": "Sube desde debajo de la página y ordena las entradas vinculadas por vista."
+      "body": "Sube desde debajo de la página y ordena las entradas vinculadas por vista.",
+      "title": "Panel inferior"
     }
   },
   "windowCaption": {
@@ -2335,6 +2332,7 @@
   "workspaceWordTally": {
     "book": "Libro",
     "counting": "contando",
-    "selection": "Selección"
+    "selection": "Selección",
+    "today": "Hoy"
   }
 }

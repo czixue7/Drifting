@@ -87,7 +87,7 @@ pub const METHODS: &[(&str, &str)] = &[
     ),
     (
         "input.drag",
-        "{from: [x, y], to: [x, y], steps?}: press the left button at from, move to to with it held (steps moves, default 8), let go there: selecting text with the mouse",
+        "{from: [x, y], to: [x, y], steps?, alt?}: press the left button at from, move to to with it held (steps moves, default 8), let go there: selecting text with the mouse; alt: true holds ⌥ all the way (a card hung, not moved)",
     ),
     (
         "input.drop",
@@ -95,7 +95,7 @@ pub const METHODS: &[(&str, &str)] = &[
     ),
     (
         "input.scroll",
-        "{x, y, dy, dx?}: scroll at a window position by pixels (positive dy scrolls the content up, towards the end), as a trackpad would",
+        "{x, y, dy, dx?, cmd?}: scroll at a window position by pixels (positive dy scrolls the content up, towards the end), as a trackpad would; `cmd: true` holds ⌘ (a canvas zooms)",
     ),
     (
         "ui.find",
@@ -308,16 +308,10 @@ pub async fn call(method: &str, params: Value, cx: &mut AsyncApp) -> Out {
             pump(cx)?;
             let dy = coord(&p, "dy")?;
             let dx = p.get("dx").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let event = scroll_event((x, y), (dx, dy), scroll_modifiers(&p)?);
             in_window(cx, |_, window, cx| {
                 hover_at(x, y, window, cx);
-                window.dispatch_event(
-                    PlatformInput::Scroll(gpui::ScrollEvent {
-                        position: point(px(x), px(y)),
-                        delta: gpui::ScrollDelta::Pixels(point(px(-dx), px(-dy))),
-                        ..Default::default()
-                    }),
-                    cx,
-                );
+                window.dispatch_event(PlatformInput::Scroll(event), cx);
             })?;
             Ok(json!({ "scrolled": [dx, dy] }))
         }),
@@ -747,45 +741,93 @@ fn drag(p: &Value, cx: &mut App) -> Out {
         .and_then(Value::as_u64)
         .unwrap_or(8)
         .clamp(1, 100) as usize;
+    let modifiers = drag_modifiers(p)?;
     in_window(cx, move |_, window, cx| {
-        let modifiers = Modifiers::none();
         hover_at(from.0, from.1, window, cx);
-        window.dispatch_event(
-            PlatformInput::MouseDown(MouseDownEvent {
-                button: MouseButton::Left,
-                position: point(px(from.0), px(from.1)),
-                modifiers,
-                click_count: 1,
-                first_mouse: false,
-            }),
-            cx,
-        );
-        for i in 1..=steps {
-            let t = i as f32 / steps as f32;
-            let at = point(
+        for event in drag_events(from, to, steps, modifiers) {
+            window.dispatch_event(event, cx);
+        }
+        json!({
+            "dragged": [[from.0, from.1], [to.0, to.1]],
+            "steps": steps,
+            "alt": modifiers.alt,
+        })
+    })
+}
+
+/// The keys a drag holds: none, or ⌥ with `alt: true` (a board card hung,
+/// not moved). Held in the events alone: no key is pressed on the system.
+fn drag_modifiers(p: &Value) -> Result<Modifiers, BridgeError> {
+    let alt = match p.get("alt") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(alt)) => *alt,
+        Some(_) => return Err(bad("params.alt: true or false")),
+    };
+    Ok(Modifiers {
+        alt,
+        ..Modifiers::none()
+    })
+}
+
+/// The keys a wheel holds: none, or ⌘ with `cmd: true` (a canvas zooms
+/// instead of moving). Held in the event alone: no key is pressed on the
+/// system.
+fn scroll_modifiers(p: &Value) -> Result<Modifiers, BridgeError> {
+    let cmd = match p.get("cmd") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(cmd)) => *cmd,
+        Some(_) => return Err(bad("params.cmd: true or false")),
+    };
+    Ok(Modifiers {
+        platform: cmd,
+        ..Modifiers::none()
+    })
+}
+
+/// A trackpad's wheel at `at`, moving the content by `by` (positive y
+/// towards the end), `modifiers` held.
+fn scroll_event(at: (f32, f32), by: (f32, f32), modifiers: Modifiers) -> gpui::ScrollEvent {
+    gpui::ScrollEvent {
+        position: point(px(at.0), px(at.1)),
+        delta: gpui::ScrollDelta::Pixels(point(px(-by.0), px(-by.1))),
+        modifiers,
+        ..Default::default()
+    }
+}
+
+/// A drag's events: the left button pressed at `from`, `steps` moves with
+/// it held to `to`, let go there; `modifiers` held on every one of them.
+fn drag_events(
+    from: (f32, f32),
+    to: (f32, f32),
+    steps: usize,
+    modifiers: Modifiers,
+) -> Vec<PlatformInput> {
+    let mut events = vec![PlatformInput::MouseDown(MouseDownEvent {
+        button: MouseButton::Left,
+        position: point(px(from.0), px(from.1)),
+        modifiers,
+        click_count: 1,
+        first_mouse: false,
+    })];
+    for i in 1..=steps {
+        let t = i as f32 / steps as f32;
+        events.push(PlatformInput::MouseMove(MouseMoveEvent {
+            position: point(
                 px(from.0 + (to.0 - from.0) * t),
                 px(from.1 + (to.1 - from.1) * t),
-            );
-            window.dispatch_event(
-                PlatformInput::MouseMove(MouseMoveEvent {
-                    position: at,
-                    pressed_button: Some(MouseButton::Left),
-                    modifiers,
-                }),
-                cx,
-            );
-        }
-        window.dispatch_event(
-            PlatformInput::MouseUp(MouseUpEvent {
-                button: MouseButton::Left,
-                position: point(px(to.0), px(to.1)),
-                modifiers,
-                click_count: 1,
-            }),
-            cx,
-        );
-        json!({ "dragged": [[from.0, from.1], [to.0, to.1]], "steps": steps })
-    })
+            ),
+            pressed_button: Some(MouseButton::Left),
+            modifiers,
+        }));
+    }
+    events.push(PlatformInput::MouseUp(MouseUpEvent {
+        button: MouseButton::Left,
+        position: point(px(to.0), px(to.1)),
+        modifiers,
+        click_count: 1,
+    }));
+    events
 }
 
 /// A pointer moving to (`x`, `y`) and clicking `count` times there.
@@ -915,6 +957,7 @@ fn state_of(owner: gpui::EntityId, ws: &Workspace, window: &Window, cx: &App) ->
         .collect();
     let (page, title) = match ws.nav.page() {
         Page::Home => (json!("home"), Value::Null),
+        Page::New => (json!("new"), Value::Null),
         Page::Target(t) => (json!(t.key()), json!(title_of(book, &t, cx).to_string())),
     };
     // Every page is an editor (F6): one document's, or the whole book's.
@@ -2015,6 +2058,70 @@ mod query_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The modifiers on each of a drag's events, in order.
+    fn held(p: Value) -> Result<Vec<Modifiers>, BridgeError> {
+        let events = drag_events((10.0, 20.0), (50.0, 80.0), 4, drag_modifiers(&p)?);
+        assert_eq!(events.len(), 6, "a press, four moves, a release");
+        Ok(events
+            .iter()
+            .map(|e| match e {
+                PlatformInput::MouseDown(e) => e.modifiers,
+                PlatformInput::MouseMove(e) => e.modifiers,
+                PlatformInput::MouseUp(e) => e.modifiers,
+                other => panic!("not a drag's event: {other:?}"),
+            })
+            .collect())
+    }
+
+    /// `input.drag` holds no key unless asked; `alt: true` holds ⌥ from the
+    /// press through every move to the release (r1205 B, for the board's
+    /// 「按住 ⌥ 放下=挂上去」); anything else for `alt` is refused.
+    #[test]
+    fn a_drag_holds_alt_all_the_way_only_when_asked() {
+        let none = held(json!({})).unwrap();
+        assert!(none.iter().all(|m| *m == Modifiers::none()));
+        assert!(
+            held(json!({"alt": false}))
+                .unwrap()
+                .iter()
+                .all(|m| *m == Modifiers::none())
+        );
+        let alt = held(json!({"alt": true})).unwrap();
+        assert!(alt.iter().all(|m| *m == Modifiers::alt()), "{alt:?}");
+        for wrong in [json!({"alt": "yes"}), json!({"alt": 1})] {
+            let err = held(wrong).unwrap_err();
+            assert_eq!(err.code, codes::BAD_REQUEST);
+        }
+    }
+
+    /// `input.scroll` holds no key unless asked; `cmd: true` holds ⌘ on
+    /// the wheel (r1206 P, for zooming the islands' canvas); anything else
+    /// for `cmd` is refused.
+    #[test]
+    fn a_wheel_holds_cmd_only_when_asked() {
+        let wheel =
+            |p: Value| scroll_modifiers(&p).map(|m| scroll_event((10.0, 20.0), (0.0, 56.0), m));
+        let plain = wheel(json!({})).unwrap();
+        assert_eq!(plain.modifiers, Modifiers::none());
+        assert!(matches!(
+            plain.delta,
+            gpui::ScrollDelta::Pixels(d) if d == point(px(0.0), px(-56.0))
+        ));
+        assert_eq!(plain.position, point(px(10.0), px(20.0)));
+        assert_eq!(
+            wheel(json!({"cmd": false})).unwrap().modifiers,
+            Modifiers::none()
+        );
+        assert_eq!(
+            wheel(json!({"cmd": true})).unwrap().modifiers,
+            Modifiers::command()
+        );
+        for wrong in [json!({"cmd": "yes"}), json!({"cmd": 1})] {
+            let err = wheel(wrong).unwrap_err();
+            assert_eq!(err.code, codes::BAD_REQUEST);
+        }
+    }
 
     #[test]
     fn characters_become_key_presses_with_their_text() {

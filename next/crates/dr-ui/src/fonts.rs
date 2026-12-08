@@ -8,9 +8,19 @@
 //!
 //! | Role | Family | Built from | Faces |
 //! | --- | --- | --- | --- |
-//! | Interface, entities | Drifting Sans | Source Sans 3 + Noto Sans SC | 400 500 600 |
+//! | Interface, entities | Drifting Sans | Inter 14pt + Noto Sans SC | 400 500 600 |
 //! | Structure, prose | Drifting Serif | Newsreader 16pt + Noto Serif SC | 400 700 |
 //! | Index | Sarasa Mono SC | unchanged | 400 |
+//!
+//! Drifting Sans' Latin was Source Sans 3 until 2026-12-06, when the author
+//! chose a face like the system's own interface font (SF Pro, which no app
+//! may ship) that draws the same on macOS and Windows: Inter. Its line box
+//! is still the one Source Sans 3 gave, so no line moved
+//! ([`tests::the_sans_line_box_stayed_put`]).
+//!
+//! Text that names no role is drawn in Drifting Sans because every root GPUI
+//! draws under names it ([`crate::style::DrStyled::ui_root`]); GPUI's own
+//! default is the system's interface font.
 //!
 //! The fonts are a build product and never in git: `script/build-fonts.py`
 //! downloads the pinned sources in `assets/fonts/provenance.json`, checks
@@ -353,6 +363,101 @@ mod tests {
         assert!(text.contains(BUILD_COMMAND));
         assert!(text.contains(DIR_ENV));
         assert!(text.contains("nowhere/fonts"));
+    }
+
+    /// Latin text draws the Latin face's own glyphs and Chinese text the
+    /// Chinese face's. Merging the two left a swap that sends a glyph both
+    /// faces have to the Chinese face's copy, and the build keeps it only
+    /// for Chinese and Japanese runs (`build-fonts.py`,
+    /// `latin_stays_latin`): an English run shaped under it drew Noto's
+    /// Latin, its apostrophe a full em (「Darcy’ s」, 2026-12-06).
+    #[test]
+    fn latin_runs_keep_the_latin_glyphs() {
+        use rustybuzz::{Direction, Face, UnicodeBuffer, script, shape};
+        let dir = match locate() {
+            Ok(dir) => dir,
+            Err(missing) if std::env::var_os("DR_UI_REQUIRE_FONTS").is_some() => {
+                panic!("{missing}")
+            }
+            Err(_) => return eprintln!("fonts not built here; skipped (run {BUILD_COMMAND})"),
+        };
+        let merged = FACES.iter().filter(|face| face.starts_with("Drifting"));
+        for name in merged {
+            let bytes = std::fs::read(dir.join(name)).expect("readable");
+            let face = Face::from_slice(&bytes, 0).expect("a face");
+            let em = face.units_per_em() as f32;
+            let run = |text: &str, run_script| {
+                let mut buffer = UnicodeBuffer::new();
+                buffer.push_str(text);
+                buffer.set_direction(Direction::LeftToRight);
+                buffer.set_script(run_script);
+                let shaped = shape(&face, &[], buffer);
+                text.chars()
+                    .zip(shaped.glyph_infos().iter().zip(shaped.glyph_positions()))
+                    .map(|(c, (info, position))| {
+                        let nominal = face.glyph_index(c).expect("in the cmap").0;
+                        (c, nominal, info.glyph_id, position.x_advance as f32 / em)
+                    })
+                    .collect::<Vec<_>>()
+            };
+            for (c, nominal, drawn, advance) in run("Darcy’s 1811.", script::LATIN) {
+                assert_eq!(
+                    drawn,
+                    u32::from(nominal),
+                    "{name}: {c:?} swapped in a Latin run"
+                );
+                if c == '’' {
+                    assert!(advance < 0.5, "{name}: the apostrophe is {advance} em");
+                }
+            }
+            for (c, _, _, advance) in run("“你好”", script::HAN) {
+                assert!(
+                    advance > 0.9,
+                    "{name}: {c:?} is {advance} em in a Chinese run"
+                );
+            }
+        }
+    }
+
+    /// Drifting Sans draws its Latin in Inter (2026-12-06) on the line box
+    /// Source Sans 3 and Noto Sans SC made: `hhea` 1160 / −400 / 0, which
+    /// Core Text lays a line out on, and the typo metrics 1024 / −400 / 0,
+    /// which DirectWrite does (USE_TYPO_METRICS). Merged as they came, Inter
+    /// and Noto give 1160 / −288 and 969 / −241, and GPUI, which centres
+    /// that box on the line height, would set every line of the interface
+    /// about 0.056 em lower (`build-fonts.py`, `keep_line_box`).
+    #[test]
+    fn the_sans_line_box_stayed_put() {
+        let dir = match locate() {
+            Ok(dir) => dir,
+            Err(missing) if std::env::var_os("DR_UI_REQUIRE_FONTS").is_some() => {
+                panic!("{missing}")
+            }
+            Err(_) => return eprintln!("fonts not built here; skipped (run {BUILD_COMMAND})"),
+        };
+        let i16_at = |t: &[u8], at: usize| i16::from_be_bytes([t[at], t[at + 1]]);
+        for face in FACES.iter().filter(|f| f.starts_with("DriftingSans")) {
+            let bytes = std::fs::read(dir.join(face)).expect("readable");
+            let name = table(&bytes, b"name").expect("a name table");
+            assert!(
+                name.windows(25).any(|w| w == b"The Inter Project Authors"),
+                "{face}: its Latin is not Inter's"
+            );
+            let hhea = table(&bytes, b"hhea").expect("an hhea table");
+            assert_eq!(
+                [i16_at(hhea, 4), i16_at(hhea, 6), i16_at(hhea, 8)],
+                [1160, -400, 0],
+                "{face}: hhea ascender, descender, line gap"
+            );
+            let os2 = table(&bytes, b"OS/2").expect("an OS/2 table");
+            assert_eq!(
+                [i16_at(os2, 68), i16_at(os2, 70), i16_at(os2, 72)],
+                [1024, -400, 0],
+                "{face}: typo ascender, descender, line gap"
+            );
+            let fs_selection = u16::from_be_bytes([os2[62], os2[63]]);
+            assert_ne!(fs_selection & 0x0080, 0, "{face}: USE_TYPO_METRICS");
+        }
     }
 
     /// On Windows a role's font names the chain `dr_platform::fonts` lists;

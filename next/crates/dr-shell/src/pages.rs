@@ -31,7 +31,9 @@
 //! ([`add_page_view`]): M19's image and PDF materials (the viewer and its
 //! region comments). The shell asks the makers before it opens a page's
 //! editor; the first answer wins, and the page keeps that view while its
-//! tab stays open.
+//! tab stays open. Such a page (and Project Home) scrolls from the desk
+//! beside its column once it hands the shell its scroll handle
+//! ([`scroll_with_desk`]).
 //!
 //! And the rows a module adds to a page's ⋯ menu ([`add_page_menu`]): an
 //! element's 更改类目 and 删除要素, a category's 删除类目 (M11). The shell
@@ -59,12 +61,14 @@
 //! at a time. The shell keeps the panel (its height, its top edge, the
 //! slide, the toggles); a module gives the view for its [`BottomPane`].
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use dr_editor::page::PageChrome;
 use dr_editor::{BookEditor, ChapterEditor};
 use gpui::{
-    AnyView, App, Bounds, Entity, FocusHandle, Global, Pixels, SharedString, WeakEntity, Window,
+    AnyView, App, Bounds, Entity, EntityId, FocusHandle, Global, Pixels, ScrollHandle,
+    SharedString, WeakEntity, Window,
 };
 
 use crate::Workspace;
@@ -307,6 +311,10 @@ pub struct FirstRunPage {
 pub type FirstRunDone = InWindow;
 type MakeFirstRun = Rc<dyn Fn(FirstRunDone, &mut Window, &mut App) -> FirstRunPage>;
 
+/// Whether the tour in a window is on a step that points at an id
+/// ([`Guide::points_at`]).
+pub type PointsAt = Rc<dyn Fn(&'static str, &Window, &App) -> bool>;
+
 /// The workspace tour (M24).
 #[derive(Clone)]
 pub struct Guide {
@@ -322,6 +330,10 @@ pub struct Guide {
     /// Whether this device has already seen at least one guide (used to disable
     /// 「重新显示」 when nothing has been dismissed yet).
     pub has_seen: Rc<dyn Fn(&App) -> bool>,
+    /// Whether the tour in this window is on a step that points at `id`
+    /// ([`anchors`]): a control drawn only on demand is drawn while it is
+    /// (the pill row's 「＋」, which shows only while the dock is open).
+    pub points_at: PointsAt,
 }
 
 /// The ids of the controls the workspace tour points at (`dr-view-sea`'s
@@ -335,8 +347,9 @@ pub mod anchors {
     /// The left moon pair: the crescent opens the column, the full moon
     /// fills the middle with it.
     pub const LEFT_MOONS: &str = "left-moons";
-    /// Project Home's 新建 row (dr-view-home marks it).
-    pub const HOME_CREATE: &str = "home-create";
+    /// The pill row's 「＋」, which opens the 「新建」 page (it pointed at
+    /// Project Home's row of 「新建……」 until that went, r1204).
+    pub const DOCK_CREATE: &str = "dock-create";
     /// The timeline's toggle at the paper's bottom right (the bamboo).
     pub const TIMELINE_TOGGLE: &str = "timeline-toggle";
     /// The Agent's tab in the right sidebar.
@@ -425,6 +438,9 @@ impl AgentImages {
 type TakeImages = Rc<dyn Fn(&AnyView, AgentImages, &mut App)>;
 /// Notifies a right-sidebar panel body of its current Fill width (`None` when narrow).
 type SetFillWidth = Rc<dyn Fn(&AnyView, Option<f32>, &mut App)>;
+/// Asks a right-sidebar panel body to take away a layer of its own on Esc;
+/// whether it had one.
+type ClosePanel = Rc<dyn Fn(&AnyView, &mut App) -> bool>;
 
 type LocateAsset = Rc<dyn Fn(&WeakEntity<Workspace>, &str, &mut Window, &mut App)>;
 type CanDropFiles = Rc<dyn Fn(&[std::path::PathBuf], &App) -> bool>;
@@ -435,6 +451,7 @@ struct Pages {
     shelf: Option<MakeShelf>,
     projects: Option<MakeHome>,
     v3_home: Option<MakeHome>,
+    v3_create: Option<MakeHome>,
     chrome: Vec<MakeChrome>,
     views: Vec<MakeView>,
     menus: Vec<MakeMenu>,
@@ -448,6 +465,7 @@ struct Pages {
     library: Option<MakeCompanion>,
     relations: Option<MakeCompanion>,
     relations_fill_width: Option<SetFillWidth>,
+    relations_close_panel: Option<ClosePanel>,
     locate_asset: Option<LocateAsset>,
     pending_locate_asset: Option<String>,
     file_drop: Option<(CanDropFiles, OnDropFiles)>,
@@ -575,6 +593,48 @@ pub fn set_v3_home(
     make: impl Fn(WeakEntity<Workspace>, &mut Window, &mut App) -> AnyView + 'static,
 ) {
     cx.default_global::<Pages>().v3_home = Some(Rc::new(make));
+}
+
+/// Registers the 「新建」 page the dock's `+` and ⌘N open (r1204), drawn on
+/// the desk while [`crate::nav::Navigator::creating`].
+pub fn set_v3_create(
+    cx: &mut App,
+    make: impl Fn(WeakEntity<Workspace>, &mut Window, &mut App) -> AnyView + 'static,
+) {
+    cx.default_global::<Pages>().v3_create = Some(Rc::new(make));
+}
+
+/// The pages a module draws whole that scroll from the desk beside their
+/// column ([`scroll_with_desk`]): the handle each one's scrolling container
+/// tracks, by the view the shell draws.
+#[derive(Default)]
+struct DeskScrolls(HashMap<EntityId, ScrollHandle>);
+
+impl Global for DeskScrolls {}
+
+/// Lets the wheel over the desk beside a page a module draws whole (Project
+/// Home, a template's editor, the module workbench) scroll it as the wheel
+/// over the page itself does (r1205 F2; the author, 2026-12-05: 「应该整个
+/// 编辑器都能触发滚动。」). `view` is the view the shell draws
+/// ([`ModulePage::view`], [`set_v3_home`]'s); `scroll` is the handle its
+/// container that scrolls up and down only (`overflow_y_scroll`) tracks
+/// (`track_scroll`). The shell moves it as GPUI's own wheel over that
+/// container would and redraws `view`; it forgets it when `view` is
+/// released.
+pub fn scroll_with_desk<T: 'static>(view: &Entity<T>, scroll: ScrollHandle, cx: &mut App) {
+    let id = view.entity_id();
+    cx.default_global::<DeskScrolls>().0.insert(id, scroll);
+    cx.observe_release(view, move |_, cx| {
+        if cx.has_global::<DeskScrolls>() {
+            cx.global_mut::<DeskScrolls>().0.remove(&id);
+        }
+    })
+    .detach();
+}
+
+/// The handle [`scroll_with_desk`] gave for the view `view`, if any.
+pub(crate) fn desk_scroll(view: EntityId, cx: &App) -> Option<ScrollHandle> {
+    cx.try_global::<DeskScrolls>()?.0.get(&view).cloned()
 }
 
 /// Registers what a page draws around its text: asked once for each page
@@ -816,6 +876,23 @@ pub(crate) fn notify_relations_fill_width(body: &AnyView, width: Option<f32>, cx
     }
 }
 
+/// Registers what Esc asks of the 「关系」 tab's body while the right
+/// column fills the workspace (r1206): the graph's detail card takes away
+/// its sheet, then itself, before the fill goes. `close` says whether it
+/// took a layer away.
+pub fn set_relations_close_panel(
+    cx: &mut App,
+    close: impl Fn(&AnyView, &mut App) -> bool + 'static,
+) {
+    cx.default_global::<Pages>().relations_close_panel = Some(Rc::new(close));
+}
+
+pub(crate) fn close_relations_panel(body: &AnyView, cx: &mut App) -> bool {
+    cx.try_global::<Pages>()
+        .and_then(|p| p.relations_close_panel.clone())
+        .is_some_and(|close| close(body, cx))
+}
+
 /// Registers a Fill-width listener for the 「Agent」 tab's body.
 pub fn set_companion_fill_width(
     cx: &mut App,
@@ -919,6 +996,14 @@ pub(crate) fn guide(cx: &App) -> Option<Guide> {
     cx.try_global::<Pages>()?.guide.clone()
 }
 
+/// Whether the tour in `window` is on a step that points at `id`
+/// ([`Guide::points_at`]); never without a tour.
+pub fn tour_points_at(id: &'static str, window: &Window, cx: &App) -> bool {
+    cx.try_global::<Pages>()
+        .and_then(|p| p.guide.as_ref())
+        .is_some_and(|guide| (guide.points_at)(id, window, cx))
+}
+
 /// `el` marked for the tour as `id` ([`anchors`]); itself without a tour.
 pub fn anchor(id: &'static str, el: impl gpui::IntoElement, cx: &App) -> gpui::AnyElement {
     let el = el.into_any_element();
@@ -972,6 +1057,15 @@ pub(crate) fn make_v3_home(
     cx: &mut App,
 ) -> Option<AnyView> {
     let make = cx.try_global::<Pages>()?.v3_home.clone()?;
+    Some(make(ws, window, cx))
+}
+
+pub(crate) fn make_v3_create(
+    ws: WeakEntity<Workspace>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyView> {
+    let make = cx.try_global::<Pages>()?.v3_create.clone()?;
     Some(make(ws, window, cx))
 }
 

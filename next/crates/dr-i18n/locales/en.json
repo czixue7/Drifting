@@ -20,13 +20,19 @@
       "placeholder": "Ask the agent… (Enter to send, Shift+Enter for a new line)",
       "send": "Send",
       "steer": "Steer",
-      "stop": "Stop"
+      "steerTitle": "Add or correct instructions for the running task after the current operation finishes",
+      "stop": "Stop",
+      "stopAfterToolTitle": "Stop this turn after the current tool reaches a safe boundary, and disable automatic continuation"
     },
     "config": {
+      "aria": "Model and reasoning settings",
       "effort": "Effort · {{effort}}",
       "effortLabel": "Effort",
       "model": "Model",
-      "modelUnavailable": "The selected model is absent from the current catalog. Choose another model."
+      "modelUnavailable": "The selected model is absent from the current catalog. Choose another model.",
+      "reasoning": "Reasoning",
+      "switchModel": "Switch model",
+      "title": "Model and reasoning"
     },
     "context": {
       "allocation": {
@@ -360,6 +366,17 @@
       "aliasConflict": "Cannot add alias: \"{{name}}\" is already used by element \"{{conflicting}}\"."
     }
   },
+  "entryPage": {
+    "weekday": {
+      "friday": "Friday",
+      "monday": "Monday",
+      "saturday": "Saturday",
+      "sunday": "Sunday",
+      "thursday": "Thursday",
+      "tuesday": "Tuesday",
+      "wednesday": "Wednesday"
+    }
+  },
   "entrySnapshot": {
     "empty": "No snapshots yet",
     "save": "Save snapshot",
@@ -415,10 +432,6 @@
   "guide": {
     "back": "Back",
     "done": "Done",
-    "hints": {
-      "search": "Search everything",
-      "timeline": "Timeline"
-    },
     "next": "Next",
     "skip": "Skip tour",
     "workspace": {
@@ -427,9 +440,6 @@
       },
       "create": {
         "title": "New"
-      },
-      "timeline": {
-        "title": "Timeline"
       }
     }
   },
@@ -482,7 +492,7 @@
           "membership_target_trashed": "Chapters' places in deleted storylines were kept; they come back when the storyline is restored",
           "multiple_primary_memberships": "Where a chapter had several main storylines, the last one was kept as main, as in 0.1; the others remain storylines",
           "orphan_history_source": "Snapshot history of things deleted for good was skipped",
-          "pin_binding_missing_idea": "Time pins whose idea is gone or in Recently Deleted were kept, no longer bound",
+          "pin_binding_missing_idea": "Scale pins whose idea is gone or in Recently Deleted were kept, no longer bound",
           "plot_grid_position_key_regenerated": "Broken position keys in the plot planner were made again in 0.1's order",
           "source_tree_cycle": "Groups and material folders that were each other's parent were cut at the one with the smallest id and put at the top level",
           "source_tree_missing_parent": "Groups and material folders whose parent no longer exists went to the top level, as in 0.1",
@@ -497,8 +507,6 @@
           "writing_day_invalid": "Writing days whose date or device could not be read had nowhere to go and were not brought over"
         },
         "lossy": {
-          "act_binding_kept_existing_placement": "Ideas bound to an act already had a place in the default timeline view; it was kept and not replaced by the act's span",
-          "act_binding_shared_idea_split": "One idea was bound to several acts: the earliest act keeps the idea, and each of the others got a new entry of the same name under “幕”",
           "align_unsupported": "Justified text was imported as left-aligned",
           "built_in_relation_type_dropped": "The built-in “Association” relation type was not imported",
           "comment_action_dropped": "Actions of the retired {{product}} on comments (accept / reject) are no longer imported",
@@ -1180,7 +1188,7 @@
     "readProjectFailed": "Couldn’t read this project.",
     "saveFailed": "Couldn’t save as a template. Please try again.",
     "structure": "Structure",
-    "timePins": "Time pins"
+    "timePins": "Scale pins"
   },
   "referencesPanel": {
     "filters": {
@@ -1417,6 +1425,9 @@
       "animations": "Animations & transitions",
       "dark": "Dark",
       "guides": "Guides",
+      "interface_density": "Interface density",
+      "interface_density_dense": "Denser",
+      "interface_density_standard": "Standard",
       "interface_text_large": "Larger",
       "interface_text_largest": "Largest",
       "interface_text_size": "Interface text size",
@@ -1649,8 +1660,10 @@
           "label": "Go forward"
         },
         "newEntity": {
-          "desc": "Open Project Home with its create row in reach",
           "label": "New"
+        },
+        "newPage": {
+          "desc": "Open the New page"
         },
         "nextTab": {
           "desc": "Move right through open tabs",
@@ -1659,10 +1672,6 @@
         "prevTab": {
           "desc": "Move left through open tabs",
           "label": "Previous tab"
-        },
-        "toggleBottomTimeline": {
-          "desc": "Show or hide the bottom timeline",
-          "label": "Toggle bottom timeline"
         },
         "toggleImmersiveWriting": {
           "desc": "Leave only the paper; press again or Esc to come back",
@@ -1693,7 +1702,7 @@
       "diagnosticsCopyFailed": "Could not write to the clipboard. Clipboard permission may be unavailable.",
       "diagnosticsDesc": "Copy version, platform, feature availability, sync counts/error categories, and update state. It contains no manuscript, credential, project identifier, or absolute path and is never uploaded automatically.",
       "fullPolicy": "View full privacy policy",
-      "noteLocal": "This build never contacts a Drifting server; your work stays on this device. AI and voice-transcription requests go straight from this device to the provider you chose, under that provider's data and training terms; remote MCP extensions you add also use the network."
+      "noteLocal": "This build never contacts a Drifting server; your work stays on this device. AI requests go straight from this device to the provider you chose, under that provider's data and training terms; remote MCP extensions you add also use the network."
     },
     "rail": {
       "about_app": "About Drifting",
@@ -1812,6 +1821,7 @@
     "project_facts": "Project facts",
     "search_hint": "Type to search across this project",
     "search_placeholder": "Search titles, prose, fields, and files…",
+    "single_column": "Back to one column",
     "swap_split": "Swap split panes",
     "templates_plain": "Templates",
     "toggle_comment_marks": "Show comment marks",
@@ -1866,16 +1876,12 @@
         "close": "Close",
         "companions": "Often together",
         "edit": "Edit",
-        "isolate": "Only this",
-        "showAll": "Show all",
         "times": "× {{count}}"
       },
       "find": "Find element",
       "island": {
-        "category": "Category",
         "categoryMeta": "{{count}} elements",
         "collapse": "Back to card",
-        "element": "Element",
         "mentions": "{{count}} mentions",
         "openInTab": "Open in a tab",
         "resize": "Drag to resize the island",
@@ -1884,18 +1890,12 @@
       "lines": "Same paragraph",
       "linesTitle": "A sand line joins two elements mentioned in the same paragraph of a chapter",
       "newElement": "New element here",
-      "pinned": "Pinned",
-      "thresholdLabel": "Paragraph links",
-      "unpin": "Back to automatic layout"
-    },
-    "layout": {
-      "relate": "Relations"
+      "thresholdLabel": "Paragraph links"
     },
     "relate": {
       "relayout": "Re-arrange"
     },
     "reset": "Reset",
-    "startEdgeFromElement": "Create relation from this element",
     "uncategorized": "Uncategorized",
     "unnamedCategory": "Untitled category"
   },
@@ -2087,12 +2087,13 @@
     "bookView": "Book view",
     "changeTemplate": "Change template",
     "childrenEntries": "Entries below",
-    "collapseTimeline": "Collapse Storyline Timeline",
+    "collapseTimeline": "Collapse Bottom Panel",
+    "compact": "Compact",
     "editTemplate": "Edit template",
     "entries": "Entries",
     "entryUntemplated": "Entry",
     "entry_count": "{{count}} entries",
-    "expandTimeline": "Expand Storyline Timeline",
+    "expandTimeline": "Expand Bottom Panel",
     "external_unread": "Unread external edits",
     "grid": "Grid",
     "hideOutline": "Hide TOC",
@@ -2112,6 +2113,10 @@
     "settings": "Settings",
     "showOutline": "Show TOC",
     "templates": "Templates",
+    "toggleBottomPanel": {
+      "desc": "Show or hide the bottom panel",
+      "label": "Toggle bottom panel"
+    },
     "trash": "Move to Recently Deleted",
     "turnOffLevelBody_one": "{{count}} entry below will move to Recently Deleted.",
     "turnOffLevelBody_other": "{{count}} entries below will move to Recently Deleted.",
@@ -2131,37 +2136,28 @@
     "views": "Views"
   },
   "v3Timeline": {
-    "actLevelName": "Acts",
-    "addLane": "Add lane",
     "bindEntry": "Attach entry",
     "colorValue": "Color value",
     "deleteView": "Delete view",
     "detachEntry": "Detach entry",
     "empty_book_view": "Place at least one entry in this view first",
-    "laneActions": "Lane actions",
+    "laneNames": "Lane names",
     "laneTrack": "Lane {{name}}",
+    "lanesFrom": "Lanes from",
     "locate_current": "Locate current entry",
     "members": "{{count}} members",
     "moveDown": "Move down",
     "moveUp": "Move up",
-    "newActTrack": "New act track",
     "newEntryInLane": "New entry",
     "newLane": "New lane",
     "newView": "New view",
     "pin_color": "Color",
     "placeEntry": "Place entry",
-    "placementActions": "Placement actions",
     "removeEntry": "Remove from lane",
-    "removeLane": "Remove from view",
     "renamePin": "Rename scale pin",
     "renameView": "Rename view",
     "resize": "Adjust length",
     "ruler": "Scale ruler",
-    "section_create": "Create",
-    "section_existing": "Add existing entries",
-    "selectLane": "Select lane",
-    "setActTrack": "Use as act track · {{name}}",
-    "unsetActTrack": "Use as regular lane · {{name}}",
     "view_actions": "View actions",
     "views": "Views"
   },
@@ -2298,7 +2294,7 @@
       "closedBody": "The Agent lives in the right sidebar and can read, search and edit the whole project. Open it here."
     },
     "create": {
-      "body": "What this project can create, as its project template lists it."
+      "body": "“+” opens the New page: make an entry first, then choose a template below its title."
     },
     "home": {
       "body": "The gate brings you back to this page; All projects is to its left, and the wind chime to its right holds notifications."
@@ -2313,7 +2309,8 @@
       "title": "Left sidebar"
     },
     "timeline": {
-      "body": "Slides up from under the page and lays out the attached entries by view."
+      "body": "Slides up from under the page and lays out the attached entries by view.",
+      "title": "Bottom panel"
     }
   },
   "windowCaption": {
@@ -2325,6 +2322,7 @@
   "workspaceWordTally": {
     "book": "Book",
     "counting": "counting",
-    "selection": "Selected"
+    "selection": "Selected",
+    "today": "Today"
   }
 }

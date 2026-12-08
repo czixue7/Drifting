@@ -1,19 +1,21 @@
 //! Main canvas, header slots, and state machine for M22 Element Overview (`ElementOverview`).
 
 mod compose;
+mod index_watch;
 mod island;
+mod layer;
+mod legend;
 mod relations;
+mod strokes;
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 use dr_i18n::keys;
 use dr_i18n::keys::super_element as k_se;
 use dr_i18n::keys::super_element::empty as k_empty;
 use dr_i18n::keys::super_element::isles as k_isles;
-use dr_i18n::keys::super_element::relate as k_relate;
 use dr_model::id::EntryId;
 use dr_shell::Workspace;
 use dr_shell::book::{Book, color_of};
@@ -32,6 +34,7 @@ use dr_ui::input::field::{FieldEvent, TextField};
 use dr_ui::sand::{Icon, KindMark};
 use dr_ui::tokens::{Rgb, radius};
 use dr_view_elements::data::v3 as g2_data;
+use dr_view_peek::{EntryPeek, PeekAction, PeekEvent, PeekMode};
 use dr_workspace::commands::v3::relations::{
     List as RelationList, ListIn as RelationListIn, RelationInfo,
 };
@@ -40,32 +43,29 @@ use dr_workspace::{Actor, EntryCooccurrenceGraph, Workspace as Library};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, AppContext as _, Bounds, Canvas, Context, DragMoveEvent, ElementId, Entity,
-    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, PathBuilder,
-    PinchEvent, Pixels, Point, Render, ScrollDelta, ScrollEvent, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, WeakEntity, Window, canvas, div, point,
-    px, size,
+    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, PinchEvent,
+    Pixels, Point, Render, ScrollDelta, ScrollEvent, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, WeakEntity, Window, canvas, div, point, px,
 };
-use serde_json::json;
 
 use crate::isles::{
     CELL_H, CELL_W, ElementCenter, ISLAND_GAP_X, IslandItem, IslandModel, IslePair, IslesLod,
-    LayoutBounds, LayoutInput, LayoutPlacement, PinnedGrid, ZOOM_MAX, ZOOM_MIN, card_col_step,
-    compute_element_centers, extract_v3_islands, isle_mark_weight, isle_neighbours, isle_pairs,
-    isles_lod, major_element_ids, solve_super_element_layout,
+    LayoutBounds, LayoutInput, LayoutPlacement, PinnedGrid, WorldPoint, ZOOM_MAX, ZOOM_MIN,
+    card_col_step, compute_element_centers, extract_v3_islands, isle_mark_weight, isle_neighbours,
+    isle_pairs, isles_lod, solve_super_element_layout,
 };
-use crate::relate::{
-    ElementLayoutMode, MEMORY_KEY, OverviewMemory, RELATE_DRAG_ALPHA, RELATE_MOVE_MS,
-    RelateNodeInput, RelatePoint, RelateSimulation, RelateSimulationInput, RelateSpring,
-    SpringKind, create_relate_simulation, parse_overview_memory, relate_bounds, relate_ease,
-    relate_positions, relate_spring_signature, serialize_overview_memory, settle_relate,
-};
+use crate::memory::{MEMORY_KEY, OverviewMemory, parse_overview_memory, serialize_overview_memory};
 
 pub use compose::{PairDirection, RelationDraft};
-pub use island::{IslandEditorSheet, IslandMode, IslandSubject, SheetResizeDrag};
-pub use relations::{GraphRelation, PaintedRelationArrow, PeekRelation, RelateEdgeView};
+pub use dr_view_peek::GraphRelation;
+pub use island::IslandSubject;
+pub use relations::RelationCurve;
 
 const CANVAS_FIT_LEFT: f32 = 24.0;
 const CANVAS_FIT_RIGHT: f32 = 180.0;
+/// How far past the canvas's edge an island or a card is still built
+/// (r1206 P).
+const CULL_ROOM: f32 = 48.0;
 
 #[derive(Clone)]
 pub struct ElementCarryDrag {
@@ -73,15 +73,14 @@ pub struct ElementCarryDrag {
     pub element_name: String,
     pub color: Option<Rgb>,
     pub from_island_id: String,
-    pub mode: ElementLayoutMode,
-    pub origin_world: RelatePoint,
 }
 
 impl Render for ElementCarryDrag {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = Theme::of(window, cx).palette;
         let mark_color = self.color.unwrap_or_else(|| p.ink(2));
-        div()
+        // A drag's preview is a root of its own (`DrStyled::ui_root`).
+        dr_ui::style::DrStyled::ui_root(div())
             .px(px(10.0))
             .py(px(5.0))
             .rounded(px(radius::SM))
@@ -112,14 +111,14 @@ pub struct IslandCarryDrag {
     pub title: String,
     pub color: Option<Rgb>,
     pub start_grid: PinnedGrid,
-    pub start_world: RelatePoint,
+    pub start_world: WorldPoint,
 }
 
 impl Render for IslandCarryDrag {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = Theme::of(window, cx).palette;
         let mark_color = self.color.unwrap_or_else(|| p.ink(2));
-        div()
+        dr_ui::style::DrStyled::ui_root(div())
             .px(px(10.0))
             .py(px(5.0))
             .rounded(px(radius::SM))
@@ -157,8 +156,14 @@ impl OverviewHeadEnd {
         cx: &mut Context<Self>,
     ) -> Self {
         let hint = t(cx, k_isles::FIND);
-        let search_field =
-            cx.new(|cx| TextField::new("se-find-field", window, cx).placeholder(hint));
+        // One frame, the field's own, at the height of the buttons beside
+        // it (r1206: a second frame drawn around a taller field sat askew).
+        let search_field = cx.new(|cx| {
+            TextField::new("se-find-field", window, cx)
+                .placeholder(hint)
+                .icon(Icon::Search)
+                .small()
+        });
         let weak = overview.clone();
         let sub = cx.subscribe_in(&search_field, window, move |_, field, event, window, cx| {
             let Some(ov) = weak.upgrade() else {
@@ -188,13 +193,11 @@ impl OverviewHeadEnd {
 }
 
 impl Render for OverviewHeadEnd {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = Theme::of(window, cx).palette;
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(ov) = self.overview.upgrade() else {
             return div().into_any_element();
         };
         let state = ov.read(cx);
-        let mode = state.layout_mode;
         let threshold = state.line_threshold;
         let weak_thresh = self.overview.clone();
         let next_threshold = match threshold {
@@ -219,21 +222,6 @@ impl Render for OverviewHeadEnd {
                 }
             });
 
-        let weak_relayout = self.overview.clone();
-        let relayout_btn = (mode == ElementLayoutMode::Relate).then(|| {
-            Button::new("se-relayout-btn", t(cx, k_relate::RELAYOUT))
-                .text()
-                .small()
-                .icon(Icon::Rotate)
-                .on_click(move |_, _, cx| {
-                    if let Some(ov) = weak_relayout.upgrade() {
-                        ov.update(cx, |this, cx| {
-                            this.relayout_relate(cx);
-                        });
-                    }
-                })
-        });
-
         let weak_reset = self.overview.clone();
         let reset_btn = Button::new("se-reset-btn", t(cx, k_se::RESET))
             .text()
@@ -256,23 +244,51 @@ impl Render for OverviewHeadEnd {
             .child(
                 div()
                     .w(px(148.0))
-                    .h(px(26.0))
-                    .px(px(8.0))
-                    .rounded(px(radius::SM))
-                    .border_1()
-                    .border_color(p.hairline())
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(6.0))
+                    .debug_selector(|| "se-find".into())
                     .child(self.search_field.clone()),
             )
             .child(thresh_btn)
-            .children(relayout_btn)
             .child(reset_btn)
             .into_any_element()
     }
 }
+
+/// The book snapshot an island's 「+」 was worked out for, and by level
+/// whether a new entry can be made there.
+type Creatable = (Rc<Book>, HashMap<String, bool>);
+
+/// One 「正文同段」 pair's curve in the world, worked out once for the
+/// pairs and the cards' places it was drawn from (r1206 P2): every frame of
+/// a pan or a zoom only moves it onto the screen. `pair` is its place in
+/// those pairs, `bucket` its strength's (of [`SAND_BUCKETS`]).
+#[derive(Clone, Copy, Debug)]
+struct SandCurve {
+    from: (f32, f32),
+    ctrl: (f32, f32),
+    to: (f32, f32),
+    pair: usize,
+    bucket: usize,
+}
+
+/// The sand curves of one set of pairs at one set of card places.
+struct SandCurves {
+    pairs: Rc<[IslePair]>,
+    centers: u64,
+    curves: Rc<[SandCurve]>,
+}
+
+/// The relation curves as last worked out, and from what (r1206 P2): they
+/// were built afresh every frame, every relation looked up a dozen times.
+struct RelationCurves {
+    relations: u64,
+    centers: u64,
+    ink: Rgb,
+    curves: Rc<[RelationCurve]>,
+}
+
+/// How many strengths the 「正文同段」 lines are drawn in: each is one
+/// stroke (with its pairs that touch the card in focus, two).
+const SAND_BUCKETS: usize = 16;
 
 pub struct ElementOverview {
     pub(crate) ws: WeakEntity<Workspace>,
@@ -284,12 +300,14 @@ pub struct ElementOverview {
     mount: TabMount,
     fill_layout: FillLayout,
 
-    // Layout mode & camera
-    pub(crate) layout_mode: ElementLayoutMode,
+    // Camera
     pub(crate) pan: Point<f32>,
     pub(crate) zoom: f32,
     pub(crate) viewport_bounds: Option<Bounds<Pixels>>,
-    painted_relation_arrows: Rc<RefCell<Vec<PaintedRelationArrow>>>,
+    /// Which islands' levels can take a new entry, for the book this
+    /// snapshot is (r1206 P): asking costs a pass over the whole book, so
+    /// an island's 「+」 asks once a snapshot, not once a frame.
+    creatable: RefCell<Option<Creatable>>,
     pub(crate) pan_drag: Option<(Point<Pixels>, Point<f32>)>,
 
     // Canonical v3 islands (`群岛`) & unique canvas elements
@@ -298,6 +316,15 @@ pub struct ElementOverview {
     pub(crate) placements: Vec<LayoutPlacement>,
     pub(crate) layout_bounds: LayoutBounds,
     pub(crate) element_centers: HashMap<String, ElementCenter>,
+    /// Counts each new `element_centers` (r1206 P2: the sand curves are
+    /// worked out again only when the cards move or the pairs change).
+    centers_generation: u64,
+    sand_curves: RefCell<Option<SandCurves>>,
+    /// Counts each change to what the relation curves are drawn from
+    /// besides the cards' places: the relations, the hidden kinds, the
+    /// entries on the canvas (r1206 P2).
+    relations_generation: u64,
+    relation_curves: RefCell<Option<RelationCurves>>,
     pub(crate) drop_island_id: Option<String>,
     pub(crate) pinned_islands: BTreeMap<String, PinnedGrid>,
     pub(crate) hovered_element: Option<String>,
@@ -305,38 +332,25 @@ pub struct ElementOverview {
     // True v3 mentions & shared-paragraph co-occurrence sand lines
     pub(crate) loaded_lib_ptr: usize,
     pub(crate) cooccurrences: EntryCooccurrenceGraph,
+    /// The index moved since `cooccurrences` were read (`index_watch`).
+    cooccurrences_stale: bool,
+    index_watch: Option<index_watch::IndexWatch>,
     pub(crate) lines_on: bool,
     pub(crate) line_threshold: u32,
     pub(crate) find_query: String,
     pub(crate) cached_present_ids: HashSet<String>,
     pub(crate) cached_threshold_pairs: Rc<[IslePair]>,
     pub(crate) cached_mark_weights: HashMap<String, f32>,
-    pub(crate) relate_name_widths: HashMap<String, f32>,
-    pub(crate) cached_major_ids: BTreeSet<String>,
-    pub(crate) cached_isle_starts: BTreeMap<String, RelatePoint>,
 
-    // Force-directed relation layout (`关系`)
-    pub(crate) relate_live: BTreeMap<String, RelatePoint>,
-    pub(crate) relate_rest: Option<BTreeMap<String, RelatePoint>>,
-    pub(crate) relate_signature: Option<String>,
-    pub(crate) relate_moving: bool,
-    pub(crate) _tween_task: Option<Task<()>>,
-    active_drag_sim: Option<RelateSimulation>,
-
-    // Focus & floating island (`SuperElementIsland`)
+    // Focus & the detail card (`SuperElementIsland`, `dr_view_peek`)
     pub(crate) isle_focus: Option<String>,
     pub(crate) isle_island: Option<String>,
-    pub(crate) isolated: bool,
-    pub(crate) island_mode: IslandMode,
-    pub(crate) island_width_ratio: f32,
-    pub(crate) island_sheet: Option<IslandEditorSheet>,
+    pub(crate) peek: Entity<EntryPeek>,
 
     // Canonical v3 relations, shared legend & linking
     pub(crate) relations: Vec<GraphRelation>,
     pub(crate) relation_types: Vec<RelationInfo>,
     pub(crate) hidden_relation_type_ids: HashSet<String>,
-    pub(crate) selected_edge_id: Option<String>,
-    hovered_relation_edge: Option<String>,
     pub(crate) relation_source: Option<String>,
     pub(crate) relation_draft: Option<RelationDraft>,
     pub(crate) relation_name: Option<Entity<TextField>>,
@@ -348,9 +362,39 @@ pub struct ElementOverview {
 }
 
 impl ElementOverview {
-    pub fn new(host: TabCanvasHost, _window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(host: TabCanvasHost, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let weak_self = cx.entity().downgrade();
-        cx.default_global::<crate::Registry>().views.push(weak_self);
+        cx.default_global::<crate::Registry>()
+            .views
+            .push(weak_self.clone());
+        let peek = cx.new(|cx| {
+            let mut peek = EntryPeek::new(Some(host.page.clone()), cx);
+            let weak = weak_self.clone();
+            peek.set_actions(vec![PeekAction {
+                id: "se-detail-start-edge".into(),
+                // The card says which element; 「Create relation from this
+                // element」 ran past its edge (r1206). Same words as the
+                // relations rail's own 「New relation」.
+                label: t(cx, dr_i18n::keys::v5_relations::NEW_RELATION),
+                icon: Some(Icon::KnotLinks),
+                run: Rc::new(move |id, window, cx| {
+                    let _ = weak.update(cx, |this, cx| this.start_relation_from(id, window, cx));
+                }),
+            }]);
+            peek
+        });
+        let peek_sub = cx.subscribe_in(&peek, window, |this, _, event, window, cx| match event {
+            PeekEvent::Pick(id) => this.pick_from_peek(id, window, cx),
+            PeekEvent::Closed => {
+                this.isle_focus = None;
+                this.isle_island = None;
+                cx.notify();
+            }
+            PeekEvent::Mode(_) | PeekEvent::Resized => {
+                this.reveal_beside_island(cx);
+                cx.notify();
+            }
+        });
 
         let mut view = Self {
             ws: host.page.workspace.clone(),
@@ -361,15 +405,10 @@ impl ElementOverview {
             tab_id: host.tab.id,
             mount: host.tab.mount,
             fill_layout: host.layout,
-            layout_mode: if host.layout == FillLayout::Island {
-                ElementLayoutMode::Isles
-            } else {
-                ElementLayoutMode::Relate
-            },
             pan: point(480.0, 320.0),
             zoom: 0.9,
             viewport_bounds: None,
-            painted_relation_arrows: Rc::default(),
+            creatable: RefCell::default(),
             pan_drag: None,
             island_models: Vec::new(),
             elements: Vec::new(),
@@ -381,48 +420,41 @@ impl ElementOverview {
                 max_y: 1,
             },
             element_centers: HashMap::new(),
+            centers_generation: 0,
+            sand_curves: RefCell::default(),
+            relations_generation: 0,
+            relation_curves: RefCell::default(),
             drop_island_id: None,
             pinned_islands: BTreeMap::new(),
             hovered_element: None,
             loaded_lib_ptr: 0,
             cooccurrences: EntryCooccurrenceGraph::default(),
+            cooccurrences_stale: false,
+            index_watch: None,
             lines_on: true,
             line_threshold: 2,
             find_query: String::new(),
             cached_present_ids: HashSet::new(),
             cached_threshold_pairs: Rc::from(&[][..]),
             cached_mark_weights: HashMap::new(),
-            relate_name_widths: HashMap::new(),
-            cached_major_ids: BTreeSet::new(),
-            cached_isle_starts: BTreeMap::new(),
-            relate_live: BTreeMap::new(),
-            relate_rest: None,
-            relate_signature: None,
-            relate_moving: false,
-            _tween_task: None,
-            active_drag_sim: None,
             isle_focus: None,
             isle_island: None,
-            isolated: false,
-            island_mode: IslandMode::Peek,
-            island_width_ratio: 0.38,
-            island_sheet: None,
+            peek,
             relations: Vec::new(),
             relation_types: Vec::new(),
             hidden_relation_type_ids: HashSet::new(),
-            selected_edge_id: None,
-            hovered_relation_edge: None,
             relation_source: None,
             relation_draft: None,
             relation_name: None,
             relation_field_sub: None,
             relation_error: false,
             relation_focus: cx.focus_handle(),
-            _subs: Vec::new(),
+            _subs: vec![peek_sub],
         };
 
         view.reload_all_headless(cx);
         view.reset_view(cx);
+        view.watch_index(cx);
 
         // Mounting happens inside the shell's render. Observe the workspace
         // after that update, and refresh only the canvas currently on screen.
@@ -431,15 +463,9 @@ impl ElementOverview {
             let _ = this.update(cx, |v, cx| {
                 if let Some(ws) = ws_weak.upgrade() {
                     let sub = cx.observe(&ws, |this, ws, cx| {
-                        let shell = ws.read(cx);
-                        if shell.is_filled(FillPlace::Left)
-                            && shell.v3_sidebar.as_ref().is_none_or(|sidebar| {
-                                sidebar
-                                    .read(cx)
-                                    .shows_canvas(&this.tab_id, this.fill_layout)
-                            })
-                        {
+                        if this.on_screen(&ws, cx) {
                             this.sync_from_workspace(ws, cx);
+                            this.catch_up_counts();
                         }
                     });
                     v._subs.push(sub);
@@ -452,33 +478,43 @@ impl ElementOverview {
         view
     }
 
+    /// The left column is filled and shows this canvas.
+    pub(crate) fn on_screen(&self, ws: &Entity<Workspace>, cx: &gpui::App) -> bool {
+        let shell = ws.read(cx);
+        shell.is_filled(FillPlace::Left)
+            && shell.v3_sidebar.as_ref().is_none_or(|sidebar| {
+                sidebar
+                    .read(cx)
+                    .shows_canvas(&self.tab_id, self.fill_layout)
+            })
+    }
+
     pub(crate) fn drop_library_handles(&mut self, cx: &mut Context<Self>) {
         self.cancel_relation(cx);
-        self._tween_task = None;
-        self.active_drag_sim = None;
         self.hovered_element = None;
-        self.island_sheet = None;
+        self.peek.update(cx, |peek, cx| peek.set_host(None, cx));
         self.lib = None;
+        self.index_watch = None;
         self.loaded_lib_ptr = 0;
         cx.notify();
     }
 
     pub(crate) fn rebind_library(&mut self, lib: Option<Library>, cx: &mut Context<Self>) {
         self.lib = lib;
+        self.watch_index(cx);
         if let Some(ws) = self.ws.upgrade() {
             self.sync_from_workspace(ws, cx);
         } else {
             self.reload_all_headless(cx);
             cx.notify();
         }
-        if self.island_mode == IslandMode::Sheet
-            && self.island_sheet.is_none()
-            && let Some(entry_id) = self.subject_entry_id()
-            && let Some(host) = self.make_page_host()
-        {
-            self.island_sheet = IslandEditorSheet::new(entry_id, host, cx);
-            cx.notify();
-        }
+        self.sync_peek_host(cx);
+    }
+
+    /// Hands the card the library and the book snapshot the islands show.
+    fn sync_peek_host(&mut self, cx: &mut Context<Self>) {
+        let host = self.make_page_host();
+        self.peek.update(cx, |peek, cx| peek.set_host(host, cx));
     }
 
     pub(crate) fn refresh_snapshot(&mut self, book: Rc<Book>, cx: &mut Context<Self>) {
@@ -486,9 +522,7 @@ impl ElementOverview {
             return;
         }
         self.book = book;
-        if let Some(sheet) = &self.island_sheet {
-            sheet.refresh(self.book.clone(), cx);
-        }
+        self.sync_peek_host(cx);
         self.reload_all_headless(cx);
         cx.notify();
     }
@@ -526,19 +560,18 @@ impl ElementOverview {
             self.memory_loaded_for = None;
             self.pinned_islands.clear();
             self.hovered_element = None;
-            self.active_drag_sim = None;
             self.close_island(cx);
+            self.sync_peek_host(cx);
             self.reload_all_headless(cx);
             self.reset_view(cx);
         } else if snap_changed {
             self.book = book;
-            if let Some(sheet) = &self.island_sheet {
-                sheet.refresh(self.book.clone(), cx);
-            }
+            self.sync_peek_host(cx);
             self.reload_all_headless(cx);
         } else if lib_changed {
+            self.sync_peek_host(cx);
             self.reload_relations_and_cooccurrences();
-            self.ensure_relate_settled(false, cx);
+            self.sync_peek_facts(cx);
         }
 
         if mem_ready && self.memory_loaded_for.as_deref() != Some(self.book_id.as_str()) {
@@ -552,6 +585,7 @@ impl ElementOverview {
             }
             if !parsed.hidden_relation_types.is_empty() {
                 self.hidden_relation_type_ids = parsed.hidden_relation_types.into_iter().collect();
+                self.relations_generation += 1;
             }
             if !parsed.pinned_islands.is_empty() {
                 self.pinned_islands = parsed
@@ -570,29 +604,12 @@ impl ElementOverview {
                 self.recompute_isles_layout();
             }
             self.rebuild_derived_caches();
-            let pins = self.author_pins();
-            let had_positions = parsed.positions.is_some();
-            if let Some(mut stored_pos) = parsed.positions {
-                for (pid, pt) in &pins {
-                    stored_pos.insert(pid.clone(), *pt);
-                }
-                if parsed.signature.is_some() && parsed.signature == self.relate_signature {
-                    self.relate_live = stored_pos.clone();
-                    self.relate_rest = Some(stored_pos);
-                }
-            }
             if let (Some([px, py]), Some(z)) = (parsed.pan, parsed.zoom) {
                 self.pan = point(px, py);
                 self.zoom = z.clamp(ZOOM_MIN, ZOOM_MAX);
-            } else if had_positions {
-                self.reset_view(cx);
             }
         }
         cx.notify();
-    }
-
-    pub fn layout_mode(&self) -> ElementLayoutMode {
-        self.layout_mode
     }
 
     pub fn is_ready(&self) -> bool {
@@ -607,27 +624,18 @@ impl ElementOverview {
         self.isle_island.as_deref()
     }
 
-    pub fn isolated(&self) -> bool {
-        self.isolated
+    /// Whether the card or the sheet is showing (the shared card's mode).
+    pub fn island_mode(&self, cx: &gpui::App) -> PeekMode {
+        self.peek.read(cx).mode()
     }
 
-    pub fn island_mode(&self) -> IslandMode {
-        self.island_mode
+    pub fn island_sheet_active(&self, cx: &gpui::App) -> bool {
+        self.peek.read(cx).sheet_active()
     }
 
-    pub fn island_sheet_active(&self) -> bool {
-        self.island_sheet.is_some()
-    }
-
-    pub fn relate_positions(&self) -> &BTreeMap<String, RelatePoint> {
-        &self.relate_live
-    }
-
-    pub fn author_pins(&self) -> BTreeMap<String, RelatePoint> {
-        self.elements
-            .iter()
-            .filter_map(|el| el.relation_pin.map(|pt| (el.id.clone(), pt)))
-            .collect()
+    /// The shared detail card of this canvas.
+    pub fn peek(&self) -> &Entity<EntryPeek> {
+        &self.peek
     }
 
     pub fn island_models(&self) -> &[IslandModel] {
@@ -656,14 +664,8 @@ impl ElementOverview {
         let uncat_label = t(cx, k_se::UNCATEGORIZED).to_string();
 
         if let Some(v3) = self.book.v3() {
-            let extracted = extract_v3_islands(
-                v3,
-                &self.mount,
-                self.layout_mode == ElementLayoutMode::Relate,
-                &res_label,
-                &mem_label,
-                &uncat_label,
-            );
+            let extracted =
+                extract_v3_islands(v3, &self.mount, &res_label, &mem_label, &uncat_label);
             self.island_models = extracted.islands;
             self.elements = extracted.elements;
         } else {
@@ -685,9 +687,8 @@ impl ElementOverview {
             self.close_island(cx);
         }
 
-        self.measure_relate_names(cx);
         self.reload_relations_and_cooccurrences();
-        self.ensure_relate_settled(false, cx);
+        self.sync_peek_facts(cx);
     }
 
     pub(crate) fn recompute_isles_layout(&mut self) {
@@ -705,6 +706,7 @@ impl ElementOverview {
         self.placements = solved.placements;
         self.layout_bounds = solved.bounds;
         self.element_centers = compute_element_centers(&self.island_models, &self.placements);
+        self.centers_generation += 1;
     }
 
     pub fn pin_island(&mut self, island_id: &str, grid: PinnedGrid, cx: &mut Context<Self>) {
@@ -747,11 +749,12 @@ impl ElementOverview {
                 entry: None,
             },
         ) {
-            self.relations = relations::graph_relations(&out.output);
+            self.relations = dr_view_peek::graph_relations(&out.output);
             self.relation_types = out.output;
         }
         if let Ok(graph) = lib.entry_cooccurrences(&self.book_id) {
             self.cooccurrences = graph;
+            self.cooccurrences_stale = false;
         }
         self.rebuild_derived_caches();
     }
@@ -773,21 +776,12 @@ impl ElementOverview {
                 weights.insert(id.clone(), isle_mark_weight(count, most));
             }
         }
-        let major_ids = major_element_ids(&self.cooccurrences.mentions, &present, 12);
-        let mut isle_starts = BTreeMap::new();
-        for el in &self.elements {
-            if let Some(c) = self.element_centers.get(&el.id) {
-                isle_starts.insert(
-                    el.id.clone(),
-                    RelatePoint::new(f64::from(c.x), f64::from(c.y)),
-                );
-            }
-        }
         self.cached_present_ids = present;
         self.cached_threshold_pairs = pairs.into();
         self.cached_mark_weights = weights;
-        self.cached_major_ids = major_ids;
-        self.cached_isle_starts = isle_starts;
+        // The relations (`reload_relations` comes through here) or the
+        // entries on the canvas may have changed.
+        self.relations_generation += 1;
     }
 
     pub(crate) fn present_element_ids(&self) -> &HashSet<String> {
@@ -814,122 +808,6 @@ impl ElementOverview {
         }
     }
 
-    pub(crate) fn relate_nodes_and_springs(&self) -> (Vec<RelateNodeInput>, Vec<RelateSpring>) {
-        let neighbours = self.neighbourhood();
-        let nodes: Vec<RelateNodeInput> = self
-            .elements
-            .iter()
-            .map(|el| {
-                let anchor = self
-                    .element_centers
-                    .get(&el.id)
-                    .map(|c| RelatePoint::new(f64::from(c.x), f64::from(c.y)))
-                    .unwrap_or_else(|| RelatePoint::new(0.0, 0.0));
-                RelateNodeInput {
-                    id: el.id.clone(),
-                    name: el.name.clone(),
-                    half: self.relate_card_half(el, self.relate_name_shown(&el.id, &neighbours)),
-                    anchor,
-                }
-            })
-            .collect();
-
-        let present = self.present_element_ids();
-        let mut springs = Vec::new();
-        for r in &self.relations {
-            if self.hidden_relation_type_ids.contains(&r.relation_type) {
-                continue;
-            }
-            if !present.contains(&r.from) || !present.contains(&r.to) {
-                continue;
-            }
-            springs.push(RelateSpring {
-                a: r.from.clone(),
-                b: r.to.clone(),
-                kind: SpringKind::Relation,
-                roles: self.relate_roles_for(&r.relation_type),
-                count: 0,
-            });
-        }
-        for pair in self.active_sand_pairs() {
-            springs.push(RelateSpring {
-                a: pair.a.clone(),
-                b: pair.b.clone(),
-                kind: SpringKind::Prose,
-                roles: Vec::new(),
-                count: pair.count,
-            });
-        }
-        (nodes, springs)
-    }
-
-    pub(crate) fn isle_starts(&self) -> BTreeMap<String, RelatePoint> {
-        self.cached_isle_starts.clone()
-    }
-
-    fn aspect_ratio(&self) -> f64 {
-        if let Some(bounds) = self.viewport_bounds {
-            let w = f32::from(bounds.size.width).max(1.0);
-            let h = f32::from(bounds.size.height).max(1.0);
-            f64::from(w / h)
-        } else {
-            1.6
-        }
-    }
-
-    pub(crate) fn ensure_relate_settled(&mut self, force: bool, cx: &mut Context<Self>) {
-        let (nodes, springs) = self.relate_nodes_and_springs();
-        if nodes.is_empty() {
-            self.relate_live.clear();
-            self.relate_rest = None;
-            return;
-        }
-        let pins = self.author_pins();
-        let sig = relate_spring_signature(&nodes, &springs);
-        let up_to_date = !force
-            && self.relate_rest.is_some()
-            && self.relate_signature.as_deref() == Some(sig.as_str())
-            && nodes
-                .iter()
-                .all(|n| self.relate_rest.as_ref().unwrap().contains_key(&n.id));
-        if up_to_date {
-            if self.relate_live.is_empty()
-                && let Some(rest) = &self.relate_rest
-            {
-                self.relate_live = rest.clone();
-            }
-            for (pid, pt) in &pins {
-                self.relate_live.insert(pid.clone(), *pt);
-            }
-            return;
-        }
-
-        let first = self.relate_live.is_empty();
-        let mut start = self.relate_live.clone();
-        for (id, pt) in self.isle_starts() {
-            start.entry(id).or_insert(pt);
-        }
-        for (pid, pt) in &pins {
-            start.insert(pid.clone(), *pt);
-        }
-        let alpha = if force || first { 1.0 } else { 0.4 };
-        let mut sim = create_relate_simulation(RelateSimulationInput {
-            nodes: &nodes,
-            springs: &springs,
-            start: &start,
-            pins: &pins,
-            aspect: self.aspect_ratio(),
-            alpha,
-        });
-        settle_relate(&mut sim);
-        let settled = relate_positions(&sim);
-        self.relate_live = settled.clone();
-        self.relate_rest = Some(settled);
-        self.relate_signature = Some(sig);
-        self.relate_moving = false;
-        self.persist_overview_memory(cx);
-    }
-
     fn memory_key(&self) -> String {
         format!("{MEMORY_KEY}:{}", self.tab_id)
     }
@@ -953,9 +831,6 @@ impl ElementOverview {
             .map(|(id, p)| (id.clone(), [p.grid_x, p.grid_y]))
             .collect();
         let record = OverviewMemory {
-            mode: self.layout_mode,
-            positions: self.relate_rest.clone(),
-            signature: self.relate_signature.clone(),
             pan: Some([
                 (self.pan.x * 10.0).round() / 10.0,
                 (self.pan.y * 10.0).round() / 10.0,
@@ -974,243 +849,6 @@ impl ElementOverview {
         });
     }
 
-    pub fn set_layout_mode(
-        &mut self,
-        next: ElementLayoutMode,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.layout_mode == next {
-            return;
-        }
-        self.selected_edge_id = None;
-        self.hovered_relation_edge = None;
-        let from_points = match self.layout_mode {
-            ElementLayoutMode::Isles => self.isle_starts(),
-            ElementLayoutMode::Relate => self.relate_live.clone(),
-        };
-        self.layout_mode = next;
-        match next {
-            ElementLayoutMode::Relate => {
-                if let Some(remembered) = self.relate_rest.clone() {
-                    let mut target = remembered;
-                    for (id, pt) in self.isle_starts() {
-                        target.entry(id).or_insert(pt);
-                    }
-                    for (pid, pt) in self.author_pins() {
-                        target.insert(pid, pt);
-                    }
-                    self.tween_relate_positions(from_points, target.clone(), cx);
-                    self.relate_live = target;
-                } else {
-                    self.ensure_relate_settled(true, cx);
-                }
-            }
-            ElementLayoutMode::Isles => {
-                let target = self.isle_starts();
-                self.tween_relate_positions(from_points, target, cx);
-            }
-        }
-        self.persist_overview_memory(cx);
-        self.reset_view(cx);
-        cx.notify();
-    }
-
-    fn tween_relate_positions(
-        &mut self,
-        from: BTreeMap<String, RelatePoint>,
-        to: BTreeMap<String, RelatePoint>,
-        cx: &mut Context<Self>,
-    ) {
-        self.relate_moving = true;
-        let t0 = Instant::now();
-        let total = Duration::from_millis(RELATE_MOVE_MS);
-        self._tween_task = Some(cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(16))
-                    .await;
-                let elapsed = t0.elapsed();
-                let raw_t = (elapsed.as_secs_f32() / total.as_secs_f32()).min(1.0);
-                let k = f64::from(relate_ease(raw_t));
-                let done = raw_t >= 1.0;
-                let ok = this
-                    .update(cx, |view, cx| {
-                        for (id, dst) in &to {
-                            let src = from.get(id).copied().unwrap_or(*dst);
-                            view.relate_live.insert(
-                                id.clone(),
-                                RelatePoint::new(
-                                    src.x + (dst.x - src.x) * k,
-                                    src.y + (dst.y - src.y) * k,
-                                ),
-                            );
-                        }
-                        if done {
-                            view.relate_moving = false;
-                        }
-                        cx.notify();
-                    })
-                    .is_ok();
-                if done || !ok {
-                    break;
-                }
-            }
-        }));
-    }
-
-    /// Re-runs force layout from island anchors while preserving author pins on `Entry.layout.relation_graph`.
-    pub fn relayout_relate(&mut self, cx: &mut Context<Self>) {
-        self._tween_task = None;
-        let pins = self.author_pins();
-        let mut fresh_start = self.isle_starts();
-        for (pid, pt) in &pins {
-            fresh_start.insert(pid.clone(), *pt);
-        }
-        self.relate_live = fresh_start;
-        self.ensure_relate_settled(true, cx);
-        self.reset_view(cx);
-        cx.notify();
-    }
-
-    /// Pins `element_id` to `point` via `layout.put` on `root/relation_graph`,
-    /// preserving every other layout scope and mode.
-    pub fn pin_element_in_relate(
-        &mut self,
-        element_id: &str,
-        point: RelatePoint,
-        cx: &mut Context<Self>,
-    ) {
-        if crate::is_frozen(cx) {
-            return;
-        }
-        let Some(lib) = self.lib.clone() else {
-            return;
-        };
-        if self.book.v3().and_then(|v| v.entry(element_id)).is_none() {
-            return;
-        }
-        let rounded = (
-            (point.x * 10.0).round() / 10.0,
-            (point.y * 10.0).round() / 10.0,
-        );
-        match lib.call(
-            &dr_workspace::Actor::User,
-            "layout.put",
-            json!({
-                "book": self.book_id,
-                "scope": "root",
-                "mode": "relation_graph",
-                "positions": { element_id: [rounded.0, rounded.1] },
-            }),
-        ) {
-            Ok(_) => {
-                self._tween_task = None;
-                let pt = RelatePoint::new(rounded.0, rounded.1);
-                self.refresh_book_after_pin_change(element_id, Some(pt), cx);
-                self.relate_live.insert(element_id.to_owned(), pt);
-                let pins = self.author_pins();
-                let (nodes, springs) = self.relate_nodes_and_springs();
-                let mut sim = create_relate_simulation(RelateSimulationInput {
-                    nodes: &nodes,
-                    springs: &springs,
-                    start: &self.relate_live,
-                    pins: &pins,
-                    aspect: self.aspect_ratio(),
-                    alpha: RELATE_DRAG_ALPHA,
-                });
-                settle_relate(&mut sim);
-                let settled = relate_positions(&sim);
-                self.relate_live = settled.clone();
-                self.relate_rest = Some(settled);
-                self.relate_signature = Some(relate_spring_signature(&nodes, &springs));
-                self.persist_overview_memory(cx);
-                cx.notify();
-            }
-            Err(err) => {
-                log::warn!("failed to pin element {element_id} in relation_graph: {err}");
-            }
-        }
-    }
-
-    /// Clears `root/relation_graph` for `element_id` while preserving other layout scopes/modes.
-    pub fn unpin_element_in_relate(&mut self, element_id: &str, cx: &mut Context<Self>) {
-        if crate::is_frozen(cx) {
-            return;
-        }
-        let Some(lib) = self.lib.clone() else {
-            return;
-        };
-        let Some(v3) = self.book.v3() else {
-            return;
-        };
-        if v3.entry(element_id).is_none()
-            || v3
-                .layout_position("root", "relation_graph", element_id)
-                .is_none()
-        {
-            return;
-        }
-        if let Err(err) = lib.call(
-            &dr_workspace::Actor::User,
-            "layout.clear",
-            json!({
-                "book": self.book_id,
-                "scope": "root",
-                "mode": "relation_graph",
-                "entries": [element_id],
-            }),
-        ) {
-            log::warn!("failed to unpin element {element_id}: {err}");
-            return;
-        }
-        self.refresh_book_after_pin_change(element_id, None, cx);
-        self.ensure_relate_settled(true, cx);
-        cx.notify();
-    }
-
-    fn refresh_book_after_pin_change(
-        &mut self,
-        element_id: &str,
-        next_pin: Option<RelatePoint>,
-        cx: &mut Context<Self>,
-    ) {
-        for el in &mut self.elements {
-            if el.id == element_id {
-                el.relation_pin = next_pin;
-            }
-        }
-        for isl in &mut self.island_models {
-            for g in &mut isl.groups {
-                for item in &mut g.items {
-                    if item.id == element_id {
-                        item.relation_pin = next_pin;
-                    }
-                }
-            }
-        }
-        let Some(lib) = &self.lib else {
-            return;
-        };
-        let Ok(fresh) = Book::load(lib, &self.book_id) else {
-            return;
-        };
-        let fresh_rc = Rc::new(fresh);
-        self.book = fresh_rc.clone();
-        if let Some(sheet) = &self.island_sheet {
-            sheet.refresh(fresh_rc.clone(), cx);
-        }
-        if let Some(ws) = self.ws.upgrade() {
-            let expected_book = self.book_id.clone();
-            ws.update(cx, |w, cx| {
-                if w.book_id == expected_book {
-                    w.book = fresh_rc;
-                    cx.notify();
-                }
-            });
-        }
-    }
-
     pub fn reset_view(&mut self, cx: &mut Context<Self>) {
         let (vw, vh) = self
             .viewport_bounds
@@ -1219,68 +857,36 @@ impl ElementOverview {
         let room = (vw - CANVAS_FIT_LEFT - CANVAS_FIT_RIGHT).max(240.0);
         let avail_h = (vh - 96.0).max(200.0);
 
-        match self.layout_mode {
-            ElementLayoutMode::Isles => {
-                let b = self.layout_bounds;
-                let w = ((b.max_x - b.min_x).max(1) as f32) * CELL_W;
-                let h = ((b.max_y - b.min_y).max(1) as f32) * CELL_H;
-                let zoom = (room / w)
-                    .min(avail_h / h)
-                    .min(IslesLod::Mid.zoom())
-                    .clamp(ZOOM_MIN, ZOOM_MAX);
-                let cx_world = ((b.min_x + b.max_x) as f32 * 0.5) * CELL_W;
-                let cy_world = ((b.min_y + b.max_y) as f32 * 0.5) * CELL_H;
-                self.zoom = zoom;
-                self.pan = point(
-                    CANVAS_FIT_LEFT + room * 0.5 - cx_world * zoom,
-                    vh * 0.5 - cy_world * zoom,
-                );
-            }
-            ElementLayoutMode::Relate => {
-                let names: HashMap<String, String> = self
-                    .elements
-                    .iter()
-                    .map(|e| (e.id.clone(), e.name.clone()))
-                    .collect();
-                let b = relate_bounds(&self.relate_live, &names);
-                let w = ((b.max_x - b.min_x) as f32).max(160.0);
-                let h = ((b.max_y - b.min_y) as f32).max(120.0);
-                let zoom = (room / w)
-                    .min(avail_h / h)
-                    .min(IslesLod::Mid.zoom())
-                    .clamp(ZOOM_MIN, ZOOM_MAX);
-                let cx_world = ((b.min_x + b.max_x) * 0.5) as f32;
-                let cy_world = ((b.min_y + b.max_y) * 0.5) as f32;
-                self.zoom = zoom;
-                self.pan = point(
-                    CANVAS_FIT_LEFT + room * 0.5 - cx_world * zoom,
-                    vh * 0.5 - cy_world * zoom,
-                );
-            }
-        }
+        let b = self.layout_bounds;
+        let w = ((b.max_x - b.min_x).max(1) as f32) * CELL_W;
+        let h = ((b.max_y - b.min_y).max(1) as f32) * CELL_H;
+        let zoom = (room / w)
+            .min(avail_h / h)
+            .min(IslesLod::Mid.zoom())
+            .clamp(ZOOM_MIN, ZOOM_MAX);
+        let cx_world = ((b.min_x + b.max_x) as f32 * 0.5) * CELL_W;
+        let cy_world = ((b.min_y + b.max_y) as f32 * 0.5) * CELL_H;
+        self.zoom = zoom;
+        self.pan = point(
+            CANVAS_FIT_LEFT + room * 0.5 - cx_world * zoom,
+            vh * 0.5 - cy_world * zoom,
+        );
         self.persist_overview_memory(cx);
         cx.notify();
     }
 
-    pub(crate) fn reveal_beside_island(&mut self) {
-        if self.island_mode != IslandMode::Sheet {
+    pub(crate) fn reveal_beside_island(&mut self, cx: &gpui::App) {
+        if self.peek.read(cx).mode() != PeekMode::Sheet {
             return;
         }
         let Some(bounds) = self.viewport_bounds else {
             return;
         };
         let vw = f32::from(bounds.size.width).max(320.0);
-        let sheet_w = vw * self.island_width_ratio + 24.0;
+        let sheet_w = self.peek.read(cx).sheet_width(vw) + 24.0;
         let visible_right = (vw - sheet_w).max(160.0);
         let world_x = if let Some(eid) = &self.isle_focus {
-            match self.layout_mode {
-                ElementLayoutMode::Relate => self
-                    .relate_live
-                    .get(eid)
-                    .map(|p| p.x_f32())
-                    .or_else(|| self.element_centers.get(eid).map(|c| c.x)),
-                ElementLayoutMode::Isles => self.element_centers.get(eid).map(|c| c.x),
-            }
+            self.element_centers.get(eid).map(|c| c.x)
         } else if let Some(iid) = &self.isle_island {
             self.placements
                 .iter()
@@ -1333,7 +939,7 @@ impl ElementOverview {
             self.cancel_relation(cx);
             return true;
         }
-        if self.island_mode == IslandMode::Sheet {
+        if self.peek.read(cx).mode() == PeekMode::Sheet {
             self.collapse_island(cx);
             return true;
         }
@@ -1362,16 +968,13 @@ impl ElementOverview {
     ) {
         self.isle_focus = id.clone();
         self.isle_island = None;
-        if id.is_none() {
-            self.isolated = false;
-            self.island_mode = IslandMode::Peek;
-            self.island_sheet = None;
-        } else if self.island_mode == IslandMode::Sheet
-            && let Some(eid) = id
-            && let Some(host) = self.make_page_host()
-        {
-            self.island_sheet = IslandEditorSheet::new(eid, host, cx);
-            self.reveal_beside_island();
+        let facts = id.as_deref().and_then(|id| self.element_facts(id, cx));
+        match facts {
+            Some(facts) => {
+                self.peek.update(cx, |peek, cx| peek.show(facts, cx));
+                self.reveal_beside_island(cx);
+            }
+            None => self.peek.update(cx, |peek, cx| peek.close(cx)),
         }
         cx.notify();
     }
@@ -1384,61 +987,53 @@ impl ElementOverview {
     ) {
         self.isle_island = id.clone();
         self.isle_focus = None;
-        self.isolated = false;
-        if id.is_none() {
-            self.island_mode = IslandMode::Peek;
-            self.island_sheet = None;
-        } else if self.island_mode == IslandMode::Sheet
-            && let Some(iid) = id
-        {
-            let target_entry = self
-                .island_models
-                .iter()
-                .find(|m| m.island_id == iid)
-                .and_then(|m| m.creation_level_id.clone())
-                .unwrap_or(iid);
-            if let Some(host) = self.make_page_host() {
-                self.island_sheet = IslandEditorSheet::new(target_entry, host, cx);
-            }
+        let sheet = self.peek.read(cx).mode() == PeekMode::Sheet;
+        match id.as_deref().and_then(|id| self.island_facts(id)) {
+            // An open sheet stays open and shows the island's own entry.
+            Some(facts) if sheet => self.peek.update(cx, |peek, cx| peek.show(facts, cx)),
+            _ => self.peek.update(cx, |peek, cx| peek.close(cx)),
         }
         cx.notify();
     }
 
-    pub fn toggle_isolated(&mut self, cx: &mut Context<Self>) {
-        self.isolated = !self.isolated;
-        cx.notify();
+    /// The author picked an entry on the card: an element here gets the
+    /// card, anything else opens in a tab of its own.
+    fn pick_from_peek(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.elements.iter().any(|e| e.id == id) {
+            self.cancel_relation(cx);
+            self.focus_element(Some(id.to_owned()), window, cx);
+        } else {
+            self.click_entity("entry", id, false, window, cx);
+        }
     }
 
     pub fn grow_island(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         if crate::is_frozen(cx) {
             return;
         }
-        let Some(entry_id) = self.subject_entry_id() else {
-            return;
-        };
-        let Some(host) = self.make_page_host() else {
-            return;
-        };
-        if let Some(sheet) = IslandEditorSheet::new(entry_id, host, cx) {
-            self.island_mode = IslandMode::Sheet;
-            self.island_sheet = Some(sheet);
-            self.reveal_beside_island();
-            cx.notify();
+        match self.island_subject() {
+            Some(IslandSubject::Element(_)) => self.peek.update(cx, |peek, cx| peek.grow(cx)),
+            Some(IslandSubject::Island(id)) => {
+                let Some(facts) = self.island_facts(&id) else {
+                    return;
+                };
+                self.peek.update(cx, |peek, cx| peek.show_sheet(facts, cx));
+            }
+            None => return,
         }
+        self.reveal_beside_island(cx);
+        cx.notify();
     }
 
     pub fn collapse_island(&mut self, cx: &mut Context<Self>) {
-        self.island_mode = IslandMode::Peek;
-        self.island_sheet = None;
+        self.peek.update(cx, |peek, cx| peek.collapse(cx));
         cx.notify();
     }
 
     pub fn close_island(&mut self, cx: &mut Context<Self>) {
         self.isle_focus = None;
         self.isle_island = None;
-        self.isolated = false;
-        self.island_mode = IslandMode::Peek;
-        self.island_sheet = None;
+        self.peek.update(cx, |peek, cx| peek.close(cx));
         cx.notify();
     }
 
@@ -1518,9 +1113,7 @@ impl ElementOverview {
         };
         let fresh_rc = Rc::new(fresh);
         self.book = fresh_rc.clone();
-        if let Some(sheet) = &self.island_sheet {
-            sheet.refresh(fresh_rc.clone(), cx);
-        }
+        self.sync_peek_host(cx);
         self.reload_all_headless(cx);
         if let Some(ws) = self.ws.upgrade() {
             let expected_book = self.book_id.clone();
@@ -1549,14 +1142,7 @@ impl ElementOverview {
     }
 
     pub fn fly_to_element(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let center = match self.layout_mode {
-            ElementLayoutMode::Relate => self
-                .relate_live
-                .get(id)
-                .map(|p| (p.x_f32(), p.y_f32()))
-                .or_else(|| self.element_centers.get(id).map(|c| (c.x, c.y))),
-            ElementLayoutMode::Isles => self.element_centers.get(id).map(|c| (c.x, c.y)),
-        };
+        let center = self.element_centers.get(id).map(|c| (c.x, c.y));
         if let Some((wx, wy)) = center {
             let (vw, vh) = self
                 .viewport_bounds
@@ -1571,7 +1157,6 @@ impl ElementOverview {
 
     pub fn toggle_sand_lines(&mut self, cx: &mut Context<Self>) {
         self.lines_on = !self.lines_on;
-        self.ensure_relate_settled(false, cx);
         self.persist_overview_memory(cx);
         cx.notify();
     }
@@ -1582,7 +1167,6 @@ impl ElementOverview {
             self.line_threshold = next;
             self.rebuild_derived_caches();
         }
-        self.ensure_relate_settled(false, cx);
         self.persist_overview_memory(cx);
         cx.notify();
     }
@@ -1594,8 +1178,9 @@ impl ElementOverview {
     }
 
     /// Arrows that the graph canvas submitted in its last paint.
-    pub fn painted_relation_arrows(&self) -> Vec<PaintedRelationArrow> {
-        self.painted_relation_arrows.borrow().clone()
+    /// Where the canvas is moved to.
+    pub fn pan(&self) -> Point<f32> {
+        self.pan
     }
 
     pub fn zoom(&self) -> f32 {
@@ -1606,7 +1191,7 @@ impl ElementOverview {
         if !self.hidden_relation_type_ids.remove(type_id) {
             self.hidden_relation_type_ids.insert(type_id.to_owned());
         }
-        self.ensure_relate_settled(false, cx);
+        self.relations_generation += 1;
         self.persist_overview_memory(cx);
         cx.notify();
     }
@@ -1625,12 +1210,13 @@ impl ElementOverview {
                 return;
             }
             self.cancel_relation(cx);
-            let next =
-                if self.isle_focus.as_deref() == Some(id) && self.island_mode == IslandMode::Peek {
-                    None
-                } else {
-                    Some(id.to_owned())
-                };
+            let next = if self.isle_focus.as_deref() == Some(id)
+                && self.peek.read(cx).mode() == PeekMode::Peek
+            {
+                None
+            } else {
+                Some(id.to_owned())
+            };
             self.focus_element(next, window, cx);
         } else if kind == "entry"
             && let Ok(parsed_id) = id.parse::<EntryId>()
@@ -1702,67 +1288,29 @@ impl ElementOverview {
         let world_y = (local_y - self.pan.y) / self.zoom.max(0.1);
         let drag = event.drag(cx).clone();
 
-        match drag.mode {
-            ElementLayoutMode::Isles => {
-                let mut hit_island = None;
-                for model in &self.island_models {
-                    let Some(pl) = self.placements.iter().find(|p| p.id == model.island_id) else {
-                        continue;
-                    };
-                    let bx = pl.grid_x as f32 * CELL_W + ISLAND_GAP_X * 0.5;
-                    let by = pl.grid_y as f32 * CELL_H;
-                    let bw = model.width_cells as f32 * CELL_W - ISLAND_GAP_X;
-                    let bh = model.height_cells as f32 * CELL_H;
-                    if world_x >= bx
-                        && world_x <= bx + bw
-                        && world_y >= by
-                        && world_y <= by + bh
-                        && let Some(onto_level) = model.creation_level_id.as_deref()
-                        && g2_data::drop_target(&self.book, &drag.element_id, onto_level, false)
-                            .is_some()
-                    {
-                        hit_island = Some(model.island_id.clone());
-                        break;
-                    }
-                }
-                if self.drop_island_id != hit_island {
-                    self.drop_island_id = hit_island;
-                    cx.notify();
-                }
+        let mut hit_island = None;
+        for model in &self.island_models {
+            let Some(pl) = self.placements.iter().find(|p| p.id == model.island_id) else {
+                continue;
+            };
+            let bx = pl.grid_x as f32 * CELL_W + ISLAND_GAP_X * 0.5;
+            let by = pl.grid_y as f32 * CELL_H;
+            let bw = model.width_cells as f32 * CELL_W - ISLAND_GAP_X;
+            let bh = model.height_cells as f32 * CELL_H;
+            if world_x >= bx
+                && world_x <= bx + bw
+                && world_y >= by
+                && world_y <= by + bh
+                && let Some(onto_level) = model.creation_level_id.as_deref()
+                && g2_data::drop_target(&self.book, &drag.element_id, onto_level, false).is_some()
+            {
+                hit_island = Some(model.island_id.clone());
+                break;
             }
-            ElementLayoutMode::Relate => {
-                let pt = RelatePoint::new(f64::from(world_x), f64::from(world_y));
-                self.relate_live.insert(drag.element_id.clone(), pt);
-                if self.active_drag_sim.is_none() {
-                    let mut pins = self.author_pins();
-                    pins.insert(drag.element_id.clone(), pt);
-                    let (nodes, springs) = self.relate_nodes_and_springs();
-                    self.active_drag_sim = Some(create_relate_simulation(RelateSimulationInput {
-                        nodes: &nodes,
-                        springs: &springs,
-                        start: &self.relate_live,
-                        pins: &pins,
-                        aspect: self.aspect_ratio(),
-                        alpha: RELATE_DRAG_ALPHA,
-                    }));
-                }
-                if let Some(sim) = &mut self.active_drag_sim {
-                    for node in sim.nodes_mut() {
-                        if node.id == drag.element_id {
-                            node.fx = Some(pt.x);
-                            node.fy = Some(pt.y);
-                            node.x = pt.x;
-                            node.y = pt.y;
-                        }
-                    }
-                    sim.set_alpha(sim.alpha().max(0.18));
-                    for _ in 0..3 {
-                        sim.tick();
-                    }
-                    self.relate_live = relate_positions(sim);
-                }
-                cx.notify();
-            }
+        }
+        if self.drop_island_id != hit_island {
+            self.drop_island_id = hit_island;
+            cx.notify();
         }
     }
 
@@ -1795,24 +1343,20 @@ impl ElementOverview {
         );
     }
 
-    fn on_sheet_resize_move(
-        &mut self,
-        event: &DragMoveEvent<SheetResizeDrag>,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(bounds) = self.viewport_bounds else {
-            return;
-        };
-        let vw = f32::from(bounds.size.width).max(320.0);
-        let right_edge = f32::from(bounds.origin.x) + vw - 12.0;
-        let desired_w = (right_edge - f32::from(event.event.position.x)).max(240.0);
-        let ratio = (desired_w / vw).clamp(0.26, 0.62);
-        if (self.island_width_ratio - ratio).abs() > 0.002 {
-            self.island_width_ratio = ratio;
-            self.reveal_beside_island();
-            cx.notify();
+    /// Whether a new entry can be made in `level` (an island's 「+」), as
+    /// this snapshot of the book has it: worked out once a snapshot.
+    fn can_create_in(&self, level: &str) -> bool {
+        let mut cache = self.creatable.borrow_mut();
+        if !cache
+            .as_ref()
+            .is_some_and(|(book, _)| Rc::ptr_eq(book, &self.book))
+        {
+            *cache = Some((self.book.clone(), HashMap::new()));
         }
+        let (_, known) = cache.as_mut().expect("just set");
+        *known
+            .entry(level.to_owned())
+            .or_insert_with(|| g2_data::creation(&self.book, level).is_some())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1822,17 +1366,46 @@ impl ElementOverview {
         weights: &HashMap<String, f32>,
         neighbourhood: &Option<HashSet<String>>,
         dimmed: &Option<HashSet<String>>,
-        hidden: &Option<HashSet<String>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let p = Theme::of(window, cx).palette;
+        let peek_open = self.peek.read(cx).mode() == PeekMode::Peek;
         let mut out = Vec::new();
         let by_id: HashMap<&str, &LayoutPlacement> = self
             .placements
             .iter()
             .map(|pl| (pl.id.as_str(), pl))
             .collect();
+
+        // r1206 P: an island or a card wholly outside the canvas is not
+        // built (before the canvas's first frame everything is): a heavy
+        // book's three hundred cards were laid out and painted every frame
+        // of a pan.
+        let seen = self
+            .viewport_bounds
+            .map(|b| (f32::from(b.size.width), f32::from(b.size.height)));
+        let out_of_sight = |x: f32, y: f32, w: f32, h: f32| {
+            seen.is_some_and(|(vw, vh)| {
+                x + w < -CULL_ROOM || y + h < -CULL_ROOM || x > vw + CULL_ROOM || y > vh + CULL_ROOM
+            })
+        };
+
+        // r1206 FH: what a legend holds, measured, so that it keeps to its
+        // island's column (`view/legend.rs`).
+        let normal = gpui::FontWeight::NORMAL;
+        let plus_w = legend::PLUS_MARGIN
+            + 2.0 * legend::CONTROL_PAD_X
+            + legend::text_width(window, &SharedString::from("+"), legend::PLUS_SIZE, normal);
+        let unpin_w = 2.0 * legend::CONTROL_PAD_X
+            + legend::text_width(window, &SharedString::from("×"), legend::UNPIN_SIZE, normal);
+        let name_line = legend::line_height(window, legend::NAME_SIZE);
+        let empty_text = t(cx, k_empty::CATEGORY_NO_ELEMENTS);
+        let empty_w = legend::text_width(window, &empty_text, legend::EMPTY_SIZE, normal);
+        let empty_line = legend::line_height(window, legend::EMPTY_SIZE);
+        // A group's name: its type follows the zoom no lower than 9 px.
+        let group_size = (10.0 * self.zoom).clamp(9.0, 12.0);
+        let group_line = legend::line_height(window, group_size);
 
         for model in &self.island_models {
             let Some(placement) = by_id.get(model.island_id.as_str()) else {
@@ -1848,6 +1421,9 @@ impl ElementOverview {
             let box_y = (placement.grid_y as f32 * CELL_H) * self.zoom + self.pan.y;
             let box_w = (model.width_cells as f32 * CELL_W - ISLAND_GAP_X) * self.zoom;
             let box_h = (model.height_cells as f32 * CELL_H) * self.zoom;
+            if out_of_sight(box_x, box_y, box_w.max(64.0), box_h.max(36.0)) {
+                continue;
+            }
             let col_step = card_col_step(model.width_cells);
             let is_drop = self.drop_island_id.as_deref() == Some(model.island_id.as_str());
             let isl_name: SharedString = if model.title.trim().is_empty() {
@@ -1860,9 +1436,10 @@ impl ElementOverview {
             let mut children: Vec<AnyElement> = Vec::new();
 
             let isl_id_click = isl_id.clone();
-            let create_level_opt = model.creation_level_id.clone().filter(|lid| {
-                !model.is_uncategorized && g2_data::creation(&self.book, lid).is_some()
-            });
+            let create_level_opt = model
+                .creation_level_id
+                .clone()
+                .filter(|lid| !model.is_uncategorized && self.can_create_in(lid));
             let is_island_pinned = self.pinned_islands.contains_key(&isl_id);
             let unpin_isl_id = isl_id.clone();
             let island_drag = IslandCarryDrag {
@@ -1873,25 +1450,55 @@ impl ElementOverview {
                     grid_x: placement.grid_x,
                     grid_y: placement.grid_y,
                 },
-                start_world: RelatePoint::new(
+                start_world: WorldPoint::new(
                     f64::from(placement.grid_x as f32 * CELL_W),
                     f64::from(placement.grid_y as f32 * CELL_H),
                 ),
             };
+            let count_text = SharedString::from(model.total_elements.to_string());
+            let fit = {
+                let controls = if is_island_pinned {
+                    legend::GAP + unpin_w
+                } else {
+                    0.0
+                } + if create_level_opt.is_some() {
+                    legend::GAP + plus_w
+                } else {
+                    0.0
+                };
+                legend::fit(
+                    legend::room(model.width_cells as f32 * CELL_W * self.zoom),
+                    legend::Parts {
+                        name: legend::text_width(
+                            window,
+                            &isl_name,
+                            legend::NAME_SIZE,
+                            gpui::FontWeight::MEDIUM,
+                        ),
+                        count: legend::text_width(window, &count_text, legend::COUNT_SIZE, normal),
+                        controls,
+                    },
+                )
+            };
+            let create_level_opt = create_level_opt.filter(|_| fit.controls);
             let legend = div()
                 .id(ElementId::Name(format!("se-cat-legend-{isl_id}").into()))
-                .px(px(6.0))
-                .py(px(2.0))
+                .debug_selector({
+                    let isl_id = isl_id.clone();
+                    move || format!("se-cat-legend-{isl_id}")
+                })
+                .px(px(legend::PAD_X))
+                .py(px(legend::PAD_Y))
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap(px(5.0))
+                .gap(px(legend::GAP))
                 .cursor_grab()
                 .on_drag(island_drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
                     let next = if this.isle_island.as_deref() == Some(isl_id_click.as_str())
-                        && this.island_mode == IslandMode::Peek
+                        && peek_open
                     {
                         None
                     } else {
@@ -1905,29 +1512,52 @@ impl ElementOverview {
                         model.sand_kind,
                     )
                     .color(isl_color)
-                    .scale(11.0 / 14.0),
+                    .scale(legend::MARK / 14.0),
                 )
-                .child(
-                    div()
-                        .text_size(px(11.5))
-                        .font_weight(gpui::FontWeight::MEDIUM)
-                        .text_color(p.ink(1).solid())
-                        .child(isl_name.clone()),
-                )
-                .child(
-                    div()
-                        .text_size(px(10.5))
-                        .text_color(p.ink(3).solid())
-                        .child(SharedString::from(model.total_elements.to_string())),
-                )
-                .when(is_island_pinned, |el| {
+                .when(fit.name != legend::Name::Hidden, |el| {
+                    el.child(
+                        div()
+                            .debug_selector({
+                                let isl_id = isl_id.clone();
+                                move || format!("se-cat-name-{isl_id}")
+                            })
+                            .flex_none()
+                            .text_size(px(legend::NAME_SIZE))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(p.ink(1).solid())
+                            .map(|el| match fit.name {
+                                legend::Name::Cut(w) => el.w(px(w)).truncate(),
+                                _ => el,
+                            })
+                            .child(isl_name.clone()),
+                    )
+                })
+                .when(fit.count, |el| {
+                    el.child(
+                        div()
+                            .debug_selector({
+                                let isl_id = isl_id.clone();
+                                move || format!("se-cat-count-{isl_id}")
+                            })
+                            .flex_none()
+                            .text_size(px(legend::COUNT_SIZE))
+                            .text_color(p.ink(3).solid())
+                            .child(count_text),
+                    )
+                })
+                .when(is_island_pinned && fit.controls, |el| {
                     let unpin_tip = t(cx, keys::shell_ui::UNPIN_ISLAND);
                     el.child(
                         div()
                             .id(ElementId::Name(format!("se-cat-unpin-{isl_id}").into()))
-                            .px(px(4.0))
+                            .debug_selector({
+                                let isl_id = isl_id.clone();
+                                move || format!("se-cat-unpin-{isl_id}")
+                            })
+                            .flex_none()
+                            .px(px(legend::CONTROL_PAD_X))
                             .rounded(px(radius::SM))
-                            .text_size(px(10.0))
+                            .text_size(px(legend::UNPIN_SIZE))
                             .text_color(p.accent.solid())
                             .cursor_pointer()
                             .aria_label(unpin_tip.clone())
@@ -1943,10 +1573,15 @@ impl ElementOverview {
                     el.child(
                         div()
                             .id(ElementId::Name(format!("se-cat-new-el-{isl_id}").into()))
-                            .ml(px(4.0))
-                            .px(px(4.0))
+                            .debug_selector({
+                                let isl_id = isl_id.clone();
+                                move || format!("se-cat-new-el-{isl_id}")
+                            })
+                            .flex_none()
+                            .ml(px(legend::PLUS_MARGIN))
+                            .px(px(legend::CONTROL_PAD_X))
                             .rounded(px(radius::SM))
-                            .text_size(px(10.5))
+                            .text_size(px(legend::PLUS_SIZE))
                             .text_color(p.ink(3).solid())
                             .hover(|s| s.text_color(p.ink(1).solid()))
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -1959,26 +1594,39 @@ impl ElementOverview {
                 .into_any_element();
             children.push(legend);
 
-            for g in &model.groups {
+            // r1206 FH: a group's name keeps between the legend and its
+            // first row of cards; zoomed far out it is hidden.
+            let legend_h = legend::legend_height(fit, name_line);
+            for (g_idx, g) in model.groups.iter().enumerate() {
                 if let (Some(top_px), Some(gname)) = (g.header_top_px, &g.group_name) {
+                    let gname = SharedString::from(gname.clone());
+                    let top = top_px * self.zoom;
+                    let cards = (g.card_rows_top_px + 3.0) * self.zoom;
+                    let ink = legend::ink(window, &gname, group_size, group_line);
+                    if !legend::group_fits(top, ink, legend_h, cards) {
+                        continue;
+                    }
                     children.push(
                         div()
+                            .debug_selector({
+                                let isl_id = isl_id.clone();
+                                move || format!("se-cat-group-{isl_id}-{g_idx}")
+                            })
                             .absolute()
                             .left(px(6.0))
-                            .top(px(top_px * self.zoom))
-                            .text_size(px((10.0 * self.zoom).clamp(9.0, 12.0)))
+                            .top(px(top))
+                            .text_size(px(group_size))
                             .text_color(p.ink(3).solid())
-                            .child(SharedString::from(gname.clone()))
+                            .child(gname)
                             .into_any_element(),
                     );
                 }
             }
 
+            // The island's cards, painted as one layer (`view/layer.rs`).
+            let mut cards: Vec<AnyElement> = Vec::new();
             for (g_idx, g) in model.groups.iter().enumerate() {
                 for (idx, element) in g.items.iter().enumerate() {
-                    if hidden.as_ref().is_some_and(|set| set.contains(&element.id)) {
-                        continue;
-                    }
                     let col = idx % model.width_cells;
                     let row_offset = idx / model.width_cells;
                     let cell_left = (col as f32 * col_step + 3.0) * self.zoom;
@@ -1986,6 +1634,9 @@ impl ElementOverview {
                         (g.card_rows_top_px + row_offset as f32 * CELL_H + 3.0) * self.zoom;
                     let cell_w = ((col_step - 6.0) * self.zoom).max(18.0);
                     let cell_h = ((CELL_H - 6.0) * self.zoom).max(18.0);
+                    if out_of_sight(box_x + cell_left, box_y + cell_top, cell_w, cell_h) {
+                        continue;
+                    }
 
                     let card_color = self.element_color(element).unwrap_or(isl_color);
                     let is_focused = self.isle_focus.as_deref() == Some(element.id.as_str());
@@ -2010,8 +1661,6 @@ impl ElementOverview {
                         element_name: el_name.clone(),
                         color: Some(card_color),
                         from_island_id: isl_id.clone(),
-                        mode: ElementLayoutMode::Isles,
-                        origin_world: RelatePoint::default(),
                     };
 
                     let is_origin = self.relation_source.as_deref() == Some(element.id.as_str());
@@ -2040,49 +1689,44 @@ impl ElementOverview {
                         .get(&el_id)
                         .copied()
                         .unwrap_or(0);
-                    let card_inner = div()
-                        .size_full()
-                        .overflow_hidden()
-                        .flex()
-                        .flex_col()
-                        .justify_center()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(4.0))
-                                .child(
-                                    KindMark::new(
-                                        ElementId::Name(card_mark_id.into()),
-                                        element.sand_kind,
-                                    )
-                                    .color(card_color)
-                                    .scale(mark_sz / 14.0),
-                                )
-                                .when(lod != IslesLod::Far, |d| {
-                                    d.child(
-                                        div()
-                                            .text_size(px((11.5 * self.zoom).clamp(10.0, 14.0)))
-                                            .text_color(p.ink(1).solid())
-                                            .truncate()
-                                            .child(SharedString::from(el_name)),
-                                    )
-                                }),
-                        )
-                        .when(
-                            lod == IslesLod::Near && !el_summary.trim().is_empty(),
-                            |d| {
-                                d.child(
-                                    div()
-                                        .mt(px(2.0))
-                                        .text_size(px(10.0))
-                                        .text_color(p.ink(3).solid())
-                                        .truncate()
-                                        .child(SharedString::from(el_summary)),
-                                )
-                            },
-                        );
+                    let mark =
+                        KindMark::new(ElementId::Name(card_mark_id.into()), element.sand_kind)
+                            .color(card_color)
+                            .scale(mark_sz / 14.0);
+                    let name = (lod != IslesLod::Far).then(|| {
+                        div()
+                            .text_size(px(card_name_size(self.zoom)))
+                            .text_color(p.ink(1).solid())
+                            .truncate()
+                            .child(SharedString::from(el_name))
+                    });
+                    let card_inner = if lod == IslesLod::Near && !el_summary.trim().is_empty() {
+                        div()
+                            .size_full()
+                            .overflow_hidden()
+                            .flex()
+                            .flex_col()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(4.0))
+                                    .child(mark)
+                                    .children(name),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(2.0))
+                                    .text_size(px(10.0))
+                                    .text_color(p.ink(3).solid())
+                                    .truncate()
+                                    .child(SharedString::from(el_summary)),
+                            )
+                    } else {
+                        row_face(mark, name)
+                    };
                     let card_hover = HoverCard::new(
                         ElementId::Name(format!("se-isles-hc-{isl_id}-{g_idx}-{el_id}").into()),
                         card_inner,
@@ -2151,18 +1795,45 @@ impl ElementOverview {
                         )
                         .child(card_hover)
                         .into_any_element();
-                    children.push(card);
+                    cards.push(card);
                 }
             }
+            if !cards.is_empty() {
+                // Placed as the cards were: inside the island's border.
+                children.push(
+                    layer::Layer(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .children(cards)
+                            .into_any_element(),
+                    )
+                    .into_any_element(),
+                );
+            }
 
-            if model.total_elements == 0 {
+            // r1206 FH: one line, and only where the box holds it.
+            if model.total_elements == 0
+                && legend::empty_fits(
+                    box_w.max(64.0),
+                    box_h.max(36.0),
+                    empty_w,
+                    legend_h,
+                    empty_line,
+                )
+            {
                 children.push(
                     div()
-                        .mt(px(6.0))
-                        .px(px(6.0))
-                        .text_size(px(11.0))
+                        .debug_selector({
+                            let isl_id = isl_id.clone();
+                            move || format!("se-cat-empty-{isl_id}")
+                        })
+                        .mt(px(legend::EMPTY_TOP))
+                        .px(px(legend::PAD_X))
+                        .text_size(px(legend::EMPTY_SIZE))
                         .text_color(p.ink(3).solid())
-                        .child(t(cx, k_empty::CATEGORY_NO_ELEMENTS))
+                        .whitespace_nowrap()
+                        .child(empty_text.clone())
                         .into_any_element(),
                 );
             }
@@ -2170,6 +1841,10 @@ impl ElementOverview {
             let target_level_drop = model.creation_level_id.clone();
             let island_box = div()
                 .id(ElementId::Name(format!("se-category-box-{isl_id}").into()))
+                .debug_selector({
+                    let isl_id = isl_id.clone();
+                    move || format!("se-category-box-{isl_id}")
+                })
                 .absolute()
                 .left(px(box_x))
                 .top(px(box_y))
@@ -2190,9 +1865,7 @@ impl ElementOverview {
                 .on_drop(
                     cx.listener(move |this, drag: &ElementCarryDrag, window, cx| {
                         this.drop_island_id = None;
-                        if drag.mode == ElementLayoutMode::Isles
-                            && let Some(onto_level) = target_level_drop.as_deref()
-                        {
+                        if let Some(onto_level) = target_level_drop.as_deref() {
                             let attach = window.modifiers().alt;
                             let _ = this.drop_element_onto_island(
                                 &drag.element_id,
@@ -2211,204 +1884,72 @@ impl ElementOverview {
         out
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn render_relate_cells(
-        &self,
-        weights: &HashMap<String, f32>,
-        neighbourhood: &Option<HashSet<String>>,
-        dimmed: &Option<HashSet<String>>,
-        hidden: &Option<HashSet<String>>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> (Vec<AnyElement>, Vec<Bounds<Pixels>>) {
-        let p = Theme::of(window, cx).palette;
-        let fallback = &self.cached_isle_starts;
-        let mut out = Vec::with_capacity(self.elements.len());
-        let mut bounds = Vec::with_capacity(self.elements.len());
-
-        for element in &self.elements {
-            if hidden.as_ref().is_some_and(|set| set.contains(&element.id)) {
-                continue;
-            }
-            let Some(pos) = self
-                .relate_live
-                .get(&element.id)
-                .or_else(|| fallback.get(&element.id))
-                .copied()
-            else {
-                continue;
-            };
-            let show_name = self.relate_name_shown(&element.id, neighbourhood);
-            let (hw, hh) = self.relate_card_half(element, show_name);
-            let sx = pos.x_f32() * self.zoom + self.pan.x;
-            let sy = pos.y_f32() * self.zoom + self.pan.y;
-            let cell_w = ((hw as f32) * 2.0 * self.zoom).max(24.0);
-            let cell_h = ((hh as f32) * 2.0 * self.zoom).max(20.0);
-
-            let card = Bounds::new(
-                point(px(sx - cell_w * 0.5), px(sy - cell_h * 0.5)),
-                size(px(cell_w), px(cell_h)),
-            );
-            bounds.push(card);
-
-            let cat_color = self.element_color(element).unwrap_or_else(|| p.ink(2));
-            let is_focused = self.isle_focus.as_deref() == Some(element.id.as_str());
-
-            let is_neighbour = neighbourhood
-                .as_ref()
-                .is_some_and(|set| set.contains(&element.id));
-            let is_dim =
-                !is_focused && dimmed.as_ref().is_some_and(|set| set.contains(&element.id));
-            let is_pinned = element.relation_pin.is_some();
-            let weight = weights.get(&element.id).copied().unwrap_or(0.0);
-
-            let el_id = element.id.clone();
-            let el_name = relations::card_name(&element.name);
-            let el_id_for_label = el_id.clone();
-            let drag_payload = ElementCarryDrag {
-                element_id: el_id.clone(),
-                element_name: el_name.clone(),
-                color: Some(cat_color),
-                from_island_id: element.home_island_id.clone(),
-                mode: ElementLayoutMode::Relate,
-                origin_world: pos,
-            };
-
-            let is_origin = self.relation_source.as_deref() == Some(element.id.as_str());
-            let border_c = if is_origin {
-                p.accent.solid()
-            } else if is_focused {
-                cat_color.solid()
-            } else if is_pinned || is_neighbour {
-                cat_color.alpha(0.65)
-            } else {
-                cat_color.alpha(0.28)
-            };
-
-            let mark_id = format!("se-relate-mark-{el_id}");
-            let hover_id = el_id.clone();
-            let hover_title = el_name.clone();
-            let hover_summary = element.summary.clone();
-            let hover_kind = element.sand_kind;
-            let hover_mentions = self
-                .cooccurrences
-                .mentions
-                .get(&el_id)
-                .copied()
-                .unwrap_or(0);
-            let hover_cat: SharedString = self
-                .island_models
-                .iter()
-                .find(|m| m.island_id == element.home_island_id && !m.is_uncategorized)
-                .map(|m| SharedString::from(m.title.clone()))
-                .unwrap_or_else(|| t(cx, k_se::UNCATEGORIZED));
-            let cell_inner = div()
-                .size_full()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_center()
-                .gap(px(4.0))
-                .child(
-                    KindMark::new(ElementId::Name(mark_id.into()), element.sand_kind)
-                        .color(cat_color)
-                        .scale((9.0 + weight * 4.0) / 14.0),
-                )
-                .when(show_name, |d| {
-                    d.child(
-                        div()
-                            .id(SharedString::from(format!(
-                                "se-relate-name-{el_id_for_label}"
-                            )))
-                            .debug_selector(move || format!("se-relate-name-{el_id_for_label}"))
-                            .font_family(dr_ui::fonts::SANS)
-                            .font_weight(dr_ui::fonts::weight::REGULAR)
-                            .text_size(px(11.5))
-                            .text_color(p.ink(1).solid())
-                            .truncate()
-                            .child(SharedString::from(el_name.clone())),
-                    )
-                });
-            let cell_hover = HoverCard::new(
-                ElementId::Name(format!("se-relate-hc-{el_id}").into()),
-                cell_inner,
-                move |_, cx| {
-                    let mut body = CardBody::new(
-                        ElementId::Name(format!("se-relate-hc-body-{hover_title}").into()),
-                        hover_title.clone(),
-                    )
-                    .mark(hover_kind, Some(cat_color))
-                    .meta(hover_cat.clone());
-                    if hover_mentions > 0 {
-                        body = body.count(tf(
-                            cx,
-                            keys::super_element::isles::island::MENTIONS,
-                            &[("count", &hover_mentions)],
-                        ));
-                    }
-                    if !hover_summary.trim().is_empty() {
-                        body = body.summary(hover_summary.clone());
-                    }
-                    body.into_any_element()
-                },
-            );
-            let cell = div()
-                .id(ElementId::Name(format!("se-relate-card-{el_id}").into()))
-                .debug_selector({
-                    let id = el_id.clone();
-                    move || format!("se-relate-card-{id}")
-                })
-                .role(gpui::Role::Button)
-                .aria_label(SharedString::from(el_name))
-                .absolute()
-                .left(card.origin.x)
-                .top(card.origin.y)
-                .w(card.size.width)
-                .h(card.size.height)
-                .px(px(6.0))
-                .rounded(px(radius::SM))
-                .when(is_origin, |d| d.border_2())
-                .when(!is_origin, |d| d.border_1())
-                .border_color(border_c)
-                .bg(if is_focused || is_origin {
-                    cat_color.alpha(0.16)
-                } else {
-                    p.paper.alpha(0.90)
-                })
-                .when(is_dim, |d| d.opacity(0.32))
-                .cursor_pointer()
-                .on_hover(cx.listener(move |this, over: &bool, _, cx| {
-                    if *over {
-                        if this.hovered_element.as_deref() != Some(hover_id.as_str()) {
-                            this.hovered_element = Some(hover_id.clone());
-                            cx.notify();
-                        }
-                    } else if this.hovered_element.as_deref() == Some(hover_id.as_str()) {
-                        this.hovered_element = None;
-                        cx.notify();
-                    }
-                }))
-                .on_drag(drag_payload, |drag, _, _, cx| cx.new(|_| drag.clone()))
-                .on_click(
-                    cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
-                        cx.stop_propagation();
-                        this.click_entity("entry", &el_id, event.modifiers().shift, window, cx);
-                    }),
-                )
-                .child(cell_hover)
-                .into_any_element();
-            out.push(cell);
+    /// The relation curves the canvas draws, in `ink`: worked out again
+    /// only when the relations, the hidden kinds, the entries on the
+    /// canvas, the cards' places or the ink changed (r1206 P2).
+    pub fn relation_curves(&self, ink: Rgb) -> Rc<[RelationCurve]> {
+        let mut cache = self.relation_curves.borrow_mut();
+        if let Some(known) = cache.as_ref()
+            && known.relations == self.relations_generation
+            && known.centers == self.centers_generation
+            && known.ink == ink
+        {
+            return known.curves.clone();
         }
+        let curves: Rc<[RelationCurve]> = self.build_relation_curves(ink).into();
+        *cache = Some(RelationCurves {
+            relations: self.relations_generation,
+            centers: self.centers_generation,
+            ink,
+            curves: curves.clone(),
+        });
+        curves
+    }
 
-        (out, bounds)
+    /// The 「正文同段」 curves of `pairs` in the world, at the cards'
+    /// places now: worked out again only when either changed (r1206 P2).
+    fn sand_curves(&self, pairs: &Rc<[IslePair]>) -> Rc<[SandCurve]> {
+        let mut cache = self.sand_curves.borrow_mut();
+        if let Some(known) = cache.as_ref()
+            && Rc::ptr_eq(&known.pairs, pairs)
+            && known.centers == self.centers_generation
+        {
+            return known.curves.clone();
+        }
+        let most = pairs.iter().map(|sp| sp.count).max().unwrap_or(1).max(1);
+        let curves: Rc<[SandCurve]> = pairs
+            .iter()
+            .enumerate()
+            .filter_map(|(at, pair)| {
+                let a = self.element_centers.get(&pair.a)?;
+                let b = self.element_centers.get(&pair.b)?;
+                let ((x0, y0), (x2, y2)) = ((a.x, a.y), (b.x, b.y));
+                let dx = x2 - x0;
+                let dy = y2 - y0;
+                let raw_strength = ((pair.count as f32) / (most as f32)).clamp(0.0, 1.0);
+                let bucket = ((raw_strength * ((SAND_BUCKETS - 1) as f32)).round() as usize)
+                    .min(SAND_BUCKETS - 1);
+                Some(SandCurve {
+                    from: (x0, y0),
+                    ctrl: ((x0 + x2) * 0.5 - dy * 0.08, (y0 + y2) * 0.5 + dx * 0.08),
+                    to: (x2, y2),
+                    pair: at,
+                    bucket,
+                })
+            })
+            .collect();
+        *cache = Some(SandCurves {
+            pairs: pairs.clone(),
+            centers: self.centers_generation,
+            curves: curves.clone(),
+        });
+        curves
     }
 
     fn render_lines_canvas(
         &self,
         sand_pairs: Rc<[IslePair]>,
-        relate_edges: Rc<[RelateEdgeView]>,
-        neighbourhood: Option<HashSet<String>>,
-        isolated: bool,
+        curves: Rc<[RelationCurve]>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Canvas<()> {
@@ -2416,32 +1957,15 @@ impl ElementOverview {
         let sand_color = p.ink(3).solid();
         let zoom = self.zoom;
         let pan = self.pan;
-        let mode = self.layout_mode;
-        let centers: HashMap<String, (f32, f32)> = match mode {
-            ElementLayoutMode::Isles => self
-                .element_centers
-                .iter()
-                .map(|(id, c)| (id.clone(), (c.x, c.y)))
-                .collect(),
-            ElementLayoutMode::Relate => self
-                .relate_live
-                .iter()
-                .map(|(id, pt)| (id.clone(), (pt.x_f32(), pt.y_f32())))
-                .collect(),
-        };
+        let sand = self.sand_curves(&sand_pairs);
         let active_id = self
             .isle_focus
             .clone()
             .or_else(|| self.hovered_element.clone());
-        let selected_edge_id = self.selected_edge_id.clone();
-        let hovered_edge_id = self.hovered_relation_edge.clone();
-        let painted_arrows = self.painted_relation_arrows.clone();
 
         canvas(
             move |_, _, _| {},
             move |bounds, _, window, _| {
-                let mut painted_arrows = painted_arrows.borrow_mut();
-                painted_arrows.clear();
                 let origin = bounds.origin;
                 let min_sx = f32::from(origin.x) - 16.0;
                 let min_sy = f32::from(origin.y) - 16.0;
@@ -2453,58 +1977,42 @@ impl ElementOverview {
                         origin.y + px(wy * zoom + pan.y),
                     )
                 };
-
-                // 1. Prose shared-paragraph sand lines (`正文同段`), batched into quantized
-                //    `(strength_bucket, touches_active)` strokes to avoid per-pair tessellation.
-                const SAND_BUCKETS: usize = 16;
-                let most = sand_pairs
-                    .iter()
-                    .map(|sp| sp.count)
-                    .max()
-                    .unwrap_or(1)
-                    .max(1);
-                let has_active = active_id.is_some();
-                let mut sand_batches: [Option<(PathBuilder, f32)>; SAND_BUCKETS * 2] =
-                    std::array::from_fn(|_| None);
-
-                for pair in sand_pairs.iter() {
-                    if isolated
-                        && let Some(vis) = &neighbourhood
-                        && (!vis.contains(&pair.a) || !vis.contains(&pair.b))
-                    {
-                        continue;
-                    }
-                    let Some(&(x0, y0)) = centers.get(&pair.a) else {
-                        continue;
-                    };
-                    let Some(&(x2, y2)) = centers.get(&pair.b) else {
-                        continue;
-                    };
-                    let dx = x2 - x0;
-                    let dy = y2 - y0;
-                    let cx_pt = (x0 + x2) * 0.5 - dy * 0.08;
-                    let cy_pt = (y0 + y2) * 0.5 + dx * 0.08;
-                    let p0 = to_screen(x0, y0);
-                    let p2 = to_screen(x2, y2);
-                    let ctrl = to_screen(cx_pt, cy_pt);
+                let off_screen = |p0: Point<Pixels>, ctrl: Point<Pixels>, p2: Point<Pixels>| {
                     let p_min_x = f32::from(p0.x).min(f32::from(p2.x)).min(f32::from(ctrl.x));
                     let p_max_x = f32::from(p0.x).max(f32::from(p2.x)).max(f32::from(ctrl.x));
                     let p_min_y = f32::from(p0.y).min(f32::from(p2.y)).min(f32::from(ctrl.y));
                     let p_max_y = f32::from(p0.y).max(f32::from(p2.y)).max(f32::from(ctrl.y));
-                    if p_max_x < min_sx || p_min_x > max_sx || p_max_y < min_sy || p_min_y > max_sy
-                    {
+                    p_max_x < min_sx || p_min_x > max_sx || p_max_y < min_sy || p_min_y > max_sy
+                };
+
+                // 1. Prose shared-paragraph sand lines (`正文同段`), batched into quantized
+                //    `(strength_bucket, touches_active)` strokes to avoid per-pair tessellation.
+                //    r1206 P2: the curves in sight and their strokes first, so that each
+                //    stroke is made with room for all its pieces.
+                let has_active = active_id.is_some();
+                let mut in_sight = Vec::with_capacity(sand.len());
+                let mut room = [0usize; SAND_BUCKETS * 2];
+                for curve in sand.iter() {
+                    let p0 = to_screen(curve.from.0, curve.from.1);
+                    let p2 = to_screen(curve.to.0, curve.to.1);
+                    let ctrl = to_screen(curve.ctrl.0, curve.ctrl.1);
+                    if off_screen(p0, ctrl, p2) {
                         continue;
                     }
-
-                    let raw_strength = ((pair.count as f32) / (most as f32)).clamp(0.0, 1.0);
-                    let q_idx = ((raw_strength * ((SAND_BUCKETS - 1) as f32)).round() as usize)
-                        .min(SAND_BUCKETS - 1);
-                    let strength = (q_idx as f32) / ((SAND_BUCKETS - 1) as f32);
-                    let touches = active_id
-                        .as_deref()
-                        .is_some_and(|aid| pair.a == aid || pair.b == aid);
-                    let slot = q_idx * 2 + usize::from(touches);
+                    let touches = active_id.as_deref().is_some_and(|aid| {
+                        let pair = &sand_pairs[curve.pair];
+                        pair.a == aid || pair.b == aid
+                    });
+                    let slot = curve.bucket * 2 + usize::from(touches);
+                    room[slot] += strokes::pieces(p0, ctrl, p2);
+                    in_sight.push((slot, p0, ctrl, p2));
+                }
+                let mut sand_batches: [Option<(strokes::Strokes, f32)>; SAND_BUCKETS * 2] =
+                    std::array::from_fn(|_| None);
+                for (slot, p0, ctrl, p2) in in_sight {
                     let (builder, _) = sand_batches[slot].get_or_insert_with(|| {
+                        let strength = ((slot / 2) as f32) / ((SAND_BUCKETS - 1) as f32);
+                        let touches = slot % 2 == 1;
                         let mut alpha = 0.18 + strength * 0.42;
                         if has_active {
                             alpha = if touches {
@@ -2514,28 +2022,24 @@ impl ElementOverview {
                             };
                         }
                         let stroke_w = (1.2 + strength * 2.0).clamp(1.0, 3.2);
-                        (PathBuilder::stroke(px(stroke_w)), alpha)
+                        (strokes::Strokes::with_room(px(stroke_w), room[slot]), alpha)
                     });
-                    builder.move_to(p0);
-                    builder.curve_to(p2, ctrl);
+                    builder.curve(p0, ctrl, p2);
                 }
 
                 for (builder, alpha) in sand_batches.into_iter().flatten() {
-                    if let Ok(path) = builder.build() {
+                    if let Some(path) = builder.into_path() {
                         window.paint_path(path, sand_color.alpha(alpha));
                     }
                 }
 
-                // 2. Canonical relation arcs
-                for edge in relate_edges.iter() {
-                    let is_selected = hovered_edge_id.as_deref() == Some(edge.id.as_str())
-                        || selected_edge_id.as_deref() == Some(edge.id.as_str())
-                        || active_id
-                            .as_deref()
-                            .is_some_and(|aid| edge.from_id == aid || edge.to_id == aid);
-                    if isolated && active_id.is_some() && !is_selected {
-                        continue;
-                    }
+                // 2. Canonical relation arcs, each its own path: drawn as
+                //    one, overlapping arcs came out a few levels different
+                //    where they cross (r1206 P2 tried it).
+                for edge in curves.iter() {
+                    let is_selected = active_id
+                        .as_deref()
+                        .is_some_and(|aid| edge.from_id == aid || edge.to_id == aid);
                     let alpha = if is_selected {
                         0.96
                     } else if active_id.is_some() {
@@ -2544,33 +2048,47 @@ impl ElementOverview {
                         0.80
                     };
                     let stroke_w = if is_selected { 2.2 } else { 1.5 };
-                    let mut builder = PathBuilder::stroke(px(stroke_w));
-                    builder.move_to(to_screen(edge.p0.x_f32(), edge.p0.y_f32()));
-                    builder.curve_to(
-                        to_screen(edge.p2.x_f32(), edge.p2.y_f32()),
-                        to_screen(edge.ctrl.x_f32(), edge.ctrl.y_f32()),
-                    );
-                    if let Ok(path) = builder.build() {
+                    let from = to_screen(edge.p0.x_f32(), edge.p0.y_f32());
+                    let ctrl = to_screen(edge.ctrl.x_f32(), edge.ctrl.y_f32());
+                    let to = to_screen(edge.p2.x_f32(), edge.p2.y_f32());
+                    let mut builder =
+                        strokes::Strokes::with_room(px(stroke_w), strokes::pieces(from, ctrl, to));
+                    builder.curve(from, ctrl, to);
+                    if let Some(path) = builder.into_path() {
                         window.paint_path(path, edge.color.alpha(alpha));
-                    }
-                    if mode == ElementLayoutMode::Relate
-                        && let Some(arrow) = edge.arrow(|p| to_screen(p.x_f32(), p.y_f32()), zoom)
-                    {
-                        let mut head = PathBuilder::fill();
-                        head.move_to(arrow.tip);
-                        head.line_to(arrow.wings[0]);
-                        head.line_to(arrow.wings[1]);
-                        head.close();
-                        if let Ok(path) = head.build() {
-                            window.paint_path(path, edge.color.alpha(alpha));
-                            painted_arrows.push(arrow);
-                        }
                     }
                 }
             },
         )
         .size_full()
     }
+}
+
+/// A card's face when it shows no summary (r1206 P2): one box holding the
+/// kind mark and (but at [`IslesLod::Far`]) the name after it, in a row
+/// halfway down. It was a column centring that row over the summary
+/// ([`IslesLod::Near`]); with no summary the column held the row alone, one
+/// box more for each of the three hundred cards a heavy book shows, laid
+/// out and painted every frame of a pan or a zoom, for the same places.
+/// The size of a card's name at `zoom`: `11.5 × zoom` within 10–14, to the
+/// nearest half pixel (r1206 P2). Each wheel step of a zoom made every name
+/// a size never laid out before, so the frames of a zoom with names in
+/// sight laid them all out and drew their glyphs afresh; in half-pixel
+/// steps the sizes come round again (a heavy book's zoom p95 8.6 → 7.6 ms).
+fn card_name_size(zoom: f32) -> f32 {
+    ((11.5 * zoom).clamp(10.0, 14.0) * 2.0).round() / 2.0
+}
+
+fn row_face(mark: impl IntoElement, name: Option<gpui::Div>) -> gpui::Div {
+    div()
+        .size_full()
+        .overflow_hidden()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(4.0))
+        .child(mark)
+        .children(name)
 }
 
 impl Render for ElementOverview {
@@ -2587,55 +2105,17 @@ impl Render for ElementOverview {
                 .map(|e| e.id.clone())
                 .collect()
         });
-        let hidden: Option<HashSet<String>> =
-            (self.isolated && neighbourhood.is_some()).then(|| {
-                let nb = neighbourhood.as_ref().unwrap();
-                self.elements
-                    .iter()
-                    .filter(|e| !nb.contains(&e.id))
-                    .map(|e| e.id.clone())
-                    .collect()
-            });
-
         let sand_pairs = self.active_sand_pairs_rc();
-        let relate_edges: Rc<[RelateEdgeView]> = self.build_relate_edges(p.ink(2)).into();
-        let (world_items, card_bounds) = match self.layout_mode {
-            ElementLayoutMode::Isles => (
-                self.render_isles_canvas(
-                    lod,
-                    &self.cached_mark_weights,
-                    &neighbourhood,
-                    &dimmed,
-                    &hidden,
-                    window,
-                    cx,
-                ),
-                Vec::new(),
-            ),
-            ElementLayoutMode::Relate => self.render_relate_cells(
-                &self.cached_mark_weights,
-                &neighbourhood,
-                &dimmed,
-                &hidden,
-                window,
-                cx,
-            ),
-        };
-        let role_badges = if self.layout_mode == ElementLayoutMode::Relate {
-            self.render_relate_role_labels(&relate_edges, &card_bounds, window, cx)
-        } else {
-            Vec::new()
-        };
-        let hit_edges = relate_edges.clone();
-
-        let lines_canvas = self.render_lines_canvas(
-            sand_pairs,
-            relate_edges,
-            neighbourhood,
-            self.isolated,
+        let curves = self.relation_curves(p.ink(2));
+        let world_items = self.render_isles_canvas(
+            lod,
+            &self.cached_mark_weights,
+            &neighbourhood,
+            &dimmed,
             window,
             cx,
         );
+        let lines_canvas = self.render_lines_canvas(sand_pairs, curves, window, cx);
 
         let legend = self.render_legend(window, cx);
         let island = self.render_floating_island(window, cx);
@@ -2714,23 +2194,16 @@ impl Render for ElementOverview {
             .overflow_hidden()
             .bg(p.paper.solid())
             .on_drag_move::<ElementCarryDrag>(cx.listener(Self::on_drag_move))
-            .on_drag_move::<SheetResizeDrag>(cx.listener(Self::on_sheet_resize_move))
             .on_drop(cx.listener(|this, drag: &IslandCarryDrag, window, cx| {
                 this.on_island_drop(drag, window, cx);
             }))
-            .on_drop(cx.listener(|this, drag: &ElementCarryDrag, _window, cx| {
+            .on_drop(cx.listener(|this, _: &ElementCarryDrag, _window, cx| {
                 this.drop_island_id = None;
-                this.active_drag_sim = None;
-                if drag.mode == ElementLayoutMode::Relate
-                    && let Some(pos) = this.relate_live.get(&drag.element_id).copied()
-                {
-                    this.pin_element_in_relate(&drag.element_id, pos, cx);
-                }
+                cx.notify();
             }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, _window, cx| {
-                    this.selected_edge_id = None;
                     this.pan_drag = Some((event.position, this.pan));
                     cx.notify();
                 }),
@@ -2748,23 +2221,11 @@ impl Render for ElementOverview {
                             this.persist_overview_memory(cx);
                         }
                     }
-                    if this.layout_mode == ElementLayoutMode::Relate {
-                        this.point_relation_edge(event.position, &hit_edges, &card_bounds, cx);
-                    }
                 }),
             )
             .on_hover(cx.listener(|this, over: &bool, _, cx| {
-                if !*over {
-                    let mut changed = false;
-                    if this.hovered_relation_edge.take().is_some() {
-                        changed = true;
-                    }
-                    if this.hovered_element.take().is_some() {
-                        changed = true;
-                    }
-                    if changed {
-                        cx.notify();
-                    }
+                if !*over && this.hovered_element.take().is_some() {
+                    cx.notify();
                 }
             }))
             .on_mouse_up(
@@ -2796,7 +2257,6 @@ impl Render for ElementOverview {
             }))
             .child(div().absolute().inset_0().child(bounds_probe))
             .child(div().absolute().inset_0().child(lines_canvas))
-            .children(role_badges)
             .children(world_items)
             .when(self.island_models.is_empty(), |el| {
                 el.child(
@@ -2814,6 +2274,214 @@ impl Render for ElementOverview {
             .child(legend)
             .children(relation_banner)
             .children(island)
+            .child(self.peek.clone())
             .children(relation_composer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dr_ui::components::HoverCard;
+    use gpui::{
+        AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render,
+        Styled as _, TestAppContext, Window, div, px,
+    };
+
+    use super::{card_name_size, layer::Layer, row_face};
+
+    /// r1206 P2: a card's name takes its size in half-pixel steps, so that a
+    /// zoom (each wheel step ×1.036) lands on a size already laid out more
+    /// often; it stays within a quarter pixel of `11.5 × zoom` and inside
+    /// 10–14 as before.
+    #[test]
+    fn a_name_is_sized_in_half_pixel_steps() {
+        for step in 0..=400 {
+            let zoom = 0.4 + step as f32 * 0.004;
+            let size = card_name_size(zoom);
+            let exact = (11.5 * zoom).clamp(10.0, 14.0);
+            assert_eq!((size * 2.0).fract(), 0.0, "zoom {zoom}: {size}");
+            assert!(
+                (size - exact).abs() <= 0.25,
+                "zoom {zoom}: {size} for {exact}"
+            );
+            assert!((10.0..=14.0).contains(&size), "zoom {zoom}: {size}");
+        }
+    }
+
+    /// Two islands as `render_isles_canvas` builds them, the cards straight
+    /// in the island's box and in their layer.
+    struct Islands;
+
+    impl Render for Islands {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let cards = |tag: &'static str| {
+                [(3.0, 30.0), (93.0, 30.0), (3.0, 64.0)]
+                    .into_iter()
+                    .enumerate()
+                    .map(move |(n, (left, top))| {
+                        div()
+                            .debug_selector(move || format!("{tag}-{n}"))
+                            .absolute()
+                            .left(px(left))
+                            .top(px(top))
+                            .w(px(84.0))
+                            .h(px(28.0))
+                            .border_1()
+                            .into_any_element()
+                    })
+            };
+            let island = |left: f32| {
+                div()
+                    .absolute()
+                    .left(px(left))
+                    .top(px(12.0))
+                    .w(px(190.0))
+                    .h(px(110.0))
+                    .border_1()
+                    .child(div().px(px(6.0)).py(px(2.0)).child("岛"))
+            };
+            div()
+                .size_full()
+                .relative()
+                .child(island(0.0).children(cards("before")))
+                .child(
+                    island(300.0).child(Layer(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .children(cards("after"))
+                            .into_any_element(),
+                    )),
+                )
+        }
+    }
+
+    #[gpui::test]
+    fn cards_in_their_layer_sit_where_they_did(cx: &mut TestAppContext) {
+        let (_, vcx) = cx.add_window_view(|_, _| Islands);
+        vcx.run_until_parked();
+        for (was, is) in [
+            ("before-0", "after-0"),
+            ("before-1", "after-1"),
+            ("before-2", "after-2"),
+        ] {
+            let before = vcx.debug_bounds(was).expect("drawn");
+            let after = vcx.debug_bounds(is).expect("drawn");
+            assert_eq!(before.size, after.size, "{is}");
+            assert_eq!(before.origin.y, after.origin.y, "{is}");
+            assert_eq!(before.origin.x + px(300.0), after.origin.x, "{is}");
+        }
+    }
+
+    /// A card's face with no summary as it was before r1206 P2: a column
+    /// centring a row that holds the mark and (but at Far) the name.
+    fn as_before(mark: AnyElement, name: Option<gpui::Div>) -> gpui::Div {
+        div()
+            .size_full()
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .justify_center()
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(mark)
+                    .children(name),
+            )
+    }
+
+    /// Two island cards framed as `render_isles_canvas` frames them, one
+    /// with each face; a box the mark's size stands in for the mark (a
+    /// mark takes its slot's room: `dr-ui`'s `tests/kind_mark.rs`).
+    struct Cards {
+        cell_h: f32,
+        slot: f32,
+        /// The name's text size, or none (Far: the mark alone).
+        named: Option<f32>,
+    }
+
+    impl Render for Cards {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (cell_h, slot, named) = (self.cell_h, self.slot, self.named);
+            let mark = move |tag: &'static str| {
+                div()
+                    .debug_selector(move || tag.into())
+                    .size(px(slot))
+                    .flex_none()
+                    .into_any_element()
+            };
+            // Long enough to be cut on every card.
+            let name = move |tag: &'static str| {
+                named.map(|size| {
+                    div()
+                        .debug_selector(move || tag.into())
+                        .text_size(px(size))
+                        .truncate()
+                        .child("一个很长很长很长很长的名字")
+                })
+            };
+            let card = move |tag: &'static str, face: gpui::Div, left: f32| {
+                div()
+                    .absolute()
+                    .left(px(left))
+                    .top(px(10.0))
+                    .w(px(84.0))
+                    .h(px(cell_h))
+                    .px(px(5.0))
+                    .py(px(3.0))
+                    .rounded(px(dr_ui::tokens::radius::SM))
+                    .border_1()
+                    .overflow_hidden()
+                    .child(HoverCard::new(tag, face, |_, _| div().into_any_element()))
+            };
+            div()
+                .size_full()
+                .relative()
+                .child(card(
+                    "before",
+                    as_before(mark("before-mark"), name("before-name")),
+                    0.0,
+                ))
+                .child(card(
+                    "after",
+                    row_face(mark("after-mark"), name("after-name")),
+                    200.0,
+                ))
+        }
+    }
+
+    #[gpui::test]
+    fn a_card_holds_its_mark_and_name_where_the_column_did(cx: &mut TestAppContext) {
+        // Cards from the smallest (18px at the least zoom) to Near's, marks
+        // from the faintest (7px) to the heaviest (15px), taller than the
+        // face on the smallest cards; names from Mid's least size to its
+        // greatest, and none (Far).
+        for cell_h in [18.0, 20.0, 25.0, 31.5, 50.0, 63.0] {
+            for slot in [7.0, 11.0, 12.0, 15.0] {
+                for named in [None, Some(10.0), Some(11.5), Some(14.0)] {
+                    let (_, vcx) = cx.add_window_view(move |_, _| Cards {
+                        cell_h,
+                        slot,
+                        named,
+                    });
+                    vcx.run_until_parked();
+                    let at = format!("{cell_h} / {slot} / {named:?}");
+                    let mut pairs = vec![("before-mark", "after-mark")];
+                    if named.is_some() {
+                        pairs.push(("before-name", "after-name"));
+                    }
+                    for (was, is) in pairs {
+                        let before = vcx.debug_bounds(was).expect("drawn");
+                        let after = vcx.debug_bounds(is).expect("drawn");
+                        assert_eq!(before.size, after.size, "{is}: {at}");
+                        assert_eq!(before.origin.y, after.origin.y, "{is}: {at}");
+                        assert_eq!(before.origin.x + px(200.0), after.origin.x, "{is}: {at}");
+                    }
+                }
+            }
+        }
     }
 }

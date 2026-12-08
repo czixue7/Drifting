@@ -70,6 +70,17 @@
     "table_delete_col": "Spalte löschen",
     "table_delete_row": "Zeile löschen"
   },
+  "entryPage": {
+    "weekday": {
+      "sunday": "Sonntag",
+      "monday": "Montag",
+      "tuesday": "Dienstag",
+      "wednesday": "Mittwoch",
+      "thursday": "Donnerstag",
+      "friday": "Freitag",
+      "saturday": "Samstag"
+    }
+  },
   "entrySnapshot": {
     "empty": "Noch keine Momentaufnahmen",
     "save": "Momentaufnahme speichern",
@@ -125,7 +136,7 @@
           "membership_target_trashed": "Zugehörigkeiten zu gelöschten Handlungssträngen blieben erhalten; wird der Strang wiederhergestellt, kommen die Kapitel mit",
           "multiple_primary_memberships": "Wo es mehrere Haupthandlungsstränge gab, blieb wie in Version 0.1 der letzte; die anderen bleiben Handlungsstränge",
           "orphan_history_source": "Momentaufnahmen von endgültig Gelöschtem wurden übersprungen",
-          "pin_binding_missing_idea": "Zeitmarken, deren Idee fehlt oder in „Kürzlich gelöscht“ liegt, blieben erhalten, aber ungebunden",
+          "pin_binding_missing_idea": "Skalenmarkierungen, deren Idee fehlt oder in „Kürzlich gelöscht“ liegt, blieben erhalten, aber ungebunden",
           "plot_grid_position_key_regenerated": "Defekte Positionsschlüssel im Handlungsplaner wurden in der Reihenfolge von Version 0.1 neu erzeugt",
           "source_tree_cycle": "Gruppen und Materialordner, die sich gegenseitig übergeordnet waren, wurden beim Element mit der kleinsten ID getrennt und auf die oberste Ebene gesetzt",
           "source_tree_missing_parent": "Gruppen und Materialordner, deren übergeordnetes Element fehlt, kamen auf die oberste Ebene, wie in Version 0.1",
@@ -140,8 +151,6 @@
           "writing_day_invalid": "Schreibtage, deren Datum oder Gerät nicht lesbar war, hatten keinen Platz und wurden nicht übernommen"
         },
         "lossy": {
-          "act_binding_kept_existing_placement": "An einen Akt gebundene Ideen hatten in der Standard-Zeitleiste schon eine Position; sie blieb und wurde nicht durch die Spanne des Akts ersetzt",
-          "act_binding_shared_idea_split": "Eine Idee war an mehrere Akte gebunden: Der früheste Akt behält die Idee, die übrigen bekamen je einen neuen Eintrag gleichen Namens unter „幕“",
           "align_unsupported": "Blocksatz wurde als linksbündig importiert",
           "built_in_relation_type_dropped": "Der eingebaute Typ „Verknüpfung“ wurde nicht importiert",
           "comment_action_dropped": "Aktionen des eingestellten {{product}} an Kommentaren (annehmen / ablehnen) werden nicht mehr importiert",
@@ -464,7 +473,7 @@
     "readProjectFailed": "Dieses Projekt konnte nicht gelesen werden.",
     "saveFailed": "Speichern als Vorlage fehlgeschlagen. Bitte erneut versuchen.",
     "structure": "Struktur",
-    "timePins": "Zeitmarken"
+    "timePins": "Skalenmarkierungen"
   },
   "relationGraph": {
     "create": "Erstellen",
@@ -474,6 +483,9 @@
   },
   "settings": {
     "appearance": {
+      "interface_density": "Dichte der Oberfläche",
+      "interface_density_dense": "Dichter",
+      "interface_density_standard": "Standard",
       "reduce_motion": "Animationen ausschalten"
     },
     "editor": {
@@ -487,6 +499,9 @@
         "focusLeftSidebar": {
           "desc": "Die linke Seitenleiste mit den Pfeiltasten durchgehen; erneut drücken oder Esc, um zur Seite zurückzukehren",
           "label": "In die linke Seitenleiste"
+        },
+        "newPage": {
+          "desc": "Öffnet die Seite „Neu“"
         }
       }
     },
@@ -546,6 +561,7 @@
     "project_facts": "Projektangaben",
     "search_hint": "Suchbegriff für das gesamte Projekt eingeben",
     "search_placeholder": "Titel, Text, Felder und Dateien durchsuchen…",
+    "single_column": "Zurück zu einer Spalte",
     "swap_split": "Geteilte Bereiche tauschen",
     "templates_plain": "Vorlagen",
     "toggle_comment_marks": "Kommentarmarkierungen anzeigen",
@@ -719,12 +735,13 @@
     "bookView": "Buchansicht",
     "changeTemplate": "Vorlage wechseln",
     "childrenEntries": "Einträge darunter",
-    "collapseTimeline": "Handlungsstrang-Zeitleiste einklappen",
+    "collapseTimeline": "Untere Leiste einklappen",
+    "compact": "Kompakt",
     "editTemplate": "Vorlage bearbeiten",
     "entries": "Einträge",
     "entryUntemplated": "Eintrag",
     "entry_count": "{{count}} Einträge",
-    "expandTimeline": "Handlungsstrang-Zeitleiste aufklappen",
+    "expandTimeline": "Untere Leiste aufklappen",
     "external_unread": "Ungelesene externe Änderungen",
     "grid": "Raster",
     "hideOutline": "Inhaltsverzeichnis ausblenden",
@@ -744,6 +761,10 @@
     "settings": "Einstellungen",
     "showOutline": "Inhaltsverzeichnis anzeigen",
     "templates": "Vorlagen",
+    "toggleBottomPanel": {
+      "desc": "Zeigt oder verbirgt die untere Leiste",
+      "label": "Untere Leiste umschalten"
+    },
     "trash": "Zu „Zuletzt gelöscht“ verschieben",
     "turnOffLevelBody_one": "{{count}} untergeordneter Eintrag wird nach „Zuletzt gelöscht“ verschoben.",
     "turnOffLevelBody_other": "{{count}} untergeordnete Einträge werden nach „Zuletzt gelöscht“ verschoben.",
@@ -763,37 +784,28 @@
     "views": "Ansichten"
   },
   "v3Timeline": {
-    "actLevelName": "Akte",
-    "addLane": "Spur hinzufügen",
     "bindEntry": "Eintrag verknüpfen",
     "colorValue": "Farbwert",
     "deleteView": "Ansicht löschen",
     "detachEntry": "Eintrag lösen",
     "empty_book_view": "Platziere zuerst mindestens einen Eintrag in dieser Ansicht",
-    "laneActions": "Spuraktionen",
+    "laneNames": "Spurnamen",
     "laneTrack": "Spur {{name}}",
+    "lanesFrom": "Spuren aus",
     "locate_current": "Aktuellen Eintrag finden",
     "members": "{{count}} Mitglieder",
     "moveDown": "Nach unten",
     "moveUp": "Nach oben",
-    "newActTrack": "Neue Aktspur",
     "newEntryInLane": "Neuer Eintrag",
     "newLane": "Neue Spur",
     "newView": "Neue Ansicht",
     "pin_color": "Farbe",
     "placeEntry": "Eintrag platzieren",
-    "placementActions": "Platzierungsaktionen",
     "removeEntry": "Aus Spur entfernen",
-    "removeLane": "Aus Ansicht entfernen",
     "renamePin": "Skalenmarkierung umbenennen",
     "renameView": "Ansicht umbenennen",
     "resize": "Länge anpassen",
     "ruler": "Skalenlineal",
-    "section_create": "Erstellen",
-    "section_existing": "Vorhandene Einträge hinzufügen",
-    "selectLane": "Spur auswählen",
-    "setActTrack": "Als Aktspur verwenden · {{name}}",
-    "unsetActTrack": "Als normale Spur verwenden · {{name}}",
     "view_actions": "Ansichtsaktionen",
     "views": "Ansichten"
   },
@@ -930,7 +942,7 @@
       "closedBody": "Agent befindet sich in der rechten Seitenleiste und kann das ganze Projekt lesen, durchsuchen und bearbeiten. Hier öffnen."
     },
     "create": {
-      "body": "Was dieses Projekt neu anlegen kann, wie seine Projektvorlage es vorsieht."
+      "body": "„+“ öffnet die Seite „Neu“: zuerst einen Eintrag anlegen, dann unter seinem Titel eine Vorlage auswählen."
     },
     "home": {
       "body": "Das Tor bringt dich auf diese Seite zurück; links davon liegen alle Projekte, das Windspiel rechts enthält Benachrichtigungen."
@@ -945,7 +957,8 @@
       "title": "Linke Seitenleiste"
     },
     "timeline": {
-      "body": "Gleitet unter der Seite hervor und ordnet die angehängten Einträge nach Ansicht."
+      "body": "Gleitet unter der Seite hervor und ordnet die angehängten Einträge nach Ansicht.",
+      "title": "Untere Leiste"
     }
   }
 }

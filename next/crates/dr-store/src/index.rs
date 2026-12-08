@@ -9,9 +9,18 @@
 //! diffs that accumulated since the last derivation when it is idle, and
 //! stores the result. The rows and the seq they reflect (`index_state`) are
 //! written in one transaction, and a write never moves a document's index
-//! backwards. When a library opens, every document whose head is beyond its
-//! `indexed_seq` is rebuilt (P0-E found 0.1's caches falling behind the text;
+//! backwards. A document whose holder closed before it derived (or that was
+//! written with no holder) is derived in the background, in the next quiet
+//! moment, while the library stays open (`crate::catch_up`, r1206 IX); when a
+//! library opens, every document whose head is beyond its `indexed_seq` is
+//! caught up the same way (P0-E found 0.1's caches falling behind the text;
 //! this is the cure).
+//!
+//! Every index write announces itself on the library's bus: a
+//! [`crate::LocalChange`] in table `index`, keyed by the document. Readers of
+//! derived data listen for it (dr-workspace's `is_text_index`). When the
+//! background catch-up has finished a run that indexed text, it also
+//! announces [`INDEX_CAUGHT_UP`] once per book.
 //!
 //! Search uses FTS5 with the trigram tokenizer, which needs at least three
 //! characters per query. Chinese searches are often one or two characters
@@ -248,6 +257,17 @@ pub struct DeriveInput<'a> {
 /// for this kind of document".
 pub trait Deriver: Send + Sync {
     fn derive(&self, input: &DeriveInput<'_>) -> Option<DerivedUpdate>;
+
+    /// Whether `doc_id`'s index rows are text its book's readers count
+    /// (words, search, references), as opposed to an always-empty row that
+    /// only records the document was looked at (a book document, the
+    /// documents beside a book, a conversation). The background catch-up
+    /// announces a book ([`INDEX_CAUGHT_UP`]) only for documents that are.
+    /// Every document is, unless the deriver says otherwise.
+    fn holds_text(&self, doc_id: &str) -> bool {
+        let _ = doc_id;
+        true
+    }
 }
 
 /// A patch to write with [`crate::Library::patch_index`].
@@ -274,6 +294,14 @@ pub struct DocIndex<'a> {
     pub frontiers: &'a Frontiers,
     pub derived: &'a Derived,
 }
+
+/// The [`crate::LocalChange`] table the background catch-up announces at
+/// the end of a run that indexed text ([`Deriver::holds_text`]): one change
+/// per book whose text it indexed, keyed by the book id (empty for documents
+/// of no book). Each document's own `index` change came before it; this one is
+/// for readers that read a whole book's derived data and would rather read
+/// it once.
+pub const INDEX_CAUGHT_UP: &str = "index_caught_up";
 
 /// Known `loro_doc.kind` values across schema v3 and v2.2.
 pub const DOC_KIND_BOOK: &str = "book";
@@ -1336,6 +1364,57 @@ impl Library {
             }
         }
         Ok(out)
+    }
+
+    /// A document's opening as the index has it: its first paragraphs with
+    /// text, in order, each with its heading level (0 for a body
+    /// paragraph) and its text trimmed of JavaScript whitespace, until
+    /// `paragraphs` of them or `chars` characters in all; the last one is cut
+    /// to what is left of `chars`. A board card shows a prose module this way
+    /// (r1205 B2): the rows are read in the order the index keeps them and the
+    /// read stops there, so a long chapter costs no more than a short one.
+    pub fn opening(
+        &self,
+        doc_id: &str,
+        paragraphs: usize,
+        chars: usize,
+    ) -> Result<Vec<(u8, String)>> {
+        let conn = self.reader();
+        let mut stmt = conn.prepare_cached(
+            "SELECT heading, text FROM block_index WHERE doc_id = ?1 AND chars > 0 ORDER BY ord",
+        )?;
+        let mut rows = stmt.query([doc_id])?;
+        let mut out = Vec::new();
+        let mut left = chars;
+        while out.len() < paragraphs && left > 0 {
+            let Some(row) = rows.next()? else {
+                break;
+            };
+            let heading = row.get::<_, i64>(0)?.clamp(0, 3) as u8;
+            let text: String = row.get(1)?;
+            let text = text.trim_matches(is_js_whitespace);
+            if text.is_empty() {
+                continue;
+            }
+            let (cut, n) = match text.char_indices().nth(left) {
+                Some((at, _)) => (&text[..at], left),
+                None => (text, text.chars().count()),
+            };
+            left -= n;
+            out.push((heading, cut.to_owned()));
+        }
+        Ok(out)
+    }
+
+    /// [`Library::opening`] of one `(entry, module)` prose document.
+    pub fn entry_module_opening(
+        &self,
+        entry_id: &str,
+        module_id: &str,
+        paragraphs: usize,
+        chars: usize,
+    ) -> Result<Vec<(u8, String)>> {
+        self.opening(&format_body_doc_id(entry_id, module_id), paragraphs, chars)
     }
 
     /// Paragraph lengths of a document, in order, without decoding it.

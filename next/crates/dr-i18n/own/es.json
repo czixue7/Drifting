@@ -72,6 +72,17 @@
     "table_delete_col": "Eliminar columna",
     "table_delete_row": "Eliminar fila"
   },
+  "entryPage": {
+    "weekday": {
+      "sunday": "domingo",
+      "monday": "lunes",
+      "tuesday": "martes",
+      "wednesday": "miércoles",
+      "thursday": "jueves",
+      "friday": "viernes",
+      "saturday": "sábado"
+    }
+  },
   "entrySnapshot": {
     "empty": "Aún no hay instantáneas",
     "save": "Guardar instantánea",
@@ -127,7 +138,7 @@
           "membership_target_trashed": "Se conservaron las pertenencias a tramas eliminadas; al restaurar la trama, los capítulos vuelven con ella",
           "multiple_primary_memberships": "Donde había varias tramas principales, se dejó la última como en la versión 0.1; las demás siguen siendo tramas",
           "orphan_history_source": "Se omitió el historial de instantáneas de lo que se eliminó definitivamente",
-          "pin_binding_missing_idea": "Las marcas de tiempo cuya idea ya no está o está en eliminados recientemente se conservaron, sin vincular",
+          "pin_binding_missing_idea": "Los marcadores de escala cuya idea ya no está o está en eliminados recientemente se conservaron, sin vincular",
           "plot_grid_position_key_regenerated": "Las claves de posición dañadas del planificador de trama se regeneraron en el orden de la versión 0.1",
           "source_tree_cycle": "Los grupos y carpetas de materiales que eran superiores entre sí se separaron en el de id más pequeño y pasaron al nivel superior",
           "source_tree_missing_parent": "Los grupos y carpetas de materiales cuyo superior ya no existe pasaron al nivel superior, como en la versión 0.1",
@@ -142,8 +153,6 @@
           "writing_day_invalid": "Los días de escritura cuya fecha o dispositivo no se pudo leer no tenían dónde ir y no se trajeron"
         },
         "lossy": {
-          "act_binding_kept_existing_placement": "Las ideas vinculadas a un acto ya tenían posición en la vista de cronología predeterminada; se conservó y no se reemplazó por el tramo del acto",
-          "act_binding_shared_idea_split": "Una idea estaba vinculada a varios actos: el primero conserva la idea y cada uno de los demás recibió una entrada nueva con el mismo nombre en «幕»",
           "align_unsupported": "El texto justificado se importó alineado a la izquierda",
           "built_in_relation_type_dropped": "No se importó el tipo integrado «Asociación»",
           "comment_action_dropped": "Las acciones del {{product}} retirado sobre comentarios (aceptar / rechazar) ya no se importan",
@@ -467,7 +476,7 @@
     "readProjectFailed": "No se pudo leer este proyecto.",
     "saveFailed": "No se pudo guardar como plantilla. Inténtalo de nuevo.",
     "structure": "Estructura",
-    "timePins": "Marcas de tiempo"
+    "timePins": "Marcadores de escala"
   },
   "relationGraph": {
     "create": "Crear",
@@ -477,6 +486,9 @@
   },
   "settings": {
     "appearance": {
+      "interface_density": "Densidad de la interfaz",
+      "interface_density_dense": "Más densa",
+      "interface_density_standard": "Estándar",
       "reduce_motion": "Desactivar animaciones"
     },
     "editor": {
@@ -490,6 +502,9 @@
         "focusLeftSidebar": {
           "desc": "Recorre la barra lateral izquierda con las flechas; vuelve a pulsar o pulsa Esc para volver a la página",
           "label": "Ir a la barra lateral izquierda"
+        },
+        "newPage": {
+          "desc": "Abre la página Nuevo"
         }
       }
     },
@@ -549,6 +564,7 @@
     "project_facts": "Datos del proyecto",
     "search_hint": "Escribe para buscar en todo el proyecto",
     "search_placeholder": "Buscar títulos, texto, campos y archivos…",
+    "single_column": "Volver a una columna",
     "swap_split": "Intercambiar paneles",
     "templates_plain": "Plantillas",
     "toggle_comment_marks": "Mostrar marcas de comentario",
@@ -722,12 +738,13 @@
     "bookView": "Vista de libro",
     "changeTemplate": "Cambiar plantilla",
     "childrenEntries": "Entradas debajo",
-    "collapseTimeline": "Contraer cronología de tramas",
+    "collapseTimeline": "Contraer panel inferior",
+    "compact": "Compacto",
     "editTemplate": "Editar plantilla",
     "entries": "Entradas",
     "entryUntemplated": "Entrada",
     "entry_count": "{{count}} entradas",
-    "expandTimeline": "Expandir cronología de tramas",
+    "expandTimeline": "Expandir panel inferior",
     "external_unread": "Cambios externos sin leer",
     "grid": "Cuadrícula",
     "hideOutline": "Ocultar índice",
@@ -747,6 +764,10 @@
     "settings": "Ajustes",
     "showOutline": "Mostrar índice",
     "templates": "Plantillas",
+    "toggleBottomPanel": {
+      "desc": "Muestra u oculta el panel inferior",
+      "label": "Alternar panel inferior"
+    },
     "trash": "Mover a Eliminados recientemente",
     "turnOffLevelBody_one": "{{count}} entrada debajo se moverá a Eliminados recientemente.",
     "turnOffLevelBody_other": "{{count}} entradas debajo se moverán a Eliminados recientemente.",
@@ -766,37 +787,28 @@
     "views": "Vistas"
   },
   "v3Timeline": {
-    "actLevelName": "Actos",
-    "addLane": "Añadir carril",
     "bindEntry": "Vincular entrada",
     "colorValue": "Valor del color",
     "deleteView": "Eliminar vista",
     "detachEntry": "Desvincular entrada",
     "empty_book_view": "Coloca al menos una entrada en esta vista primero",
-    "laneActions": "Acciones del carril",
+    "laneNames": "Nombres de carriles",
     "laneTrack": "Carril {{name}}",
+    "lanesFrom": "Carriles de",
     "locate_current": "Ubicar entrada actual",
     "members": "{{count}} miembros",
     "moveDown": "Bajar",
     "moveUp": "Subir",
-    "newActTrack": "Nueva pista de actos",
     "newEntryInLane": "Nueva entrada",
     "newLane": "Nuevo carril",
     "newView": "Nueva vista",
     "pin_color": "Color",
     "placeEntry": "Colocar entrada",
-    "placementActions": "Acciones de colocación",
     "removeEntry": "Quitar del carril",
-    "removeLane": "Quitar de la vista",
     "renamePin": "Renombrar marcador de escala",
     "renameView": "Renombrar vista",
     "resize": "Ajustar longitud",
     "ruler": "Regla de escala",
-    "section_create": "Crear",
-    "section_existing": "Añadir entradas existentes",
-    "selectLane": "Elegir carril",
-    "setActTrack": "Usar como pista de actos · {{name}}",
-    "unsetActTrack": "Volver a carril normal · {{name}}",
     "view_actions": "Acciones de vista",
     "views": "Vistas"
   },
@@ -933,7 +945,7 @@
       "closedBody": "Agent está en la barra lateral derecha y puede leer, buscar y editar todo el proyecto. Ábrelo aquí."
     },
     "create": {
-      "body": "Lo que este proyecto puede crear, según su plantilla de proyecto."
+      "body": "«+» abre la página Nuevo: primero crea una entrada y luego elige una plantilla bajo su título."
     },
     "home": {
       "body": "La puerta te trae de vuelta a esta página; a su izquierda están todos los proyectos, y la campanilla de la derecha guarda las notificaciones."
@@ -948,7 +960,8 @@
       "title": "Barra izquierda"
     },
     "timeline": {
-      "body": "Sube desde debajo de la página y ordena las entradas vinculadas por vista."
+      "body": "Sube desde debajo de la página y ordena las entradas vinculadas por vista.",
+      "title": "Panel inferior"
     }
   }
 }

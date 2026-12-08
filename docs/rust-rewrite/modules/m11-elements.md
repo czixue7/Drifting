@@ -19,7 +19,7 @@
   - **头一行**：「3 类 · 24 要素」，点它在紧凑索引和名称列表之间切换；右边要素全景、展开 / 折叠全部（有折着的就全展开，否则全折上）、排序菜单（「排序类目内要素」：按字母顺序 / 按创建时间；「外层类目」：同样两种）、「新类目」（建一个叫「New Category」的类目，颜色在六种故事线色里挑一个，不跳过去，照旧版）。
   - **顺序**：类目按名字（中文按拼音，数字按数值、不分大小写，和 dr-editor 排名字同一个 ICU 排序），名字正好是 `others` 的放最后，「未分类」（有要素没类目时才有）放在最最后；或者按创建时间新的在前。类目里先是有名字的分组（按名字），再是不在分组里的要素。新旧两版的 id 都是 UUID v7，id 的先后就是建立的先后，「按创建时间」直接按 id 排。
   - **名称列表**：类目头（折叠箭头、类目记号、结构字的名字、「· 7」，指针下出一个 +；点名字打开类目页）；要素是侧栏格子（要素记号取类目颜色、名字、等宽的日期：今年写「11/08」，往年「25/12/31」，面板窄于 200 px 不写）；分组头（一小横、名字、「· N」，指针下一个 +，双击原地改名，改的是这个分组里每个要素的分组名）。
-  - **紧凑索引**：每个类目一圈类目颜色的砂笔框，名字写在切进框里的一块底色上，右边一个 +；要素是一块块会换行的小格，宽度跟着名字长短（80 到 172 px），选中的那块一圈砂笔；分组是一个细线框。折上的类目框淡出；空类目一直折着、没有折叠箭头。
+  - **紧凑索引**：每个类目一圈类目颜色的砂笔框，名字写在切进框里的一块底色上，右边一个 +；要素是一块块会换行的小格，宽度跟着名字长短（80 到 172 px），选中的那块一圈砂笔；2026-12-04 作者定：172 px 放不下的名字不再截断加「…」，自己占一整行、在行里折行，短名字照旧并排（格式 5 左栏的紧凑索引，见 [K4](k4-panel-fill.md)；和 0.1 不一样了）；分组是一个细线框。折上的类目框淡出；空类目一直折着、没有折叠箭头。
   - **类目的 +**：浮出「新增至「人物」」的小菜单：「新建要素」（建一个叫「New Element」的要素，打开它）、「新建分组…」（换成一个小表单：分组名称、已有同名时强调色的「已有同名分组。」、「返回新增菜单」和「创建并打开首个要素」）。
   - 单击预览、双击留下，和别的侧栏一样。
   - `make_panel` 给出列表和头一行两个视图。第三轮外壳有了挂接点（F6 第七轮 `pages::add_left_panel`）：`dr_view_elements::init` 登记「左栏的『要素』由这个面板画」，外壳每一半第一次显示这个标签时做一个、一直留着，头一行放在标签下面那一行，外壳自己那份要素列表就不画了。
@@ -188,7 +188,7 @@ cargo run -p dr-view-elements --features capture --example elements-capture -- .
   以 GPUI ListState 只构建可见项；折叠改变可见行，条目导航与共同悬停卡复用外壳。
 - 列表、网格、岛屿的住处条目和该层接收的归属条目分节。显示不改归属和住处，
   不把归属展开成住处子树；看板的层级页分节随第二批交回。
-- 看板按 `layout.board` 排卡片；没有坐标时用固定间距，负坐标用画布原点平移显示。
+- 看板按 `layout.board` 排卡片；没有坐标时用固定间距，负坐标用画布原点平移显示。2026-12-04 作者定：下面什么都没有的层级不单占一列，是上一层那一列里的一张卡（见 [K4](k4-panel-fill.md)）。2026-12-05 作者定（左栏原型第 6、7、8 问甲）：看板改成一个层级一段、从上往下，段里的卡铺满宽度，不再读写 `layout.board`，拖卡片改树里的先后（见 [K4](k4-panel-fill.md)）。
   本批读取坐标；拖放写入随第三批交回。
 - 新标签在 `dr-i18n/own` 九种语言中提供；`locales` 由脚本生成，没有改旧版源文案。
 
@@ -345,7 +345,7 @@ main `ef6c1ffa`（第一批显示器的整合），只处理 `lib.rs` 的登记�
 
 列表、网格、岛屿和看板中的条目可拖动：普通层级接收住处，接收型层级接收归属，
 叶子前后用于同层排序。允许模板和循环限制交给 v3 模型复核；同层排序按原始兄弟序列
-计数，包含逻辑删除的槽位。看板中的拖动只改 `layout.board`，保留 grid 与 relation_graph。
+计数，包含逻辑删除的槽位。看板中的拖动只改 `layout.board`，保留 grid 与 relation_graph（2026-12-05 作者定：看板上拖动改树里的先后、搬家或挂上去，不再写 `layout.board`，见 [K4](k4-panel-fill.md)）。
 归属节不显示会展开住处子树的折叠按钮；每个显示位置有独立的拖动几何和状态。
 
 永久契约 `dr-view-elements/tests/v3_actions.rs` 共五项，覆盖默认值／住处与原子归属、
@@ -543,10 +543,10 @@ G3 待公共载荷进 main 后消费接收端；性能／heavy／截图目检和
 - **拖到条目上是住还是挂**（`data.rs` 的 `drop_attaches`、`resolve_drop_with`、`drop_target_with`、`prepare_drop_with`）：只开着层级的搬进去住，按着 ⌥ 也是搬家；两样都开着的（写书模板里的「分类」）搬进去住，按住 ⌥ 拖是挂上去；只收别处条目、不开层级的（故事线）放不下，不接（2026-11-16 T9 改，任务书 T9 第 1 条：左栏里拖只有一个意思，搬家；挂在底栏的泳道上或条目页「挂在这里的条目」里做。原来这里是「挂上去」）。左栏、条目页、看板都照这一条。旧的 `resolve_drop`／`drop_target`／`prepare_drop` 留着，等于不按 ⌥。
 - **挂到这个条目上新建**（`data.rs` 的 `creation_attached`、`menu.rs` 登记的 `EntryAction::NewAttached`）：条目页第二块的「＋ 新建」直接建一个「未命名」并打开，建好的条目挂在这个条目上，住处照它的「新条目住在」。
 - **设置那一块**（`category.rs`）只剩「默认模板」「显示」「格式快捷输入」；「自动链接」「收别处的条目」「新条目住在」挪到条目页两块的块头和设置行。「泳道」的标签去掉了。
-- **看板的位置**：拖动写在这个层级的范围（`layout.put` 的 `scope` 是层级 id），读的时候以前用的是另一个字符串，拖完重开就回到默认位置；现在读写同一个范围。
+- **看板的位置**：拖动写在这个层级的范围（`layout.put` 的 `scope` 是层级 id），读的时候以前用的是另一个字符串，拖完重开就回到默认位置；现在读写同一个范围。2026-12-04 起「全部」的看板记在 `root`、成书 Tab 的记在 `book`（`panel::v3::board_scope`）；之前这两处的范围是空的，书目拒收，拖了不留。见文末「r1204 左栏的两组摆法」。
 
 - **T9 拖挂着的那一行**（2026-11-16 定，任务书第 56、60 条；`data.rs` 的 `resolve_hung_drop`、`Drop::{MoveMembership, DetachMembership, ReorderMembership}`）：左栏树里挂着的行画点线（`v3-hung-guide-<宿主>-<条目>`），排在宿主下面住着的之后。拖它住处都不动：放到同一组（同一个宿主下）另一行的上半或下半是调先后（`membership.add { order }`；宿主在视图里改它所在的第一个视图的刻度，不在视图里改归属自己的 `pos`）；放到另一个收别处条目的条目上是换一处挂（`membership.add { from_host }`），按住 ⌥ 是多挂一处、原来那一处留着；放到底栏另一条泳道上是换一处挂（`timeline_view.place { from_host }`），按住 ⌥ 多挂一处；放回它自己住的那个条目上是摘名（`membership.remove`）；放到不收别处条目的条目上不接。调先后只在列表照这个先后显示时接：宿主在视图里（刻度）或看法是「手动」；宿主不在视图里、按修改时间、创建时间或名字看时，挂着的行和住着的行一样不接调先后（`LevelDisplay::hung_can_reorder`，2026-11-17 审 T9 时补：原来照接，写进一个看不见的先后、多一步撤销）。这几个参数只给作者的界面用，数据层的规则和撤销见 kernel-v5 第 18 节「T9 交回」。测试：`tests/v5_t1_lists.rs` 的 `hung_rows_in_the_left_tree_draw_their_guide_after_what_lives_there`、`a_hung_row_takes_no_order_drop_under_another_sort`，`dr-view-timeline/tests/v5_t4_views.rs` 里从左栏真拖挂着的行到泳道、把泳道上的卡片真拖回左栏摘名。
-- **同一本书再给一次不重排**（2026-11-17 审 T9 时补）：左栏每一帧都重画，铺满的 Tab 原来每帧都 `refresh`，整列重排、重量行高，按修改时间看时还在主线程读一遍正文文档的时间。现在 `LevelDisplay::refresh` 收到同一个书的快照（`Rc::ptr_eq`）什么都不做，`dr-shell` 的左栏只在书换了时刷新铺满和不铺满的显示（`v3/sidebar.rs` 的 `sync`）。`LevelDisplay::work_done` 给出排过几次、读过几次时间；测试 `a_list_given_the_same_book_again_does_no_work` 和 `dr-shell/tests/v5_t1_tabs.rs` 的 `a_filled_tab_refreshes_its_list_only_when_the_book_changes`。
+- **同一本书再给一次不重排**（2026-11-17 审 T9 时补）：左栏每一帧都重画，铺满的 Tab 原来每帧都 `refresh`，整列重排、重量行高，按修改时间看时还在主线程读一遍正文文档的时间。现在 `LevelDisplay::refresh` 收到同一个书的快照（`Rc::ptr_eq`）什么都不做，`dr-shell` 的左栏只在书换了时刷新铺满和不铺满的显示（`v3/sidebar.rs` 的 `sync`）。`LevelDisplay::work_done` 给出排过几次、读过几次时间；测试 `a_list_given_the_same_book_again_does_no_work` 和 `dr-shell/tests/v5_t1_tabs.rs` 的 `a_filled_tab_refreshes_its_board_only_when_the_book_changes`（r1204 起铺满的 Tab 是看板，列表只在不铺满时）。
 
 **删掉和改了期望的测试**（`tests/v3_levels.rs`）：`grouped_list_uses_primary_lane_once_and_keeps_unassigned_leaves`、`grouped_list_keeps_numbered_entries_whose_switch_is_on_under_their_lane` 删了（按故事线分组和「未归属」整段去掉），换成 `the_manuscript_list_is_only_its_tree`、`a_storyline_opens_to_its_chapters_and_a_chapter_on_two_shows_under_both`；`residence_tree_is_ordered_foldable_and_separate_from_membership` 改写成 `a_level_lists_its_tree_and_what_is_attached_after_what_lives_under_it`；`board_page_separates_members_without_changing_the_navigation_canvas` 改写成 `board_blocks_list_residents_and_attached_apart_and_a_tab_shows_both`。新增 `tests/v5_t1_lists.rs`（⌥ 拖动、既住又挂只列一次）。
 
@@ -556,6 +556,8 @@ G3 待公共载荷进 main 后消费接收端；性能／heavy／截图目检和
 
 - 字段值为活文件时显示缩略图、文件名，并提供挑文件更换与「清除」；
 - 文件（或其所在素材夹）进入最近删除，或因「撤销把条目放进最近删除」带回了已永久清除的文件 id 时，字段渲染为虚线占位：还在最近删除里的文件显示删除线原文件名、「恢复」（含被删祖夹恢复）与「清除」；已永久清除的文件仍保留「清除」按钮（把字段值写回 `null`），避免残留清不掉的断引用。回归见 `dr-view-elements/tests/v5_image_field.rs`。
+
+> 2026-12-04（r1204，条目编辑页「砂笔」）：活文件那一种改了样子：图放在一个 112×140 的砂笔框（`dr_ui::components::Mount`）里，不再写文件名；按一下框在指针下出单子挑图，单子第一行「未设置」就是清掉（原来的「清除」按钮只留在虚线占位那一种）。虚线占位、恢复、清除照旧。见 [k4-g1-pages.md](k4-g1-pages.md) 的「条目编辑页：纸片一摞、砂笔小控件」。
 
 ## 内核 v5 · 故事线悬停卡上的「新建」（2026-11-16）
 
@@ -577,3 +579,30 @@ G3 待公共载荷进 main 后消费接收端；性能／heavy／截图目检和
 - 左栏条目卡（`menu.rs` 的 `add_entry_card_rows`）在「层级」下面一行「自动链接」：借「钩」图标，开着时带一圈，和「层级」那一行一样（`checked`），按下去是 `entry.set_auto_link`，出错走 `dr_shell::v3::page::set_auto_link`：重名时说清哪个名字、和哪个条目撞了，别的「未能保存」（2026-11-24 AB）。
 - 「设置」那一块照旧只有「默认模板」「显示」「格式快捷输入」；按层的「自动链接」在条目页「下面的条目」块里，条目自己的在页最下面（[m03-page.md](m03-page.md)）。
 - 规则在 [kernel-v5.md 第 16 节「自动链接」](../kernel-v5.md#自动链接)。
+
+## r1204 左栏的两组摆法（2026-12-04）
+
+（2026-12-05 作者定：平时的三选一去掉，只剩紧凑索引，见下面「r1205 左栏只剩紧凑索引」；这一节平时的那一半只是当时的做法。）
+
+**大白话。** 左栏平时多了一个三选一：列表、紧凑索引、网格，在 Tab 行下面那一行、条目数后面（成书 Tab 只有列表和网格）。紧凑索引照 0.1 的名字小格，铺到整棵树：层级还是一行，照列表缩进、折叠，住在下面、自己不带下层的条目是一块块等宽的名字小格，一行排满再换行；挂着的仍是带点线的一行。网格是这个 Tab 自己的条目，层级也画成一格，一行排满再换行，挂着的从新的一行开始（作者：「grid模式不能横向平铺」）。铺满只剩看板、岛屿、关系；看板上 Tab 里的条目都在，每个层级一列，层级的卡在顶上、住在它下面的条目往下排（作者：「board现在是坏的。只显示层级，底下条目都没有。」）。规则见 [栏的铺满](k4-panel-fill.md)。
+
+- **两种新显示**（`panel.rs`）：`Display::Compact`（登记名 `compact`，`tab_fill::COMPACT_DISPLAY`）和 `Display::Tiles`（`tiles`，`GRID_DISPLAY`）只给左栏用，不是条目「显示」的值。紧凑索引排行和条目页的网格一样（`rows_sorted` 里层级是 `Row::Entry`、叶子并进 `Row::Tiles`），网格是 Tab 自己的条目全进 `Row::Tiles`，挂着的那几行带 `host`（画的时候照挂着的行处理，拖它是换挂）。两种都照作者拖的先后、都能拖着调先后，键盘照画出来的格子走（`Display::ordered`、`LevelDisplay::walks`）；网格没有折叠，Tab 下面那一行不出「全部展开／收起」。
+- **切换与记忆**（`dr-shell` 的 `v3/tab_fill.rs`、`v3/sidebar.rs`）：`UnfilledLayout`（列表、紧凑索引、网格）记在本机 `BookLayout.tab_unfilled_layouts`，`FillLayout` 只剩看板、岛屿、关系；两边都用 `lenient_choices` 读，以前存的铺满列表、网格读作没选过，书的其余布局照读。没切过的 Tab 照条目的「显示」：`UnfilledLayout::default_for`、`FillLayout::default_for`。左栏的显示按「挂在哪 + 摆法」做键（`display_key`），换摆法时重做；重做前把收起了哪些层级读出来（`Rendered::folds`，`LevelDisplay::set_folded`），新的列表或紧凑索引照样收起，网格不折叠、照样传过去（`Sidebar::kept_folds`）。
+- **看板**（`board_cards`、`board_scope`）：条目页的两块和成书 Tab 照旧三张一行；左栏 Tab 的看板第一列是直接住在 Tab 下面、不是层级的条目和挂在 Tab 上、住在 Tab 外面的，之后每个层级一列（树的先后、深度优先），层级的卡在顶上，住在它下面的叶子、挂在它上面而住在 Tab 外面的接着往下；一张卡只出现一次。拖过的位置照旧压过默认位置。「全部」的看板记在 `root`、成书 Tab 的记在 `book`（之前是空范围，`layout.put` 拒收，拖了不留）。
+- **列表滚动**（作者：「傲慢与偏见这种书左栏列表滚动感觉卡卡的」）：列表滚动时每一帧都把看得见的行重画一遍，每个层级行画自己行尾的「＋」前都要问一遍「这里能不能新建」，问一次就把整本书的条目和模板转一遍格式（`data::v3::creation` → `Graph::of`）。傲慢与偏见的章都是层级，一帧要问几十遍，采样里这部分占了左栏画一帧的两成多。现在每一行对同一本书只问一次（`LevelDisplay::quick_add`，按工作区的书 `Rc` 记住答案，书换了才重问），点「＋」时照旧拿最新的书。release 构建、开着一章、每帧滚 40 像素：书稿 Tab（64 行）画一帧的 CPU 时间中位数约 10.8 → 8.1 毫秒，「全部」全展开（211 行）约 12.2 → 8.3 毫秒；机器很忙（负载 23–27）时量的，只看相对，细数见 r1204 C 路交回报告。没加进 `dr-testkit` 的测量套件：那里不起窗口、不画界面。
+- **测试**：`tests/left_layouts.rs`：没铺满时「全部」从列表点开关换到网格（开关在默认栏宽下整个露出、Tab 自己的条目一行几格并排）、紧凑索引（层级是行、章是并排的小格）、换 Tab 再回来还是紧凑索引；铺满的看板上幕的卡在顶上、章在它下面同一列，下一层另起一列；在「全部」的看板上拖一张卡，位置写进 `root` 并画在放下的地方；看板每个条目只一张、挂着的住在 Tab 里时只在住处那一列；`a_level_rows_plus_asks_once_for_each_book`：同一本书重画十几帧，层级行的「＋」不再重问，书改了（改一个幕的名字）才各问一次（去掉记住的答案即红：258 次涨到 450 次）；`switching_the_layout_keeps_what_was_opened`：列表全展开、换到紧凑索引还是全展开，收起第一幕、经过网格回到列表只有第一幕收着（不带过去即红）。`tests/ui_polish.rs` 的 `a_grid_tab_opens_on_the_grid_and_an_island_tab_on_the_compact_index` 换掉了原来「网格和岛屿共用分类框紧凑索引」那一条；`v5_kb_keyboard.rs` 里岛屿 Tab 的落点和网格走法跟着改（见交回报告）。`dr-shell/tests/ui_polish.rs` 的 `every_choice_of_both_switches_survives_round_trips_and_device_restore` 换掉原来五种铺满选择往返那一条。
+
+## r1205 左栏只剩紧凑索引（2026-12-05）
+
+**大白话。** 作者在 r1205 原型上定了左栏的四处（「都按推荐。左栏也按推荐。」）：左栏平时只剩紧凑索引，列表和网格去掉，条数那一行不再有切换；紧凑索引补上 0.1 的砂笔框，只框直接住着条目的那一层（每一卷、每个分类、构想、文本素材），层级名嵌在框的上边，框里是名字小格，按名字长短排；书稿、要素、故事线这种下面只有层级的仍是树里一行。树的左边多了 VS Code 那样的竖线：一个层级下面的行连成一条，住着的细实线、挂着的竖点线；第一层下面的线一直在，更深的线指针移过去才淡入。成书 Tab 照旧是它自己那份成书顺序的列表。条目页「下面的条目」那一块这一轮不动。细则在 [K4](k4-panel-fill.md) 第二段。
+
+- **显示**（`panel.rs`）：`Display::Tiles` 和它的登记名 `tiles`（`GRID_DISPLAY`）去掉；左栏只用 `Display::Compact`（`compact`）。`Display::Grid` 留给条目页的网格（等宽列，`grid_lines`），`Display::List` 留给条目页的列表。
+- **排版**（`panel/v3/index.rs`）：`rows_sorted` 照旧给出树（层级是 `Row::Entry`/`Row::Member`、叶子并成一段 `Row::Tiles`），`index::lay_out` 再按栏宽把它排成画的样子：每一段名字小格按 `tile_basis` 分行（`index::lines`，放不下的长名字自己一行），每一行配一个 `RowLook`：内容从哪儿起到哪儿止、它左边的引导线（`Guide`：位置、点线还是实线、在谁下面、是不是一直显示）、它穿过的框（`FramePart`：哪一层的框、左右边、这一行有没有框顶或框底、两边的纹理从框顶算起排到了哪）、它是不是框的标题、它下面要空出多少给收口的框。列表仍是虚拟的：一个框由它穿过的每一行各画一截。`raw_rows` 存着从书里排出来的树，栏宽变了只重排（`lay_out`），不再读书、不再排序（`work_done` 不变）。
+- **画**（`LevelDisplay::dressed`）：每一行先画框（`dr_ui::sand::frame_box::FrameSlice`，0.1 的 `frame-box.png` 九宫格，四角 12 px，边照 `round` 拉匀，两边从框顶起重复），再画线（实线 1 px、墨 4 七成；点线 2 px、约 4.5 px 一个，每行取整数个），再放内容；标题那一行（`Shape::Legend`）是折叠箭头、记号、结构字的名字和「＋」，放在一块桌面色、只有名字那么宽的底上，盖住框顶那一截。长名字折行以后那一行比预计的高，画的时候记下差多少（`drawn`），它下面各行两边的纹理照实际高度接着排。
+- **线的淡入**（`set_hover`、`guide_shown`）：指针在哪一行（它的键，例如 `书稿/第一幕`），它和它上面每一层下面的线淡入，0.16 秒（`GUIDE_FADE`），整条一起；离开那一段或离开树（`v3-index` 的 hover）就淡出。Tab 第一层下面的线 `always`，不淡。层级展开、收起时它的框整个淡入淡出（`frame_fades`，`motion::sand::FADE`）。
+- **小格的宽**：紧凑索引里的小格 `flex-basis` 是 `tile_basis`、能长能缩（`flowing`），每行由 `lines` 先排好，所以不再换行；条目页的网格照旧等宽列、最宽 172。挂着的条目在紧凑索引里一律是一行，不再进小格，所以 `Row::Tiles` 不再带 `host`。
+- **新动静记号**：2026-12-05 作者定（r1205 L2 交回「等作者的事」第 1 条答「都按推荐」，乙）：名字小格和框名的名字后面跟上行上那个「A」「M」小记号，Agent 或外部 Markdown 文件夹改过、作者还没看过的条目才有，收起的层级带上它下面的；画法和含义照原来的行（行、小格、框名共用 `unread_mark` 和 `LevelDisplay::unread_of`），字数仍不显示。排行给记号留位置：`index::lines` 拿到带记号的条目（`marked`），那一格按名字宽加 `MARK_ROOM`（22 px：6 px 间隔、记号两边各 4 px、一个字母）排，带着记号最宽也放不下的名字自己占一行（`too_long` 多了 `mark`）；哪些条目带记号变了，`LevelDisplay::render` 照新的重排一次（`laid_marks`），不重读书。
+- **键盘**：名字小格照画出来的位置走（`grid_step`，网格去掉以后只给紧凑索引用），框里的也一样；在框的标题行按 → 进框里第一格。
+- **无障碍**：名字小格和框名是按钮（Button），层级行照旧是 Group；整个紧凑索引是一个 Group，名字和铺满的看板一样是「条目」（`v3Shell.entries`，没有新文字）。同一个条目在主页「继续写」里也是按钮，读屏和真窗口场景都靠这个名字分清左栏的那一个（`dr-cli/scenarios` 的 `k4-g2-actions`、`k4-g2-review-drag`、`entry-trash`、`import-history` 找小格和框名时都加了 `within`）。
+- **去掉的**：`dr-shell` 的 `UnfilledLayout`、`Sidebar::choose_unfilled_layout`、`unfilled_layout_selector`、`Workspace::set_tab_unfilled_layout`、`BookLayout.tab_unfilled_layouts`（存着的不读）、换摆法时带着展开收起的 `Rendered::folds`/`with_folds`/`kept_folds`、左栏树里挂着的行自己那一列点（`v3-hung-guide-…` 现在是引导线里那一行自己的点线）。
+- **测试**：`tests/left_layouts.rs` 的 `the_unfilled_column_is_the_compact_index_with_frames`、`guides_run_down_the_tree_and_the_deeper_ones_come_with_the_pointer` 是新的，`a_tile_carries_the_rows_change_mark_after_its_name`、`a_frames_name_carries_the_rows_change_mark_after_it` 也是（外部 Markdown 文件夹改过一章、一个幕，「M」跟在小格、框名的名字后面、同一行，别的格子没有；一个只在不带记号时放得下的名字带上记号后自己占一行、不截断，排行不留位置即红），`a_long_name_in_the_compact_index_takes_a_line_and_wraps` 加了一条「一行只剩一个短名字时它占满这一行」，`switching_the_layout_keeps_what_was_opened` 去掉；`tests/ui_polish.rs` 的 `every_display_opens_on_the_compact_index_unfilled` 换掉 `a_grid_tab_opens_on_the_grid_and_an_island_tab_on_the_compact_index`；`v5_kb_keyboard.rs` 的 `the_compact_indexs_tiles_are_walked_by_where_they_are` 换掉 `a_grid_is_walked_by_where_its_tiles_are`；`v5_kb_keyboard.rs` 的 `the_arrows_walk_fold_and_go_in_and_out` 改成在书稿 Tab 的框里走章的格子（→ 下一格、↓ 出到下一行、← 第一格回幕），`the_keyboards_card_floats_beside_its_row` 不改，靠 `SidebarCard::edge` 让格子的卡照旧浮在栏外；`tests/ui_polish.rs` 的 `the_compact_indexs_tiles_go_by_their_names_and_fill_each_line` 换掉 `the_compact_indexs_tiles_stand_in_columns`（P4 甲的等宽列推翻）；`v5_t1_lists.rs` 的树改成紧凑索引，挂着的行的点线跟着改成紧凑索引的（住着的条目是格子、没有点）；`dr-ui` 的 `sand::frame_box` 有三条单元测试（整框四角和边接得上、分两截画和一整块画两边纹理一样、比两个角还窄的框不画）。每条改了什么、为什么，见 r1205 L2 交回报告。

@@ -1,0 +1,1573 @@
+//! The board a level's entries fill (r1205 B; the author, 2026-12-05,
+//! 「都按推荐」 to the left-column prototype's questions 6, 7 and 8, each
+//! 甲).
+//!
+//! - **One section a level, top to bottom** (6 甲). A section's head is the
+//!   level's mark, its name and its 「下面」 (as the template structure's
+//!   level table writes it); its cards fill the width in a masonry, as many
+//!   columns as the width holds, as the material library does when it fills.
+//!   A level further down is a section nested in its parent's (indented, as
+//!   the tree is). One Tab with three volumes fills as 「全部」 does; an
+//!   entry page's board block is laid out the same way.
+//! - **Dragging a card changes the tree's one order** (7 甲), by the left
+//!   tree's own commands (`entry.move`, `membership.add`, …, undone as
+//!   they are): in its own section it changes the order (the left column
+//!   follows); into another section it moves house into that level; with ⌥
+//!   held it is hung there, living where it lived; on the middle of a level's
+//!   card it goes into that level. The places cards were once dragged to
+//!   (`layout:<book>` under `root`, `book` or a level, `board`) are read and
+//!   written no more: format 5 was never released, so nothing carries them
+//!   over. The board takes no arrow keys this round.
+//! - **One size of card** (8 甲): at least [`CARD_LEAST`] wide, as many
+//!   columns as fit. A card is a slip of paper as an entry page's slips
+//!   are (the paper token, a hairline round it, no shadow): the entry's
+//!   mark and its whole name (a long one wraps, never cut with 「…」), then
+//!   its page shrunk ([`super::preview`], r1205 B2, question 5), no taller
+//!   than [`CARD_CAP`], its last stretch fading when it is cut there. The
+//!   masonry places each card by its height as drawn: a card is measured
+//!   once at its width and kept until its name, its preview, its width or
+//!   the type size changes; a frame measures for a few milliseconds at
+//!   most, drawing the rest at the height last measured (the cap, for a
+//!   card never measured) until a later frame gets to them. No card is
+//!   drawn before the board's width is known and the book's previews were
+//!   first read; then they fade in as one, and prose that was still
+//!   waiting fades in when it comes (r1206 G). Cards further
+//!   than [`NEAR_ROOM`] from the board's window keep their heights and
+//!   nothing of them is built: a run of them down a column is one blank as
+//!   tall as they are (r1206 P: 「全部」 of a heavy book was seven hundred
+//!   cards' worth of boxes laid out every frame of a scroll).
+use super::preview::{self, CARD_CAP, FADE, Marks, Preview, Shown};
+use super::*;
+use crate::data::v3::Drop;
+use dr_ui::components::paper;
+use std::time::{Duration, Instant};
+
+/// A card's least width (8 甲): a section holds as many columns as fit.
+pub const CARD_LEAST: f32 = 216.0;
+/// Between two cards, across and down.
+pub const CARD_GAP: f32 = 12.0;
+/// How much further in a section is drawn for each level it is under (6 甲,
+/// 「套着」).
+pub const SECTION_INDENT: f32 = 22.0;
+/// The room round the board: above it, at its sides, under it.
+const PAD_TOP: f32 = 14.0;
+const PAD_X: f32 = 24.0;
+const PAD_BOTTOM: f32 = 80.0;
+/// Above a section right under the Tab, and above one further in.
+const SECTION_GAP: f32 = 22.0;
+const NESTED_GAP: f32 = 12.0;
+const HEAD_HEIGHT: f32 = 30.0;
+/// A card's title line: its padding above it, at its sides and under it.
+const TITLE_PAD: (f32, f32, f32) = (9.0, 12.0, 8.0);
+/// The insertion line a drag shows between two cards.
+const DROP_LINE: f32 = 2.0;
+/// A card's mark.
+const MARK: f32 = 14.0;
+/// The width a board is laid out at until it was measured.
+const UNMEASURED: f32 = 720.0;
+/// How long one frame spends measuring cards (see the module notes).
+const MEASURE_BUDGET: Duration = Duration::from_millis(6);
+/// How far above and below the board's window a card is still built: a
+/// quarter of a card. A frame renders after the wheel moved the scroll, so
+/// a card coming into the window is built in the frame it comes in; this is
+/// only a little slack. (It was a card and a half until r1206 P: the cards
+/// built and never seen were a third of a frame.)
+const NEAR_ROOM: f32 = 0.25 * CARD_CAP;
+
+/// A card's height as last measured, and what it was measured for.
+pub(super) struct CardSize {
+    width: f32,
+    scale: f32,
+    title: SharedString,
+    preview: Option<Rc<Preview>>,
+    /// Its title line, the rule and its whole preview, uncapped.
+    natural: f32,
+}
+
+/// A board's sections and the book snapshot they were read from.
+pub(super) type SectionsRead = Option<(Rc<Book>, Rc<[BoardSection]>)>;
+
+/// How a board's cards come in (r1206 G).
+#[derive(Default)]
+pub(super) struct Arrival {
+    /// A frame held the cards back: the book's first read was not in yet.
+    held: bool,
+    /// The cards coming in as one after that.
+    board: Option<dr_ui::anim::Tween>,
+    /// Each card drawn while prose of it was waiting: the prose modules.
+    waiting: HashMap<String, Vec<String>>,
+    /// Each card whose waiting prose came: the modules, fading in.
+    came: HashMap<String, (Vec<String>, dr_ui::anim::Tween)>,
+}
+
+/// A fade in, from now.
+fn fade_in() -> dr_ui::anim::Tween {
+    let blend = dr_ui::tokens::motion::PAGE_BLEND;
+    dr_ui::anim::Tween {
+        from: 0.0,
+        to: 1.0,
+        start: dr_ui::anim::now(),
+        duration: blend.duration,
+        easing: blend.easing,
+    }
+}
+
+/// One card as its section lays it out.
+struct CardLayout {
+    preview: Option<Rc<Preview>>,
+    /// The width its column gave it: what its preview was built at.
+    width: f32,
+    /// As drawn: [`CARD_CAP`] at most.
+    height: f32,
+    /// Cut at the cap: its last stretch fades.
+    clipped: bool,
+    /// On or near the board's window: it is built (a blank otherwise).
+    near: bool,
+}
+
+/// One section's cards, placed.
+struct SectionLayout {
+    columns: Vec<Vec<usize>>,
+    cards: Vec<CardLayout>,
+    card_w: f32,
+    /// Its head and its tallest column.
+    height: f32,
+}
+
+/// The time a frame has left to measure cards in.
+struct Budget {
+    until: Instant,
+    /// A card was drawn at a height not measured at its width.
+    short: bool,
+}
+
+impl Budget {
+    fn left(&self) -> bool {
+        Instant::now() < self.until
+    }
+}
+
+/// One card of a board.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BoardCard {
+    pub id: String,
+    /// The level it hangs on, shown there from outside the Tab (or on the
+    /// entry page's 「挂在这里的条目」); `None` for one living where it is
+    /// shown.
+    pub hung: Option<String>,
+}
+
+impl BoardCard {
+    fn living(id: String) -> Self {
+        Self { id, hung: None }
+    }
+    fn hung(id: String, host: &str) -> Self {
+        Self {
+            id,
+            hung: Some(host.to_owned()),
+        }
+    }
+}
+
+/// One section of a board: a level and the cards under it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BoardSection {
+    /// The level whose cards these are: the Tab's own entry for the first
+    /// section ([`ROOT_LEVEL`] for 「全部」 and the book Tab), else a level
+    /// below it.
+    pub level: String,
+    /// How far in it is drawn, in [`SECTION_INDENT`]s: none for the Tab's
+    /// own section and the levels right under the Tab, one more for each
+    /// level further down.
+    pub depth: usize,
+    /// Whether it has a head: every section but the Tab's (or the entry
+    /// page block's) own, which its Tab row or block name already names.
+    pub headed: bool,
+    /// What lives under the level in the tree's order (a level holding
+    /// nothing here is a card among them), then what hangs on it from
+    /// outside the Tab.
+    pub cards: Vec<BoardCard>,
+}
+
+/// A board's sections, top to bottom, each card once (6 甲).
+///
+/// A Tab (`Sidebar`): the Tab's own section first (what lives right under
+/// it, then what hangs on it from outside the Tab), then a section for each
+/// level under it that holds anything, in the tree's order, each followed by
+/// the sections of its own levels. A level under it that would be its head
+/// alone (nothing lives under it, nothing from outside hangs on it) is a
+/// card in its parent's section, where the tree has it (2026-12-04, the
+/// author: a Tab of empty chapter levels was a row of one-card columns).
+/// Everything living in the Tab shows where it lives, even when it hangs on
+/// a level shown before. An entry page's 「下面的条目」 (`Page`) is laid out
+/// as its Tab would be, without what hangs on the entry itself, which its
+/// 「挂在这里的条目」 (`Members`) shows as one section; the book Tab is one
+/// section of the book's sequence.
+pub fn board_sections(book: &Book, level: &str, surface: DisplaySurface) -> Vec<BoardSection> {
+    let Some(v) = book.v3() else {
+        return Vec::new();
+    };
+    let one = |cards: Vec<BoardCard>| {
+        (!cards.is_empty())
+            .then(|| BoardSection {
+                level: level.to_owned(),
+                depth: 0,
+                headed: false,
+                cards,
+            })
+            .into_iter()
+            .collect()
+    };
+    match surface {
+        DisplaySurface::BookTab => {
+            return one(v
+                .book_entries()
+                .into_iter()
+                .map(BoardCard::living)
+                .collect());
+        }
+        DisplaySurface::Members => {
+            let Some((_, members)) = below(v, level) else {
+                return Vec::new();
+            };
+            return one(members
+                .into_iter()
+                .map(|id| BoardCard::hung(id, level))
+                .collect());
+        }
+        DisplaySurface::Page | DisplaySurface::Sidebar => {}
+    }
+    let Some((children, _)) = below(v, level) else {
+        return Vec::new();
+    };
+    let mut living = BTreeSet::new();
+    let mut todo = children;
+    while let Some(id) = todo.pop() {
+        if living.insert(id.clone())
+            && let Some(l) = v.levels.get(&id)
+        {
+            todo.extend(l.children.iter().cloned());
+        }
+    }
+    let mut placed = BTreeSet::from([level.to_owned()]);
+    let mut out = Vec::new();
+    let walk = Walk { v, living: &living };
+    walk.section(
+        level,
+        0,
+        false,
+        surface == DisplaySurface::Sidebar,
+        &mut placed,
+        &mut out,
+    );
+    // The Tab's own section only when something is in it.
+    out.retain(|s| s.headed || !s.cards.is_empty());
+    out
+}
+
+struct Walk<'a> {
+    v: &'a dr_shell::book::v3::BookV3,
+    living: &'a BTreeSet<String>,
+}
+
+impl Walk<'_> {
+    /// `at`'s section and those of the levels below it, appended to `out`
+    /// in the tree's order. `placed` is every card shown so far: everything
+    /// living at `at` is taken here, before anything below.
+    fn section(
+        &self,
+        at: &str,
+        depth: usize,
+        headed: bool,
+        with_hung: bool,
+        placed: &mut BTreeSet<String>,
+        out: &mut Vec<BoardSection>,
+    ) {
+        let Some((children, members)) = below(self.v, at) else {
+            return;
+        };
+        let children: Vec<String> = children
+            .into_iter()
+            .filter(|id| placed.insert(id.clone()))
+            .collect();
+        let hung: Vec<String> = if with_hung {
+            members
+                .into_iter()
+                .filter(|id| !self.living.contains(id) && placed.insert(id.clone()))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let index = out.len();
+        out.push(BoardSection {
+            level: at.to_owned(),
+            depth,
+            headed,
+            cards: Vec::new(),
+        });
+        // The levels right under the Tab's own section are not indented.
+        let inner = if headed { depth + 1 } else { depth };
+        let mut cards = Vec::new();
+        for id in children {
+            if !self.v.levels.contains_key(&id) {
+                cards.push(BoardCard::living(id));
+                continue;
+            }
+            let start = out.len();
+            self.section(&id, inner, true, true, placed, out);
+            if out.len() == start + 1 && out[start].cards.is_empty() {
+                // Its head alone: a card where the tree has it.
+                out.truncate(start);
+                cards.push(BoardCard::living(id));
+            }
+        }
+        cards.extend(hung.into_iter().map(|id| BoardCard::hung(id, at)));
+        out[index].cards = cards;
+    }
+}
+
+/// The entries a board shows, in the order its sections show them.
+pub fn board_ids(book: &Book, level: &str, surface: DisplaySurface) -> Vec<String> {
+    board_sections(book, level, surface)
+        .into_iter()
+        .flat_map(|s| s.cards)
+        .map(|c| c.id)
+        .collect()
+}
+
+/// How many columns a section `width` wide holds and how wide each card is
+/// (8 甲): as many as fit, each at least [`CARD_LEAST`], sharing the width.
+pub fn board_columns(width: f32) -> (usize, f32) {
+    let width = width.max(0.0);
+    let count = ((width + CARD_GAP) / (CARD_LEAST + CARD_GAP))
+        .floor()
+        .max(1.0);
+    let card = ((width - (count - 1.0) * CARD_GAP) / count).max(CARD_LEAST);
+    (count as usize, card)
+}
+
+/// The cards of `heights` in `columns` columns: each to the shortest so far,
+/// the leftmost of equals, as the material library lays its masonry. The
+/// cards' indices by column, top to bottom.
+pub fn masonry(heights: &[f32], columns: usize) -> Vec<Vec<usize>> {
+    let mut out: Vec<(f32, Vec<usize>)> = (0..columns.max(1)).map(|_| (0.0, Vec::new())).collect();
+    for (index, height) in heights.iter().enumerate() {
+        let (tall, column) = out
+            .iter_mut()
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .expect("at least one column");
+        *tall += height + CARD_GAP;
+        column.push(index);
+    }
+    out.into_iter().map(|(_, column)| column).collect()
+}
+
+/// Where a card is let go on a board.
+#[derive(Clone, Copy, Debug)]
+pub enum BoardSpot<'a> {
+    /// On a card of the section: before or after it, or into it (the
+    /// middle of a level's card).
+    Card {
+        id: &'a str,
+        /// The level the card hangs on here, if it hangs here.
+        hung: Option<&'a str>,
+        slot: DropSlot,
+    },
+    /// On the section's head or the room round its cards.
+    Section,
+}
+
+/// What letting go of `entry` (hung on `from_host` where it was picked up,
+/// if a hung card) at `spot` in `section` writes, by the left tree's own
+/// commands; `None` where it cannot go. `attach` is ⌥ held.
+///
+/// In its own section a card changes the order: before or after another
+/// card that lives there (one hung there, among those hung there); on the
+/// room round the cards, to the section's end. Into another section it
+/// moves house into that level, before or after the card it is let go on,
+/// as the tree's rules allow ([`resolve_drop_with`]); a hung card goes to
+/// hang on the other level instead, and let go where it lives comes off
+/// ([`resolve_hung_drop`]). On the middle of a level's card it goes into
+/// that level. The book Tab has no level to go into: only its order.
+///
+/// With ⌥ held it is hung on the section's level (on the middle of a card,
+/// on that card's entry), living where it lived, a hung card keeping its
+/// other hang (the prototype's 7 甲). An entry that takes no entries from
+/// elsewhere refuses it, 「挂不上去」, and so does one it already lives
+/// under or hangs on.
+pub fn board_drop(
+    book: &Book,
+    surface: DisplaySurface,
+    section: &BoardSection,
+    entry: &str,
+    from_host: Option<&str>,
+    spot: BoardSpot,
+    attach: bool,
+) -> Option<Drop> {
+    let v = book.v3()?;
+    let level = section.level.as_str();
+    if surface == DisplaySurface::BookTab && !matches!(spot, BoardSpot::Card { .. }) {
+        return None;
+    }
+    if attach {
+        let host = match spot {
+            BoardSpot::Card {
+                id,
+                slot: DropSlot::Into,
+                ..
+            } => id,
+            _ if surface == DisplaySurface::BookTab => return None,
+            _ => level,
+        };
+        return hang(v, entry, host);
+    }
+    // Whether the card is let go in the section it is shown in.
+    let home = match from_host {
+        Some(host) => host == level,
+        None => {
+            let parent = v.entry(entry)?.parent.as_deref().unwrap_or(ROOT_LEVEL);
+            surface != DisplaySurface::BookTab && parent == level
+        }
+    };
+    let into_section = || -> Option<Drop> {
+        if surface == DisplaySurface::BookTab {
+            return None;
+        }
+        // Its own section: to the end of those like it.
+        let last = |hung: bool| {
+            section
+                .cards
+                .iter()
+                .rev()
+                .find(|c| c.hung.is_some() == hung && c.id != entry)
+                .map(|c| c.id.as_str())
+        };
+        match from_host {
+            Some(host) if home => {
+                let last = last(true)?;
+                resolve_hung_drop(book, entry, host, last, Some(host), DropSlot::After, false)
+            }
+            Some(_) if level == ROOT_LEVEL => None,
+            Some(host) => resolve_hung_drop(book, entry, host, level, None, DropSlot::Into, false),
+            None if home || level == ROOT_LEVEL => {
+                // The outermost entries are under no level: among them.
+                resolve_drop_with(
+                    book,
+                    entry,
+                    last(false)?,
+                    DropSlot::After,
+                    true,
+                    false,
+                    false,
+                )
+            }
+            None => resolve_drop_with(book, entry, level, DropSlot::Into, true, false, false),
+        }
+    };
+    match spot {
+        BoardSpot::Card {
+            id,
+            slot: DropSlot::Into,
+            ..
+        } => match from_host {
+            Some(host) => resolve_hung_drop(book, entry, host, id, None, DropSlot::Into, false),
+            None => resolve_drop_with(book, entry, id, DropSlot::Into, true, false, false),
+        },
+        BoardSpot::Card { id, hung, slot } => match (from_host, hung) {
+            (Some(host), Some(card)) if host == card => {
+                resolve_hung_drop(book, entry, host, id, Some(host), slot, false)
+            }
+            (None, None) => resolve_drop_with(book, entry, id, slot, true, false, false),
+            _ => into_section(),
+        },
+        BoardSpot::Section => into_section(),
+    }
+}
+
+/// ⌥: `entry` hung on `host`, living where it lives (`membership.add`).
+fn hang(v: &dr_shell::book::v3::BookV3, entry: &str, host: &str) -> Option<Drop> {
+    let lives_there = v.entry(entry)?.parent.as_deref() == Some(host);
+    let hangs_there = v
+        .memberships
+        .iter()
+        .any(|m| m.host == host && m.member == entry);
+    (host != ROOT_LEVEL
+        && host != entry
+        && v.entry(host).is_some()
+        && v.accepts_members(host)
+        && !lives_there
+        && !hangs_there)
+        .then(|| Drop::Membership {
+            host: host.to_owned(),
+        })
+}
+
+/// Whether a drag of `entry` (hung on `from_host`) comes from outside
+/// `section`: the section is lit while it is over it.
+fn from_elsewhere(
+    book: &Book,
+    section: &BoardSection,
+    entry: &str,
+    from_host: Option<&str>,
+) -> bool {
+    match from_host {
+        Some(host) => host != section.level,
+        None => book
+            .v3()
+            .and_then(|v| v.entry(entry))
+            .is_some_and(|e| e.parent.as_deref().unwrap_or(ROOT_LEVEL) != section.level),
+    }
+}
+
+fn commit_drop(drag: &EntryDrag, target: Drop, cx: &mut App) {
+    if let Ok(edit) = prepare_resolved_drop(&drag.page().book, &drag.entry, target) {
+        admit_drag(
+            drag.page(),
+            move |lib| edit.commit_if_changed(&lib).map(|v| v.unwrap_or_default()),
+            cx,
+        );
+    }
+}
+
+impl LevelDisplay {
+    /// The board: its sections top to bottom, the room round them taking
+    /// what comes from elsewhere into the level.
+    pub(super) fn board(&self, window: &mut Window, cx: &mut App) -> AnyElement {
+        let book = self.host.page.book.clone();
+        let surface = self.host.surface;
+        let sections = self.board_sections_of(&book);
+        let key = format!("v3-board-{surface:?}-{}", self.host.level);
+        // The width the board was last drawn at: the columns follow it.
+        let measured =
+            window.use_keyed_state(SharedString::from(format!("{key}-width")), cx, |_, _| {
+                None::<f32>
+            });
+        let drawn = *measured.read(cx);
+        let inner = drawn.unwrap_or(UNMEASURED) - 2.0 * PAD_X;
+        let shown = preview::card_previews(&self.host.page, cx);
+        // No card is drawn before the board's width is known (a frame) and
+        // the book's cards were first read: a card drawn then would be drawn
+        // at a height and in a column it does not keep. Held back for the
+        // read, they fade in as one when it is in (r1206 G).
+        let read = preview::CardPreviews::read_once(cx, &self.host.page.book_id);
+        let held = drawn.is_none() || !read;
+        let coming = {
+            let mut arrival = self.board_arrival.borrow_mut();
+            if held {
+                arrival.held |= !read;
+            } else if std::mem::take(&mut arrival.held) {
+                arrival.board = Some(fade_in());
+            }
+            let now = dr_ui::anim::now();
+            match arrival.board {
+                Some(fade) if !fade.settled(now) => Some(fade.value(now)),
+                _ => {
+                    arrival.board = None;
+                    None
+                }
+            }
+        };
+        dr_ui::anim::keep_going(coming.is_some(), window);
+        let theme = Theme::of(window, cx);
+        // The board's window, from the scroll's last frame (the window's
+        // height before there was one), and a card's room round it.
+        let view_h = match f32::from(self.scroll.bounds().size.height) {
+            h if h > 0.0 => h,
+            _ => f32::from(window.viewport_size().height),
+        };
+        let view_top = -f32::from(self.scroll.offset().y);
+        let near = (view_top - NEAR_ROOM, view_top + view_h + NEAR_ROOM);
+        let mut budget = Budget {
+            until: Instant::now() + MEASURE_BUDGET,
+            short: false,
+        };
+        let mut content = div()
+            .flex()
+            .flex_col()
+            .w_full()
+            .pt(px(PAD_TOP))
+            .pb(px(PAD_BOTTOM))
+            .px(px(PAD_X))
+            .when_some(coming, |el, level| el.opacity(level));
+        let mut y = PAD_TOP;
+        for (index, section) in sections.iter().enumerate().filter(|_| !held) {
+            let gap = match (index, section.depth) {
+                (0, _) => 0.0,
+                (_, 0) => SECTION_GAP,
+                _ => NESTED_GAP,
+            };
+            let width = inner - section.depth as f32 * SECTION_INDENT;
+            y += gap;
+            let laid = self.lay_out_section(
+                section,
+                width,
+                y,
+                near,
+                (&shown, drawn.is_some()),
+                &mut budget,
+                &theme,
+                window,
+                cx,
+            );
+            y += laid.height;
+            content = content.child(self.board_section(section, laid, gap, window, cx));
+        }
+        if budget.short {
+            window.request_animation_frame();
+        }
+        // The room between and below the sections is the Tab's own
+        // section's: what comes from elsewhere goes into the Tab's level.
+        let own = Rc::new(
+            sections
+                .first()
+                .filter(|s| s.level == self.host.level)
+                .cloned()
+                .unwrap_or_else(|| BoardSection {
+                    level: self.host.level.clone(),
+                    depth: 0,
+                    headed: false,
+                    cards: Vec::new(),
+                }),
+        );
+        let can_own = own.clone();
+        let page = self.host.page.clone();
+        let can_page = page.clone();
+        let sidebar = surface.is_sidebar();
+        let scroll = self.scroll.clone();
+        let me = self.me.clone();
+        let size = measured.clone();
+        let peek = self.board_peek().cloned();
+        div()
+            .relative()
+            .size_full()
+            // Its height is the column's (`size_full`): what the board holds
+            // never changes it, so the column's flex layout need not lay the
+            // whole board out once more to find its least height (r1206 P2:
+            // that was half a heavy book's layout every frame of a scroll).
+            .min_h_0()
+            .child(
+                canvas(
+                    move |bounds, _, cx| {
+                        let width = f32::from(bounds.size.width);
+                        if width > 0.0 && drawn != Some(width) {
+                            let (size, me) = (size.clone(), me.clone());
+                            cx.defer(move |cx| {
+                                size.update(cx, |w, _| *w = Some(width));
+                                let _ = me.update(cx, |_, cx| cx.notify());
+                            });
+                        } else if (f32::from(bounds.size.height) - view_h).abs() > 0.5 {
+                            // The board's window was not as tall as this
+                            // frame chose its cards for (a fill growing, the
+                            // window resized): choose again at its height,
+                            // or the cards at its foot stay unbuilt.
+                            let me = me.clone();
+                            cx.defer(move |cx| {
+                                let _ = me.update(cx, |_, cx| cx.notify());
+                            });
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
+            .child(
+                div()
+                    .id("g2-board-scroll")
+                    .debug_selector(move || key.clone())
+                    .role(gpui::Role::Group)
+                    .aria_label(t(cx, keys::v3_shell::ENTRIES))
+                    // Below and beside the sections: a clip off the bottom
+                    // panel comes off it; an entry from elsewhere goes into
+                    // the level, as on its row in the tree.
+                    .can_drop(move |value, window, _| {
+                        value.downcast_ref::<EntryDrag>().is_some_and(|drag| {
+                            drag.matches(&can_page)
+                                && (sidebar && drag.timeline_clip.is_some()
+                                    || board_drop(
+                                        &drag.page().book,
+                                        surface,
+                                        &can_own,
+                                        &drag.entry,
+                                        drag.hung_host.as_deref(),
+                                        BoardSpot::Section,
+                                        window.modifiers().alt,
+                                    )
+                                    .is_some())
+                        })
+                    })
+                    .on_drop(move |drag: &EntryDrag, window, cx| {
+                        if !drag.matches(&page) || !drag.is_current(cx) {
+                            return;
+                        }
+                        if sidebar && dr_shell::v3::tabs::detach_timeline_clip(&page, drag, cx) {
+                            return;
+                        }
+                        if let Some(target) = board_drop(
+                            &drag.page().book,
+                            surface,
+                            &own,
+                            &drag.entry,
+                            drag.hung_host.as_deref(),
+                            BoardSpot::Section,
+                            window.modifiers().alt,
+                        ) {
+                            commit_drop(drag, target, cx);
+                        }
+                    })
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    // GPUI's div wheel handler updates the inner offset but
+                    // does not consume the event. Keep the enclosing page
+                    // stationary.
+                    .on_scroll(move |event, window, cx| {
+                        let delta = event.delta.pixel_delta(window.line_height());
+                        if !delta.y.is_zero() && scroll.max_offset().y > px(0.0) {
+                            cx.stop_propagation();
+                        }
+                    })
+                    .size_full()
+                    .child(content),
+            )
+            // The detail card a click on a card opens, over the board's
+            // right (r1206).
+            .children(peek)
+            .into_any_element()
+    }
+
+    /// The board's sections as `book` has them: read once a snapshot.
+    fn board_sections_of(&self, book: &Rc<Book>) -> Rc<[BoardSection]> {
+        let mut read = self.board_read.borrow_mut();
+        match &*read {
+            Some((of, sections)) if Rc::ptr_eq(of, book) => sections.clone(),
+            _ => {
+                let sections: Rc<[BoardSection]> =
+                    board_sections(book, &self.host.level, self.host.surface).into();
+                *read = Some((book.clone(), sections.clone()));
+                sections
+            }
+        }
+    }
+
+    /// One section's cards placed in columns `width` wide in all, the
+    /// section's top `top` down the board: each card's height as drawn, and
+    /// whether it is in or near the board's window (`near`, from the top of
+    /// the board's content). `shown`: the book's previews, and whether the
+    /// board's width is known (no card is measured before it is).
+    #[allow(clippy::too_many_arguments)]
+    fn lay_out_section(
+        &self,
+        section: &BoardSection,
+        width: f32,
+        top: f32,
+        near: (f32, f32),
+        shown: (&Shown, bool),
+        budget: &mut Budget,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> SectionLayout {
+        let (shown, settled) = shown;
+        let (count, card_w) = board_columns(width);
+        let v = self.host.page.book.v3();
+        let mut cards = Vec::with_capacity(section.cards.len());
+        for card in &section.cards {
+            let title: SharedString = v
+                .and_then(|v| v.entry(&card.id))
+                .map(|e| e.title.clone())
+                .unwrap_or_default()
+                .into();
+            let preview = shown.get(&card.id).cloned().filter(|p| !p.is_empty());
+            // Before the book's cards were first read (or the board's width
+            // is known), a card is as tall as most are; one the last read
+            // did not see yet (a new entry) is its title line.
+            let natural = if settled && !shown.is_empty() {
+                self.card_height(
+                    &card.id,
+                    &title,
+                    preview.as_ref(),
+                    card_w,
+                    budget,
+                    theme,
+                    window,
+                    cx,
+                )
+            } else {
+                CARD_CAP
+            };
+            cards.push(CardLayout {
+                preview,
+                width: card_w,
+                height: natural.min(CARD_CAP),
+                clipped: natural > CARD_CAP + 0.5,
+                near: false,
+            });
+        }
+        let cells: Vec<f32> = cards.iter().map(|c| c.height + CARD_GAP).collect();
+        let columns = masonry(&cells, count);
+        let head = if section.headed { HEAD_HEIGHT } else { 0.0 };
+        let mut tallest: f32 = 0.0;
+        for column in &columns {
+            let mut y = top + head;
+            for &i in column {
+                let bottom = y + cells[i];
+                cards[i].near = bottom >= near.0 && y <= near.1;
+                y = bottom;
+            }
+            tallest = tallest.max(y - top - head);
+        }
+        SectionLayout {
+            columns,
+            cards,
+            card_w,
+            height: head + tallest,
+        }
+    }
+
+    /// A card's height `width` wide, uncapped: as last measured when that
+    /// still holds, else measured now while the frame has time, else as last
+    /// measured at another width (or the cap) until a later frame.
+    #[allow(clippy::too_many_arguments)]
+    fn card_height(
+        &self,
+        id: &str,
+        title: &SharedString,
+        preview: Option<&Rc<Preview>>,
+        width: f32,
+        budget: &mut Budget,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> f32 {
+        let scale = theme.scale.body;
+        let same = |size: &CardSize| {
+            size.title == *title
+                && size.scale == scale
+                && match (&size.preview, preview) {
+                    (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+                    (None, None) => true,
+                    _ => false,
+                }
+        };
+        if let Some(size) = self.card_sizes.borrow().get(id)
+            && same(size)
+            && (size.width - width).abs() < 0.5
+        {
+            return size.natural;
+        }
+        if !budget.left() {
+            budget.short = true;
+            return match self.card_sizes.borrow().get(id) {
+                Some(size) if same(size) => size.natural,
+                _ => CARD_CAP,
+            };
+        }
+        let mut el = self
+            .card_face(
+                &format!("measure-{id}"),
+                id,
+                title,
+                preview.map(|p| &**p),
+                width,
+                &Marks::Blank,
+                theme,
+                window,
+                cx,
+            )
+            .w(px(width))
+            .into_any_element();
+        let natural = f32::from(
+            el.layout_as_root(
+                size(
+                    AvailableSpace::Definite(px(width)),
+                    AvailableSpace::MinContent,
+                ),
+                window,
+                cx,
+            )
+            .height,
+        );
+        self.card_sizes.borrow_mut().insert(
+            id.to_owned(),
+            CardSize {
+                width,
+                scale,
+                title: title.clone(),
+                preview: preview.cloned(),
+                natural,
+            },
+        );
+        natural
+    }
+
+    /// A card's face as it is measured: the slip's edge, its title line
+    /// and, when it has one, the rule and its preview, built at `width`.
+    #[allow(clippy::too_many_arguments)]
+    fn card_face(
+        &self,
+        key: &str,
+        id: &str,
+        title: &SharedString,
+        preview: Option<&Preview>,
+        width: f32,
+        marks: &Marks<'_>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .border(px(dr_ui::tokens::surface::HAIRLINE))
+            .child(title_line(key, id, title, marks, theme))
+            .when_some(preview, |el, pv| {
+                el.child(rule(theme)).child(preview::preview(
+                    &format!("{key}-preview"),
+                    None,
+                    pv,
+                    width,
+                    None,
+                    marks,
+                    theme,
+                    window,
+                    cx,
+                ))
+            })
+    }
+
+    /// The prose of card `id` that was waiting when it was drawn last and
+    /// has come since, and how far in it has faded (r1206 G); `None` when
+    /// nothing of it is coming in.
+    fn arriving(&self, id: &str, preview: Option<&Preview>) -> Option<(Vec<String>, f32)> {
+        // Collected into nothing (no allocation) when nothing is waiting.
+        let now_waiting = preview
+            .map(|p| {
+                p.parts
+                    .iter()
+                    .filter_map(|part| match part {
+                        preview::Part::Prose {
+                            module,
+                            waiting: true,
+                            ..
+                        } => Some(module.clone()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .filter(|modules| !modules.is_empty());
+        let mut arrival = self.board_arrival.borrow_mut();
+        if arrival.waiting.is_empty() && arrival.came.is_empty() && now_waiting.is_none() {
+            return None;
+        }
+        let was = match now_waiting {
+            Some(modules) => arrival.waiting.insert(id.to_owned(), modules),
+            None => arrival.waiting.remove(id),
+        };
+        if let Some(was) = was {
+            let still = arrival.waiting.get(id);
+            let came: Vec<String> = was
+                .into_iter()
+                .filter(|m| still.is_none_or(|s| !s.contains(m)))
+                .collect();
+            if !came.is_empty() {
+                arrival.came.insert(id.to_owned(), (came, fade_in()));
+            }
+        }
+        let now = dr_ui::anim::now();
+        match arrival.came.get(id) {
+            Some((modules, fade)) if !fade.settled(now) => Some((modules.clone(), fade.value(now))),
+            Some(_) => {
+                arrival.came.remove(id);
+                None
+            }
+            None => None,
+        }
+    }
+
+    /// One section: its head (but the Tab's own), its cards in the columns
+    /// `laid` placed them in; it takes what is let go on it.
+    fn board_section(
+        &self,
+        section: &BoardSection,
+        laid: SectionLayout,
+        gap: f32,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let theme = Theme::of(window, cx);
+        let p = theme.palette;
+        let surface = self.host.surface;
+        let section = Rc::new(section.clone());
+        let SectionLayout {
+            columns,
+            cards,
+            card_w,
+            ..
+        } = laid;
+        // Only the cards on or near the board's window are built.
+        let mut cells: Vec<Option<AnyElement>> = section
+            .cards
+            .iter()
+            .zip(&cards)
+            .map(|(card, layout)| {
+                layout
+                    .near
+                    .then(|| self.board_card(card, &section, layout, window, cx))
+            })
+            .collect();
+        let sel = format!(
+            "v3-board-section-{}",
+            if section.level == ROOT_LEVEL {
+                "all"
+            } else {
+                &section.level
+            }
+        );
+        let head = section
+            .headed
+            .then(|| self.board_head(&section.level, window, cx));
+        let page = self.host.page.clone();
+        let (can_page, over_page) = (page.clone(), page.clone());
+        let (can_section, over_section, drop_section) =
+            (section.clone(), section.clone(), section.clone());
+        let wash = p.ink(1).alpha(0.04);
+        let sidebar = surface.is_sidebar();
+        let focus = self.focus.clone();
+        div()
+            .id(SharedString::from(format!(
+                "v3-board-section-{surface:?}-{}",
+                section.level
+            )))
+            .debug_selector(move || sel.clone())
+            .ml(px(section.depth as f32 * SECTION_INDENT))
+            .mt(px(gap))
+            // The board's column is as tall as what it holds: nothing in it
+            // is ever shrunk, so a section, its row of columns and a card
+            // are never measured for their least height (r1206 P2).
+            .min_h_0()
+            .rounded(px(4.0))
+            .flex()
+            .flex_col()
+            .children(head)
+            .child(
+                div()
+                    .min_h_0()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .gap(px(CARD_GAP))
+                    .children(columns.into_iter().map(|column| {
+                        // A run of cards away from the window: one blank
+                        // as tall as they and their gaps are.
+                        let mut away = 0.0;
+                        let mut out = Vec::new();
+                        for i in column {
+                            match cells[i].take() {
+                                Some(cell) => {
+                                    if away > 0.0 {
+                                        out.push(blank(away));
+                                        away = 0.0;
+                                    }
+                                    out.push(cell);
+                                }
+                                None => away += cards[i].height + CARD_GAP,
+                            }
+                        }
+                        if away > 0.0 {
+                            out.push(blank(away));
+                        }
+                        // As wide as `card_w`, whatever its cards hold:
+                        // not measured for its least width (r1206 P2).
+                        div()
+                            .flex_none()
+                            .w(px(card_w))
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .children(out)
+                    })),
+            )
+            .can_drop(move |value, window, _| {
+                value.downcast_ref::<EntryDrag>().is_some_and(|drag| {
+                    drag.matches(&can_page)
+                        && (sidebar && drag.timeline_clip.is_some()
+                            || board_drop(
+                                &drag.page().book,
+                                surface,
+                                &can_section,
+                                &drag.entry,
+                                drag.hung_host.as_deref(),
+                                BoardSpot::Section,
+                                window.modifiers().alt,
+                            )
+                            .is_some())
+                })
+            })
+            .drag_over::<EntryDrag>(move |style, drag, _, _| {
+                if drag.timeline_clip.is_none()
+                    && from_elsewhere(
+                        &over_page.book,
+                        &over_section,
+                        &drag.entry,
+                        drag.hung_host.as_deref(),
+                    )
+                {
+                    style.bg(wash)
+                } else {
+                    style
+                }
+            })
+            .on_drop(move |drag: &EntryDrag, window, cx| {
+                if !drag.matches(&page) || !drag.is_current(cx) {
+                    return;
+                }
+                if let Some(focus) = &focus {
+                    focus.focus(window, cx);
+                }
+                if sidebar && dr_shell::v3::tabs::detach_timeline_clip(&page, drag, cx) {
+                    return;
+                }
+                if let Some(target) = board_drop(
+                    &drag.page().book,
+                    surface,
+                    &drop_section,
+                    &drag.entry,
+                    drag.hung_host.as_deref(),
+                    BoardSpot::Section,
+                    window.modifiers().alt,
+                ) {
+                    commit_drop(drag, target, cx);
+                }
+            })
+            .into_any_element()
+    }
+
+    /// A section's head: the level's mark, its name and its 「下面」; a click
+    /// opens its page, as its card did.
+    fn board_head(&self, level: &str, window: &mut Window, cx: &mut App) -> AnyElement {
+        let theme = Theme::of(window, cx);
+        let (p, s) = (theme.palette, theme.scale);
+        let Some(v) = self.host.page.book.v3() else {
+            return div().into_any_element();
+        };
+        let (Some(entry), Some(target)) = (v.entry(level), entry_target(level)) else {
+            return div().into_any_element();
+        };
+        let (mark, color) = self.host.page.book.mark(&target);
+        let below = dr_shell::v3::template_structure::below_summary(v, level, cx);
+        let ws = self.host.page.workspace.clone();
+        let id = format!("v3-board-head-{:?}-{level}", self.host.surface);
+        let sel = format!("v3-board-head-{level}");
+        let below_sel = format!("v3-board-head-below-{level}");
+        div()
+            .id(SharedString::from(id.clone()))
+            .debug_selector(move || sel.clone())
+            .h(px(HEAD_HEIGHT))
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .min_w_0()
+            .cursor_pointer()
+            .role(gpui::Role::Button)
+            .aria_label(entry.title.clone())
+            .on_click(move |event: &ClickEvent, _, cx| {
+                let Some(ws) = ws.upgrade() else {
+                    return;
+                };
+                let how = if event.click_count() > 1 {
+                    Open::KEEP
+                } else {
+                    Open::PREVIEW
+                };
+                ws.update(cx, |ws, cx| ws.open(target.clone(), how, cx));
+            })
+            .child(
+                div().flex_none().size(px(14.0)).child(
+                    KindMark::new(SharedString::from(format!("{id}-mark")), mark)
+                        .when_some(color, |mark, color| mark.color(color)),
+                ),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .font_role(Role::Structure)
+                    .type_px(s.emphasis, s.line_body)
+                    .text_color(p.ink(1).solid())
+                    .child(entry.title.clone()),
+            )
+            .children(below.map(|below| {
+                div()
+                    .debug_selector(move || below_sel.clone())
+                    .flex_none()
+                    .font_role(Role::Index)
+                    .type_px(s.caption, s.line_caption)
+                    .text_color(p.ink(4).solid())
+                    .child(below)
+            }))
+            .into_any_element()
+    }
+
+    /// One card, on or near the board's window: a slip with the entry's
+    /// mark and name, then its preview, as tall as `layout` says. A click
+    /// opens its page, a drag picks it up; it takes what is let go before
+    /// or after it, or (a level's, in its middle) into it.
+    fn board_card(
+        &self,
+        card: &BoardCard,
+        section: &Rc<BoardSection>,
+        layout: &CardLayout,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let Some(v) = self.host.page.book.v3() else {
+            return div().into_any_element();
+        };
+        let id = card.id.as_str();
+        let (Some(entry), Some(target)) = (v.entry(id), entry_target(id)) else {
+            return div().into_any_element();
+        };
+        let theme = Theme::of(window, cx);
+        let p = theme.palette;
+        let surface = self.host.surface;
+        let is_level = v.levels.contains_key(id);
+        let (mark, color) = self.host.page.book.mark(&target);
+        let card_ws = self.host.page.workspace.upgrade();
+        let peeked = self
+            .board_peek()
+            .is_some_and(|peek| peek.read(cx).subject() == Some(id));
+        let selected = peeked
+            || card_ws
+                .as_ref()
+                .is_some_and(|ws| ws.read(cx).nav.is_selected(&target));
+        let key = format!("{surface:?}-{}-{id}", self.host.level);
+        let open = target.clone();
+        let weak = self.host.page.workspace.clone();
+        // On the filled board a click opens the card's detail card, as on
+        // the islands; a double click opens the entry in a tab.
+        let peek = self.board_peek().is_some().then(|| self.me.clone());
+        let peek_id = card.id.clone();
+        let on_click = move |event: &ClickEvent, _: &mut Window, cx: &mut App| {
+            if let Some(me) = &peek
+                && event.click_count() <= 1
+            {
+                let _ = me.update(cx, |this, cx| this.toggle_peek(&peek_id, cx));
+                return;
+            }
+            let Some(ws) = weak.upgrade() else {
+                return;
+            };
+            let how = if event.click_count() > 1 {
+                Open::KEEP
+            } else {
+                Open::PREVIEW
+            };
+            ws.update(cx, |ws, cx| ws.open(open.clone(), how, cx));
+        };
+        let bounds = overlay::use_bounds(
+            SharedString::from(format!("v3-board-bounds-{key}")),
+            window,
+            cx,
+        );
+        // Where the pointer is over the card: into a level's middle,
+        // before or after it otherwise.
+        let slot_at = {
+            let bounds = bounds.clone();
+            move |window: &Window, cx: &App| {
+                bounds.read(cx).as_ref().map_or(DropSlot::After, |b| {
+                    drop_slot_at(*b, window.mouse_position(), is_level, false, true)
+                })
+            }
+        };
+        let resolve = {
+            let section = section.clone();
+            let id = card.id.clone();
+            let hung = card.hung.clone();
+            let slot_at = slot_at.clone();
+            move |drag: &EntryDrag, window: &Window, cx: &App| {
+                let slot = slot_at(window, cx);
+                let spot = BoardSpot::Card {
+                    id: &id,
+                    hung: hung.as_deref(),
+                    slot,
+                };
+                (
+                    slot,
+                    board_drop(
+                        &drag.page().book,
+                        surface,
+                        &section,
+                        &drag.entry,
+                        drag.hung_host.as_deref(),
+                        spot,
+                        window.modifiers().alt,
+                    ),
+                )
+            }
+        };
+        let line = p.ink(3).solid();
+        let ring = vec![BoxShadow {
+            color: line,
+            offset: point(px(0.0), px(0.0)),
+            blur_radius: px(0.0),
+            spread_radius: px(1.0),
+            inset: false,
+        }];
+        let card_sel = format!("v3-board-card-{id}");
+        let title: SharedString = entry.title.clone().into();
+        let arriving = self.arriving(id, layout.preview.as_deref());
+        dr_ui::anim::keep_going(arriving.is_some(), window);
+        let body = layout.preview.as_ref().map(|pv| {
+            let key = format!("v3-board-preview-{key}");
+            let sel = format!("v3-board-preview-{id}");
+            let of = id.to_owned();
+            div()
+                .debug_selector(move || sel.clone())
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .overflow_hidden()
+                .child(preview::preview(
+                    &key,
+                    Some(&of),
+                    pv,
+                    layout.width,
+                    arriving
+                        .as_ref()
+                        .map(|(modules, level)| (&modules[..], *level)),
+                    &Marks::Drawn(&self.host.page.book),
+                    &theme,
+                    window,
+                    cx,
+                ))
+                .when(layout.clipped, |el| {
+                    let fade = format!("v3-board-fade-{id}");
+                    el.child(
+                        div()
+                            .debug_selector(move || fade.clone())
+                            .absolute()
+                            .left_0()
+                            .right_0()
+                            .bottom_0()
+                            .h(px(FADE))
+                            .bg(linear_gradient(
+                                180.0,
+                                linear_color_stop(p.paper.alpha(0.0), 0.0),
+                                linear_color_stop(p.paper.solid(), 1.0),
+                            )),
+                    )
+                })
+        });
+        let page = self.host.page.clone();
+        let into_page = page.clone();
+        let into = resolve.clone();
+        let slip = paper::slip_box(SharedString::from(format!("v3-board-card-{key}")), p)
+            .debug_selector(move || card_sel.clone())
+            .relative()
+            .gap_0()
+            .cursor_pointer()
+            .role(gpui::Role::Button)
+            .aria_label(entry.title.clone())
+            .aria_selected(selected)
+            .on_click(on_click)
+            // On a level's middle the card itself is lit: the drop goes
+            // into it.
+            .can_drop(move |value, window, cx| {
+                value.downcast_ref::<EntryDrag>().is_some_and(|drag| {
+                    drag.matches(&into_page)
+                        && drag.timeline_clip.is_none()
+                        && matches!(into(drag, window, cx), (DropSlot::Into, Some(_)))
+                })
+            })
+            .drag_over::<EntryDrag>(move |style, _, _, _| style.shadow(ring.clone()))
+            .child(
+                SandFrame::new(
+                    SharedString::from(format!("v3-board-frame-{key}")),
+                    selected,
+                )
+                .when_some(color, |frame, color| frame.color(color)),
+            )
+            .h(px(layout.height))
+            .overflow_hidden()
+            .child(
+                title_line(
+                    &format!("v3-board-mark-{key}"),
+                    id,
+                    &title,
+                    &Marks::Drawn(&self.host.page.book),
+                    &theme,
+                )
+                .debug_selector({
+                    let sel = format!("v3-board-card-name-{id}");
+                    move || sel.clone()
+                })
+                .flex_none(),
+            )
+            .when_some(body, |el, body| el.child(rule(&theme)).child(body));
+        let card_id = format!("v3-board-hover-{key}");
+        let cell = match card_ws {
+            Some(ws) if surface.is_sidebar() => dr_shell::workspace::sidebar_page_hover_card(
+                card_id,
+                slip,
+                &target,
+                &ws,
+                None,
+                hover_card::SidebarCard {
+                    cards: self.sidebar_cards.clone(),
+                    on_pointer_open: None,
+                    edge: None,
+                },
+                cx,
+            ),
+            Some(ws) => dr_shell::workspace::page_hover_card(
+                card_id,
+                slip,
+                &target,
+                &ws,
+                Default::default(),
+                cx,
+            ),
+            None => slip.into_any_element(),
+        };
+        let start = window.use_keyed_state(
+            SharedString::from(format!("v3-board-drag-start-{key}")),
+            cx,
+            |_, _| None::<Point<Pixels>>,
+        );
+        let pressed = start.clone();
+        let mut drag = EntryDrag::new(self.host.page.clone(), id, entry.title.clone())
+            .with_source(EntryDragSource { start });
+        if let Some(host) = &card.hung {
+            drag = drag.with_hung_host(host.clone());
+        }
+        let ghost = entry.title.clone();
+        let grab_bounds = bounds.clone();
+        let drag_focus = self.focus.clone();
+        let drop_focus = self.focus.clone();
+        let (can_page, over_page) = (page.clone(), page.clone());
+        let (can, over, drop) = (resolve.clone(), resolve.clone(), resolve);
+        let sidebar = surface.is_sidebar();
+        let half = CARD_GAP / 2.0;
+        div()
+            .id(SharedString::from(format!("v3-board-drag-{key}")))
+            .relative()
+            .w_full()
+            .min_h_0()
+            .pt(px(half))
+            .pb(px(half))
+            .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+                pressed.update(cx, |start, _| *start = Some(event.position));
+            })
+            .on_drag(drag, move |drag, _, window, cx| {
+                if let Some(focus) = &drag_focus {
+                    focus.focus(window, cx);
+                }
+                let source = drag.source::<EntryDragSource>().expect("board drag source");
+                if source.start.read(cx).is_none() {
+                    source
+                        .start
+                        .update(cx, |start, _| *start = Some(window.mouse_position()));
+                }
+                if let Some(press) = *source.start.read(cx)
+                    && let Some(bounds) = grab_bounds.read(cx).as_ref()
+                {
+                    drag.set_grab(f32::from(press.x - bounds.origin.x));
+                }
+                let pill = Pill::new(ghost.clone()).mark(mark, color);
+                let at = window.mouse_position();
+                cx.new(|_| DraggedPill::new(pill, at))
+            })
+            .can_drop(move |value, window, cx| {
+                value.downcast_ref::<EntryDrag>().is_some_and(|drag| {
+                    if !drag.matches(&can_page) {
+                        return false;
+                    }
+                    if drag.timeline_clip.is_some() {
+                        return sidebar;
+                    }
+                    can(drag, window, cx).1.is_some()
+                })
+            })
+            // Before or after: a line in the gap above or under the card.
+            .drag_over::<EntryDrag>(move |style, drag, window, cx| {
+                if drag.timeline_clip.is_some() || !drag.matches(&over_page) {
+                    return style;
+                }
+                match over(drag, window, cx) {
+                    (DropSlot::Before, Some(_)) => style
+                        .pt(px(half - DROP_LINE))
+                        .border_t(px(DROP_LINE))
+                        .border_color(line),
+                    (DropSlot::After, Some(_)) => style
+                        .pb(px(half - DROP_LINE))
+                        .border_b(px(DROP_LINE))
+                        .border_color(line),
+                    _ => style,
+                }
+            })
+            .on_drop(move |drag: &EntryDrag, window, cx| {
+                if !drag.matches(&page) || !drag.is_current(cx) {
+                    return;
+                }
+                if let Some(focus) = &drop_focus {
+                    focus.focus(window, cx);
+                }
+                if sidebar && dr_shell::v3::tabs::detach_timeline_clip(&page, drag, cx) {
+                    return;
+                }
+                if let (_, Some(target)) = drop(drag, window, cx) {
+                    commit_drop(drag, target, cx);
+                }
+            })
+            .child(overlay::probe(bounds))
+            .child(cell)
+            .into_any_element()
+    }
+}
+
+/// The room a run of cards away from the board's window takes down their
+/// column.
+fn blank(height: f32) -> AnyElement {
+    div().flex_none().h(px(height)).into_any_element()
+}
+
+/// A card's title line: the entry's mark and its whole name, wrapping
+/// (2026-12-04, the left column's small tiles: a long name is never cut).
+fn title_line(key: &str, id: &str, title: &SharedString, marks: &Marks<'_>, theme: &Theme) -> Div {
+    let (p, s) = (theme.palette, theme.scale);
+    div()
+        .flex()
+        .flex_row()
+        .items_start()
+        .gap(px(8.0))
+        .min_w_0()
+        .pt(px(TITLE_PAD.0))
+        .px(px(TITLE_PAD.1))
+        .pb(px(TITLE_PAD.2))
+        .font_role(Role::Ui)
+        .font_weight(FontWeight::MEDIUM)
+        .type_px(s.body, s.line_body)
+        .text_color(p.ink(1).solid())
+        .child(
+            div()
+                .flex_none()
+                .mt(px(((s.line_body - MARK) / 2.0).max(0.0)))
+                .child(marks.mark(SharedString::from(key.to_owned()).into(), id, MARK)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(dr_ui::text::wrapped(title.clone())),
+        )
+}
+
+/// The hairline between a card's title line and its preview.
+fn rule(theme: &Theme) -> Div {
+    div()
+        .flex_none()
+        .h(px(dr_ui::tokens::surface::HAIRLINE))
+        .mx(px(TITLE_PAD.1))
+        .bg(theme.palette.hairline())
+}

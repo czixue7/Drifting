@@ -1,5 +1,6 @@
 //! Canonical Project Home (`kernel-v5.md` §2 & §3).
 mod agent_cards;
+mod desk;
 mod project_template;
 pub mod save_template;
 mod structure_thumbnail;
@@ -118,6 +119,10 @@ pub fn init(cx: &mut App) {
         focus_project_title(book_id, cx);
     });
     dr_shell::pages::set_v3_home(cx, |ws, window, cx| {
-        cx.new(|cx| v3::Home::new(ws, window, cx)).into()
+        let home = cx.new(|cx| v3::Home::new(ws, window, cx));
+        // The wheel over the desk beside Home scrolls it too (r1205 F2).
+        let scroll = home.read(cx).scroll.clone();
+        dr_shell::pages::scroll_with_desk(&home, scroll, cx);
+        home.into()
     });
 }

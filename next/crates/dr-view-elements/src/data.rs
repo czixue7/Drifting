@@ -248,7 +248,7 @@ pub mod v3 {
         let Some(graph) = Graph::of(book) else {
             return vec![];
         };
-        let Ok(entry_id) = entry.parse() else {
+        let Ok(entry_id) = entry.parse::<dr_model::id::EntryId>() else {
             return vec![];
         };
         v.templates
@@ -274,14 +274,8 @@ pub mod v3 {
                 }) {
                     return false;
                 }
-                if v.timeline_views
-                    .iter()
-                    .flat_map(|v| &v.lanes)
-                    .any(|l| l.entry == entry)
-                    && model::check_timeline_lane(&entry_id, &entries, &graph.templates).is_err()
-                {
-                    return false;
-                }
+                // Being a lane no longer depends on the template: a lane is
+                // an entry living in the level its view binds (2026-12-04).
                 true
             })
             .map(|t| t.id.clone())
@@ -818,9 +812,7 @@ pub mod v3 {
                 keys.extend(
                     v.timeline_views
                         .iter()
-                        .filter(|tv| {
-                            tv.deleted_at.is_none() && tv.lanes.iter().any(|l| l.entry == pid)
-                        })
+                        .filter(|tv| tv.deleted_at.is_none() && tv.lanes.iter().any(|l| l == pid))
                         .map(|tv| RecordKey::timeline_view(&tv.id)),
                 );
             }
@@ -906,27 +898,5 @@ pub mod v3 {
             }
             self.edit.commit(lib).map(Some)
         }
-    }
-    pub fn prepare_board(
-        book: &Book,
-        scope: &str,
-        entry: &str,
-        position: (f64, f64),
-    ) -> Result<Mutation, WsError> {
-        let v = book
-            .v3()
-            .ok_or_else(|| WsError::Invalid("a book of the current format is required".into()))?;
-        if v.entry(entry).is_none() {
-            return Err(WsError::Invalid("entry is no longer live".into()));
-        }
-        prepare(
-            book,
-            "layout.put",
-            json!({
-                "scope": scope,
-                "mode": "board",
-                "positions": { entry: [position.0, position.1] },
-            }),
-        )
     }
 }

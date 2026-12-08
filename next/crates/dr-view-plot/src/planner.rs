@@ -1,6 +1,8 @@
 //! The plot planner: one chapter's (or idea's) grid under the paper.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::rc::Rc;
 use std::time::Duration;
 
 use dr_i18n::keys;
@@ -21,10 +23,10 @@ use dr_workspace::commands::v3::plot::{Axis, PlotGridInfo};
 use dr_workspace::{Workspace as Library, WsEvent};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext as _, Bounds, Context, DispatchPhase, Entity,
-    FocusHandle, Focusable, InteractiveElement as _, IntoElement, MouseButton, MouseMoveEvent,
-    MouseUpEvent, ParentElement as _, Pixels, Point, Render, ScrollHandle, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, TextRun, Window, canvas, div,
-    prelude::FluentBuilder as _, px,
+    FocusHandle, Focusable, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Render, ScrollHandle,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, TextRun,
+    Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 
 use crate::model::{
@@ -173,6 +175,19 @@ struct Drag {
     start: CellSize,
 }
 
+/// A 「适应」 and what it replaced. While the grid still shows what it made
+/// (its size, scrolled where it stood once that size was laid out), the
+/// next 「适应」 puts back what was before.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Fitted {
+    before: CellSize,
+    before_scroll: Point<Pixels>,
+    size: CellSize,
+    /// Read after the scroller's next prepaint, which keeps the offset
+    /// inside the fitted table.
+    scroll: Option<Point<Pixels>>,
+}
+
 pub struct PlotPlanner {
     module: String,
     host: PlannerHost,
@@ -209,6 +224,9 @@ pub struct PlotPlanner {
     ratio_failed: bool,
     body: Entity<Option<Bounds<Pixels>>>,
     scroll: ScrollHandle,
+    /// The last 「适应」, while the next one goes back ([`Fitted`]); the body
+    /// reads where the fitted grid stands once it is laid out.
+    fitted: Rc<Cell<Option<Fitted>>>,
     /// A line added at an end: scroll it into view on the next frames.
     reveal: Option<(Axis, u8)>,
     /// The ids `plot_grid.create` gave the unstored grid's `~` lines: the
@@ -358,6 +376,7 @@ impl PlotPlanner {
             ratio_failed: false,
             body,
             scroll: ScrollHandle::new(),
+            fitted: Rc::default(),
             reveal: None,
             aliases: BTreeMap::new(),
             window: window.window_handle(),
@@ -1199,9 +1218,19 @@ impl PlotPlanner {
     }
 
     /// 适应: the cells sized so the table fills the panel (keeping a
-    /// hand-set shape), stored.
+    /// hand-set shape), stored. Pressed again before the author sized the
+    /// cells or scrolled the grid, it puts back the size and the scroll it
+    /// replaced (stored too); after that, it fits afresh.
     pub fn fit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.accepts(cx) {
+            return;
+        }
+        if let Some(back) = self.fitted.take()
+            && self.still_fitted(&back)
+        {
+            self.set_size(back.before, false, window, cx);
+            self.scroll.set_offset(back.before_scroll);
+            cx.notify();
             return;
         }
         let Some(bounds) = *self.body.read(cx) else {
@@ -1216,7 +1245,32 @@ impl PlotPlanner {
             head,
             self.ratio,
         );
+        let (before, before_scroll) = (self.grid.size, self.scroll.offset());
         self.set_size(size, false, window, cx);
+        self.fitted.set(Some(Fitted {
+            before,
+            before_scroll,
+            size: self.grid.size,
+            scroll: None,
+        }));
+    }
+
+    /// Whether the grid still shows what `fitted` made: its size, and the
+    /// scroll it stood at once laid out (not read yet: not moved).
+    fn still_fitted(&self, fitted: &Fitted) -> bool {
+        self.live.is_none()
+            && self.grid.size == fitted.size
+            && fitted.scroll.is_none_or(|at| at == self.scroll.offset())
+    }
+
+    /// Whether 「适应」 now goes back to what the last one replaced.
+    pub fn fit_goes_back(&self) -> bool {
+        self.fitted.get().is_some_and(|f| self.still_fitted(&f))
+    }
+
+    /// Where the grid is scrolled to (negative: moved up and left).
+    pub fn scroll_offset(&self) -> Point<Pixels> {
+        self.scroll.offset()
     }
 
     /// Stores a cell size (within F3's bounds); `by_hand` also fixes the
@@ -1233,6 +1287,8 @@ impl PlotPlanner {
         }
         let size = clamp_size(size);
         if by_hand {
+            // Sized by hand: the next 「适应」 fits afresh.
+            self.fitted.set(None);
             let ratio = size.w / size.h;
             if self.ratio != Some(ratio) {
                 self.ratio = Some(ratio);
@@ -1428,18 +1484,20 @@ impl PlotPlanner {
             mark = mark.color(color);
         }
         div()
-            .h(px(BAR_H))
+            .min_h(px(BAR_H))
             .flex_none()
             .pl(px(14.0))
             .pr(px(8.0))
+            .py(px(2.0))
             .flex()
             .flex_row()
+            .flex_wrap()
             .items_center()
             .gap(px(2.0))
             .child(
                 div()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(px(100.0))
                     .flex()
                     .flex_row()
                     .items_center()
@@ -1461,42 +1519,57 @@ impl PlotPlanner {
                     .child(div().flex_none().child(t(cx, k::TITLE))),
             )
             .child(
-                Button::new("plot-comment", t(cx, keys::v3_review::COMMENT_BUTTON))
-                    .text()
-                    .small()
-                    .icon(Icon::CommentPlus)
-                    .disabled(self.resolved_selected_cell(window, cx).is_none())
-                    .on_click(cx.listener(|p, e: &gpui::ClickEvent, window, cx| {
-                        p.comment_selected_cell(Some(e.position()), window, cx)
-                    })),
-            )
-            .child(
-                Button::new("plot-add-row", t(cx, k::ADD_ROW_SHORT))
-                    .text()
-                    .small()
-                    .icon(Icon::Plus)
-                    .on_click(cx.listener(|p, _, window, cx| p.add_line(Axis::Row, window, cx))),
-            )
-            .child(
-                Button::new("plot-add-column", t(cx, k::ADD_COLUMN_SHORT))
-                    .text()
-                    .small()
-                    .icon(Icon::Plus)
-                    .on_click(cx.listener(|p, _, window, cx| p.add_line(Axis::Column, window, cx))),
-            )
-            .child(
-                Button::new("plot-fit", t(cx, k::FIT))
-                    .text()
-                    .small()
-                    .icon(Icon::Fullscreen)
-                    .on_click(cx.listener(|p, _, window, cx| p.fit(window, cx))),
-            )
-            .child(
-                Button::new("plot-clear", t(cx, k::CLEAR))
-                    .text()
-                    .small()
-                    .icon(Icon::Eraser)
-                    .on_click(cx.listener(|p, _, window, cx| p.ask_clear(window, cx))),
+                div()
+                    .flex_none()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(2.0))
+                    .child(
+                        Button::new("plot-comment", t(cx, keys::v3_review::COMMENT_BUTTON))
+                            .text()
+                            .small()
+                            .icon(Icon::CommentPlus)
+                            .disabled(self.resolved_selected_cell(window, cx).is_none())
+                            .on_click(cx.listener(|p, e: &gpui::ClickEvent, window, cx| {
+                                p.comment_selected_cell(Some(e.position()), window, cx)
+                            })),
+                    )
+                    .child(
+                        Button::new("plot-add-row", t(cx, k::ADD_ROW_SHORT))
+                            .text()
+                            .small()
+                            .icon(Icon::Plus)
+                            .on_click(
+                                cx.listener(|p, _, window, cx| p.add_line(Axis::Row, window, cx)),
+                            ),
+                    )
+                    .child(
+                        Button::new("plot-add-column", t(cx, k::ADD_COLUMN_SHORT))
+                            .text()
+                            .small()
+                            .icon(Icon::Plus)
+                            .on_click(
+                                cx.listener(|p, _, window, cx| {
+                                    p.add_line(Axis::Column, window, cx)
+                                }),
+                            ),
+                    )
+                    .child(
+                        Button::new("plot-fit", t(cx, k::FIT))
+                            .text()
+                            .small()
+                            .icon(Icon::Fullscreen)
+                            .on_click(cx.listener(|p, _, window, cx| p.fit(window, cx))),
+                    )
+                    .child(
+                        Button::new("plot-clear", t(cx, k::CLEAR))
+                            .text()
+                            .small()
+                            .icon(Icon::Eraser)
+                            .on_click(cx.listener(|p, _, window, cx| p.ask_clear(window, cx))),
+                    ),
             )
     }
 
@@ -1558,6 +1631,24 @@ impl PlotPlanner {
                 .text_color(p.muted().solid())
                 .child(format!("{} × {}", live.w, live.h))
         });
+        // After the scroller's prepaint has kept its offset inside the
+        // table: where a fitted grid stands once laid out.
+        let (fitted, scroll) = (self.fitted.clone(), self.scroll.clone());
+        let fitted_at = canvas(
+            move |_, _, _| {
+                if let Some(f) = fitted.get()
+                    && f.scroll.is_none()
+                {
+                    fitted.set(Some(Fitted {
+                        scroll: Some(scroll.offset()),
+                        ..f
+                    }));
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_0();
         div()
             .id("plot-body")
             .group("plot-body")
@@ -1569,6 +1660,7 @@ impl PlotPlanner {
             .child(
                 div()
                     .id("plot-scroll")
+                    .debug_selector(|| "plot-scroll".into())
                     .absolute()
                     .top_0()
                     .left_0()
@@ -1577,6 +1669,7 @@ impl PlotPlanner {
                     .track_scroll(&self.scroll)
                     .child(table),
             )
+            .child(fitted_at)
             .children(badge)
     }
 
@@ -1741,7 +1834,7 @@ impl PlotPlanner {
             window,
             cx,
         );
-        let to_focus = area.as_ref().map(|a| a.focus_handle(cx));
+        let pressed_area = area.clone();
         let placeholder = (empty && area.is_some()).then(|| {
             div()
                 .absolute()
@@ -1790,7 +1883,8 @@ impl PlotPlanner {
             .when(row_index > 0, |el| el.border_t(px(0.5)))
             .border_color(p.desk.solid())
             .child(
-                slip.group(id)
+                slip.group(id.clone())
+                    .debug_selector(move || id.to_string())
                     .role(gpui::Role::Group)
                     .aria_label(if empty {
                         t(cx, k::EMPTY_CELL)
@@ -1819,13 +1913,19 @@ impl PlotPlanner {
                             }
                         },
                     ))
-                    .when_some(to_focus, |el, handle| {
+                    // A press anywhere on the slip types into it: off the
+                    // text (its padding, the space below the last row) the
+                    // caret lands nearest the point. The field itself takes
+                    // presses on its text and stops the planner taking
+                    // focus back; a press beside it must stop that too.
+                    .when_some(pressed_area, |el, area| {
                         el.on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(move |p, _, window, cx| {
+                            cx.listener(move |p, event: &MouseDownEvent, window, cx| {
                                 p.selected_cell = Some((select_r.clone(), select_c.clone()));
-                                if !handle.is_focused(window) {
-                                    window.focus(&handle, cx);
+                                if !window.default_prevented() {
+                                    area.update(cx, |a, cx| a.press_beside(event, window, cx));
+                                    window.prevent_default();
                                 }
                                 cx.notify();
                             }),

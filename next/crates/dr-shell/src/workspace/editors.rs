@@ -52,8 +52,12 @@ use crate::actions as edit;
 use crate::book;
 use crate::nav::{Target, location};
 
-/// The paper's side margins around the text (as the read-only page had them).
-pub const PAGE_GUTTER: f32 = 64.0;
+/// The paper's side margins around the text: the text stands this far in
+/// from the paper's edges, on an entry's sheet (whose own padding is none
+/// at the sides) and on the stage's paper alike. 2026-12-06, the author:
+/// 「内部和文字的Padding也很大。减少内部的Padding」; it was 64 (as the
+/// read-only page had them), 104 on an entry's sheet.
+pub const PAGE_GUTTER: f32 = 40.0;
 /// The 0.1 client's page title (`.page__title`: 42 px).
 pub const TITLE_SIZE: f32 = 42.0;
 
@@ -313,10 +317,24 @@ pub fn block_style(theme: &Theme) -> BlockStyle {
     dr_editor::decor::block_style(theme.palette)
 }
 
+pub(crate) fn block_style_for(theme: &Theme, settings: &EditorSettings) -> BlockStyle {
+    let mut style = block_style(theme);
+    style.indent_step = f32::from(settings.tab_indent_width);
+    style
+}
+
 /// How comments, Agent changes, links and find hits look on the prose in
 /// this theme (dr-editor's paint layers).
 pub fn decor_looks(theme: &Theme, base: &ProseStyle) -> DecorLooks {
     DecorLooks::new(theme.palette, base.link, theme.reduce_motion)
+}
+
+pub(crate) fn decor_looks_for(
+    theme: &Theme,
+    base: &ProseStyle,
+    settings: &EditorSettings,
+) -> DecorLooks {
+    decor_looks(theme, base).with_indent_step(f32::from(settings.tab_indent_width))
 }
 
 impl Workspace {
@@ -460,10 +478,10 @@ impl Workspace {
         let view = match (page.doc.clone(), sessions) {
             (Some(doc), Prepared::Doc(source)) => {
                 let reveal_on = settings.agent_edit_reveal_animation;
+                let looks = decor_looks_for(&Theme::of(window, cx), &base, &settings);
                 let editor = cx.new(|cx| {
                     ChapterEditor::with_session(lib, &book, &doc, source, settings, window, cx)
                 });
-                let looks = decor_looks(&Theme::of(window, cx), &base);
                 editor.update(cx, |e, cx| {
                     e.set_base_style(base, cx);
                     e.set_decor_looks(looks, cx);
@@ -486,11 +504,13 @@ impl Workspace {
                 );
                 page._events.push(comments);
                 page._events.extend(link_events(&editor, cx));
-                page._events.push(
-                    cx.subscribe(&editor, |ws, _, _: &dr_editor::WritingTyped, cx| {
+                page._events.push(cx.subscribe(
+                    &editor,
+                    |ws, _, typed: &dr_editor::WritingTyped, cx| {
+                        crate::v3::fresh::wrote(&typed.doc, cx);
                         ws.author_wrote(cx)
-                    }),
-                );
+                    },
+                ));
                 // F4e: a material embedded in a note opens in a preview tab
                 // (the 0.1 note's embed opened it the same way).
                 page._events.push(cx.subscribe(
@@ -506,9 +526,9 @@ impl Workspace {
             }
             (None, Prepared::Book(prepared)) => {
                 let reveal_on = settings.agent_edit_reveal_animation;
+                let looks = decor_looks_for(&Theme::of(window, cx), &base, &settings);
                 let editor =
                     cx.new(|cx| BookEditor::with_prepared(lib, prepared, settings, window, cx));
-                let looks = decor_looks(&Theme::of(window, cx), &base);
                 editor.update(cx, |e, cx| {
                     e.set_base_style(base, cx);
                     e.set_decor_looks(looks, cx);
@@ -539,11 +559,13 @@ impl Workspace {
                 );
                 page._events.push(comments);
                 page._events.extend(link_events(&editor, cx));
-                page._events.push(
-                    cx.subscribe(&editor, |ws, _, _: &dr_editor::WritingTyped, cx| {
+                page._events.push(cx.subscribe(
+                    &editor,
+                    |ws, _, typed: &dr_editor::WritingTyped, cx| {
+                        crate::v3::fresh::wrote(&typed.doc, cx);
                         ws.author_wrote(cx)
-                    }),
-                );
+                    },
+                ));
                 PageView::Book(editor)
             }
             _ => return,
@@ -594,7 +616,10 @@ impl Workspace {
         );
         // Settings and the paint layers the theme sets.
         let theme = Theme::of(window, cx);
-        let (blocks, reduce) = (block_style(&theme), theme.reduce_motion);
+        let (blocks, reduce) = (
+            block_style_for(&theme, &self.editor_settings),
+            theme.reduce_motion,
+        );
         prose.update(cx, |p, cx| {
             p.set_block_style(blocks, cx);
             p.set_reduce_motion(reduce, cx);
@@ -1222,10 +1247,11 @@ impl Workspace {
         let playback = settings
             .agent_edit_reveal_animation
             .then(|| dr_editor::CommitPlaybackOptions::new("agent:"));
+        let indent_changed = settings.tab_indent_width != self.editor_settings.tab_indent_width;
         self.editor_settings = settings.clone();
         self.editor_base = base.clone();
         self.editor_reduce = theme.reduce_motion;
-        let blocks = block_style(&theme);
+        let blocks = block_style_for(&theme, &settings);
         let views = self.all_page_views();
         for view in views {
             view.restyle(
@@ -1234,7 +1260,7 @@ impl Workspace {
                 cx,
             );
             view.prose(cx).update(cx, |p, cx| {
-                if base_changed {
+                if base_changed || indent_changed {
                     p.set_block_style(blocks.clone(), cx);
                 }
                 if reduce_changed {
@@ -1251,8 +1277,8 @@ impl Workspace {
                     }
                 }
             }
-            if base_changed || reduce_changed {
-                let looks = decor_looks(&theme, &base);
+            if base_changed || reduce_changed || indent_changed {
+                let looks = decor_looks_for(&theme, &base, &settings);
                 match &view {
                     PageView::Doc(e) => e.update(cx, |e, cx| e.set_decor_looks(looks, cx)),
                     PageView::Book(e) => e.update(cx, |e, cx| e.set_decor_looks(looks, cx)),

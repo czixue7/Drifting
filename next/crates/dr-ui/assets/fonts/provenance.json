@@ -2,11 +2,11 @@
   "about": "The pinned sources of dr-ui's fonts and the faces built from them by script/build-fonts.py. The fonts themselves are never committed; they are built into next/.cache/fonts. All are SIL OFL 1.1 (OFL-1.1.txt).",
   "fonttools": "4.60.1",
   "sources": {
-    "source-sans-3": {
-      "url": "https://raw.githubusercontent.com/google/fonts/86aced91de05cd4f96a06838124cca45be337b2b/ofl/sourcesans3/SourceSans3%5Bwght%5D.ttf",
-      "file": "SourceSans3[wght].ttf",
-      "sha256": "042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9",
-      "version": "3.052",
+    "inter": {
+      "url": "https://raw.githubusercontent.com/google/fonts/86aced91de05cd4f96a06838124cca45be337b2b/ofl/inter/Inter%5Bopsz,wght%5D.ttf",
+      "file": "Inter[opsz,wght].ttf",
+      "sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+      "version": "4.001",
       "from": "google/fonts at 86aced91de05cd4f96a06838124cca45be337b2b"
     },
     "newsreader": {
@@ -45,25 +45,70 @@
       "file": "DriftingSans-Regular.ttf",
       "family": "Drifting Sans",
       "weight": 400,
-      "latin": "source-sans-3",
+      "latin": "inter",
+      "latin_location": {
+        "opsz": 14
+      },
       "cjk": "noto-sans-sc",
-      "sha256": "1253066b7f25ff364460c0e7e0f0dfd6037fbb4b3ad5e6f78e5640254754e39e"
+      "line_box": {
+        "hhea": [
+          1160,
+          -400,
+          0
+        ],
+        "typo": [
+          1024,
+          -400,
+          0
+        ]
+      },
+      "sha256": "377e0960dc3ce81b25627c608002a3558b95b8ff6046ea6ba8ff4c92db6aa8bd"
     },
     {
       "file": "DriftingSans-Medium.ttf",
       "family": "Drifting Sans",
       "weight": 500,
-      "latin": "source-sans-3",
+      "latin": "inter",
+      "latin_location": {
+        "opsz": 14
+      },
       "cjk": "noto-sans-sc",
-      "sha256": "08784e4003985e3da0303a3ea17cf55bde1a60952de3b9bbe5e015b58aa86ece"
+      "line_box": {
+        "hhea": [
+          1160,
+          -400,
+          0
+        ],
+        "typo": [
+          1024,
+          -400,
+          0
+        ]
+      },
+      "sha256": "2e018deab0cc62063a47523c789f1e6cafa81fdf6e9f6814374ae4c2973c5978"
     },
     {
       "file": "DriftingSans-SemiBold.ttf",
       "family": "Drifting Sans",
       "weight": 600,
-      "latin": "source-sans-3",
+      "latin": "inter",
+      "latin_location": {
+        "opsz": 14
+      },
       "cjk": "noto-sans-sc",
-      "sha256": "15d58f1f07d0b386146b40a95cbbc663daabb41f7260716e4caba19585eb73cd"
+      "line_box": {
+        "hhea": [
+          1160,
+          -400,
+          0
+        ],
+        "typo": [
+          1024,
+          -400,
+          0
+        ]
+      },
+      "sha256": "02be2ce113ae8a897d521d6ab404c470124f3bb1d40bf32ad5682fafb17cfb47"
     },
     {
       "file": "DriftingSerif-Regular.ttf",
@@ -74,7 +119,7 @@
         "opsz": 16
       },
       "cjk": "noto-serif-sc",
-      "sha256": "8d9812d082a053ae0881abe9f5abd13789cf75efc4827ae853415acaa8ee2fc8"
+      "sha256": "122d9f05f2d075fd3680304e539190441d783c87efa052a455077d5595516164"
     },
     {
       "file": "DriftingSerif-Bold.ttf",
@@ -85,7 +130,7 @@
         "opsz": 16
       },
       "cjk": "noto-serif-sc",
-      "sha256": "2376948d30e66b8141eca46221008e8cc15727c8fe894a8ce7e8a0f16991018b"
+      "sha256": "12bb995e0f2dcfe3e47bbe865574181db77fd0c2a55c5f253f1522a01b7445da"
     },
     {
       "file": "SarasaMonoSC-Regular.ttf",

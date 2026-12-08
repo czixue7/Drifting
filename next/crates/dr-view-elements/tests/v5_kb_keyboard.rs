@@ -255,6 +255,31 @@ fn tab(ws: &Entity<Shell>, cx: &mut VisualTestContext, entry: Option<&str>) {
     wait_until(cx, "the Tab's tree", |cx| tree_of(ws, cx).is_some());
 }
 
+/// Shows the selected Tab as `layout` (2026-12-06: the column as it usually
+/// is has 「列表 | 紧凑」 again, and a Tab opens on the one its entry's
+/// `display` gives).
+fn show_as(
+    ws: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    layout: dr_shell::v3::tab_fill::UnfilledLayout,
+) {
+    use dr_shell::v3::tab_fill::UnfilledLayout;
+    use dr_view_elements::panel::v3::Display;
+    let want = match layout {
+        UnfilledLayout::List => Display::List,
+        UnfilledLayout::Compact => Display::Compact,
+    };
+    let sb = sidebar(ws, cx);
+    sb.update(cx, |s, cx| s.choose_unfilled_layout(layout, cx));
+    wait_until(cx, "the Tab's layout", |cx| {
+        tree_of(ws, cx).is_some_and(|t| t.read_with(cx, |t, _| t.display) == want)
+    });
+}
+
+fn compact(ws: &Entity<Shell>, cx: &mut VisualTestContext) {
+    show_as(ws, cx, dr_shell::v3::tab_fill::UnfilledLayout::Compact);
+}
+
 fn tree_of(ws: &Entity<Shell>, cx: &mut VisualTestContext) -> Option<Entity<LevelDisplay>> {
     ws.read_with(cx, |w, cx| {
         w.v3_sidebar
@@ -414,8 +439,8 @@ fn cmd_shift_l_goes_in_on_the_page_in_front_and_three_ways_back(cx: &mut TestApp
 /// It lands on the row of the page in front; folded away, on the nearest
 /// row shown above it; not in the Tab (or nothing in front), on the first.
 /// A board's Tab is drawn as the list tree while the column is not filled
-/// (UP, P10), so the keyboard walks it; islands walk no tree, so it stops
-/// on the Tab row.
+/// (UP, P10), so the keyboard walks it; an island Tab opens on the compact
+/// index (r1204), which it walks too.
 #[gpui::test]
 fn the_keyboard_lands_on_the_page_in_front_or_nearest_or_first(cx: &mut TestAppContext) {
     let (_dir, lib, book) = seed();
@@ -452,10 +477,16 @@ fn the_keyboard_lands_on_the_page_in_front_or_nearest_or_first(cx: &mut TestAppC
         kb(&ws, cx)
     );
     keys(cx, "escape");
-    // Islands (故事线 here) walk no tree: the keyboard stops on the Tab row.
+    // Islands (故事线 here) open on the compact index, a tree the keyboard
+    // walks (r1204; the category frames drawn before walked none, and the
+    // keyboard stopped on the Tab row).
     tab(&ws, cx, Some(&ids.storylines));
     keys(cx, "secondary-shift-l");
-    assert!(tabs_have_keys(&ws, cx), "islands: the Tab row");
+    assert!(
+        kb(&ws, cx).1 && !tabs_have_keys(&ws, cx),
+        "islands: the compact index's tree, not {:?}",
+        kb(&ws, cx)
+    );
     keys(cx, "escape");
     assert!(editor_has_keys(&ws, cx, &ch3));
     ws.update(cx, |w, cx| {
@@ -539,8 +570,14 @@ fn leaving_a_filled_column_gives_the_page_back_the_keyboard(cx: &mut TestAppCont
     use dr_shell::workspace::{FillPlace, Side};
     let (_dir, lib, book) = seed();
     let ids = ids(&lib, &book);
-    let card =
-        Book::load(&lib, &book).unwrap().v3().unwrap().levels[&ids.ideas].children[0].clone();
+    // An idea: its group, something living under it, is a section's head
+    // on the board, not a card.
+    let card = {
+        let b = Book::load(&lib, &book).unwrap();
+        let v = b.v3().unwrap();
+        let group = &v.levels[&ids.ideas].children[0];
+        v.levels[group].children[0].clone()
+    };
     let (ws, cx) = open(cx, &lib, &book);
     let ch1 = ids.ch[0].clone();
     open_page(&ws, cx, &ch1);
@@ -555,7 +592,7 @@ fn leaving_a_filled_column_gives_the_page_back_the_keyboard(cx: &mut TestAppCont
     sb.update(cx, |s, cx| {
         s.choose_fill_layout(dr_shell::v3::tab_fill::FillLayout::Board, cx)
     });
-    let name: &'static str = Box::leak(format!("g2-tile-name-{card}").into_boxed_str());
+    let name: &'static str = Box::leak(format!("v3-board-card-{card}").into_boxed_str());
     wait_until(cx, "the filled board", |cx| painted(cx, name.to_owned()));
 
     // A card dragged across the board, as the hand would.
@@ -599,25 +636,51 @@ fn leaving_a_filled_column_gives_the_page_back_the_keyboard(cx: &mut TestAppCont
 /// ↑↓ go row by row and stop at either end; → unfolds, then goes to the
 /// first row inside; ← folds, then goes out to the row it is under; the
 /// pointer folding a row the keyboard is inside takes the keyboard to that
-/// row.
+/// row. Unfilled, the column is the compact index (2026-12-05): the
+/// chapters are name tiles in their act's frame, ← → one tile, ↑↓ a line,
+/// past the last line out to the row after, ← on the first tile out to the
+/// act. (Until then they were rows of a list: ↓ went chapter by chapter
+/// and ← on any chapter went out to its act.)
+///
+/// 2026-12-06 作者定：「列表 | 紧凑」 is back, and an act is a list, so the
+/// manuscript Tab now opens on the list; this walk asks for 紧凑, where the
+/// chapters are tiles. The list's own walk is `the_arrows_walk_a_list`.
 #[gpui::test]
 fn the_arrows_walk_fold_and_go_in_and_out(cx: &mut TestAppContext) {
     let (_dir, lib, book) = seed();
     let ids = ids(&lib, &book);
+    // Short names: an act's two chapters on one line of tiles.
+    for (n, id) in ids.ch.iter().enumerate() {
+        call(
+            &lib,
+            "entry.update",
+            json!({"book": book, "id": id, "title": format!("第{}章", n + 1)}),
+        );
+    }
     let (ws, cx) = open(cx, &lib, &book);
     tab(&ws, cx, Some(&ids.manuscript));
+    compact(&ws, cx);
     let ch = ids.ch.clone();
     open_page(&ws, cx, &ch[0]);
     keys(cx, "secondary-shift-l");
     assert!(in_tree(&ws, cx, &ch[0]));
+    keys(cx, "right");
+    assert!(in_tree(&ws, cx, &ch[1]), "→ the next tile");
+    keys(cx, "right");
+    assert!(in_tree(&ws, cx, &ch[1]), "→ on the last tile: nothing");
     keys(cx, "down");
-    assert!(in_tree(&ws, cx, &ch[1]));
-    keys(cx, "down down down");
-    assert!(in_tree(&ws, cx, &ch[3]), "the last row");
+    assert!(
+        in_tree(&ws, cx, &ids.act2),
+        "↓ past the tiles' last line: the row after"
+    );
+    keys(cx, "down right");
+    assert!(in_tree(&ws, cx, &ch[3]), "the last tile");
     keys(cx, "down");
     assert!(in_tree(&ws, cx, &ch[3]), "it stops at the end");
     keys(cx, "left");
-    assert!(in_tree(&ws, cx, &ids.act2), "← on a row inside: out");
+    assert!(in_tree(&ws, cx, &ch[2]), "← a tile back");
+    keys(cx, "left");
+    assert!(in_tree(&ws, cx, &ids.act2), "← on the first tile: out");
     keys(cx, "left");
     assert!(in_tree(&ws, cx, &ids.act2));
     let t = tree(&ws, cx);
@@ -637,7 +700,12 @@ fn the_arrows_walk_fold_and_go_in_and_out(cx: &mut TestAppContext) {
     keys(cx, "down");
     // Back in the tree it lands as it comes in: the page in front.
     assert!(in_tree(&ws, cx, &ch[0]));
-    keys(cx, "up up");
+    keys(cx, "up");
+    assert!(
+        in_tree(&ws, cx, &ids.act1),
+        "↑ on the tiles' first line: the row before"
+    );
+    keys(cx, "up");
     assert!(in_tree(&ws, cx, &ids.manuscript));
     keys(cx, "right");
     assert!(
@@ -646,7 +714,7 @@ fn the_arrows_walk_fold_and_go_in_and_out(cx: &mut TestAppContext) {
     );
     keys(cx, "down");
     assert!(in_tree(&ws, cx, &ch[0]));
-    keys(cx, "down down");
+    keys(cx, "down");
     assert!(in_tree(&ws, cx, &ids.act2));
     keys(cx, "right");
     assert!(in_tree(&ws, cx, &ids.act2));
@@ -655,12 +723,7 @@ fn the_arrows_walk_fold_and_go_in_and_out(cx: &mut TestAppContext) {
         "→ unfolds"
     );
     keys(cx, "right");
-    assert!(in_tree(&ws, cx, &ch[2]), "→ again: the first row inside");
-    keys(cx, "right");
-    assert!(
-        in_tree(&ws, cx, &ch[2]),
-        "→ on a row holding nothing: nothing"
-    );
+    assert!(in_tree(&ws, cx, &ch[2]), "→ again: the first tile inside");
     // The pointer folds the act the keyboard is in: the keyboard follows.
     t.update(cx, |t, cx| t.toggle(&ids.act2, cx));
     pump(cx);
@@ -668,7 +731,30 @@ fn the_arrows_walk_fold_and_go_in_and_out(cx: &mut TestAppContext) {
     assert!(!editor_has_keys(&ws, cx, &ch[0]));
 }
 
-/// An attached row (with the dotted guide) is walked like a living one: the
+/// 2026-12-06 作者定：the list is back. There a chapter is a row of its
+/// own, so ↓ goes chapter by chapter (no line of tiles to cross) and ← on
+/// any chapter goes straight out to its act.
+#[gpui::test]
+fn the_arrows_walk_a_list(cx: &mut TestAppContext) {
+    let (_dir, lib, book) = seed();
+    let ids = ids(&lib, &book);
+    let (ws, cx) = open(cx, &lib, &book);
+    tab(&ws, cx, Some(&ids.manuscript));
+    show_as(&ws, cx, dr_shell::v3::tab_fill::UnfilledLayout::List);
+    let ch = ids.ch.clone();
+    open_page(&ws, cx, &ch[0]);
+    keys(cx, "secondary-shift-l");
+    assert!(in_tree(&ws, cx, &ch[0]));
+    keys(cx, "down");
+    assert!(in_tree(&ws, cx, &ch[1]), "↓ the next chapter");
+    keys(cx, "left");
+    assert!(in_tree(&ws, cx, &ids.act1), "← out to its act");
+    keys(cx, "right");
+    assert!(in_tree(&ws, cx, &ch[0]), "→ back in, at its first chapter");
+}
+
+/// An attached row (2026-12-06: marked by the short sand stroke under its
+/// name, no dots and no dotted guide) is walked like a living one: the
 /// keyboard stops on it, opens its card and its page, and ← goes to the row
 /// it is attached to.
 #[gpui::test]
@@ -1320,12 +1406,15 @@ fn managing_takes_no_keys_and_gives_the_keyboard_back(cx: &mut TestAppContext) {
     assert!(editor_has_keys(&ws, cx, &ch1), "back on the page");
 }
 
-/// A Tab shown as a grid goes by where its tiles were drawn: ← → one tile,
-/// ← on the first out to the row it is under; ↑↓ the line above or below,
-/// to the tile nearest across; past the top or bottom line, out of the grid
-/// to the row before or after it.
+/// The compact index's name tiles go by where they were drawn: ← → one
+/// tile, ← on the first out to the row it is under; ↑↓ the line above or
+/// below, to the tile nearest across; past the top or bottom line, out to
+/// the row before or after them. A framed level's tiles are walked the
+/// same way, into its frame from its legend. (Until 2026-12-05 this was the
+/// rule of a Tab shown as a grid; the grid went, the compact index kept
+/// it: 「Tab 显示成网格时照位置走」 is gone with the grid.)
 #[gpui::test]
-fn a_grid_is_walked_by_where_its_tiles_are(cx: &mut TestAppContext) {
+fn the_compact_indexs_tiles_are_walked_by_where_they_are(cx: &mut TestAppContext) {
     let (_dir, lib, book) = seed();
     let ids = ids(&lib, &book);
     let snapshot = dr_shell::book::Book::load(&lib, &book).unwrap();
@@ -1337,9 +1426,8 @@ fn a_grid_is_walked_by_where_its_tiles_are(cx: &mut TestAppContext) {
         .unwrap()
         .id
         .clone();
-    // 苏竹 陆云水 韩水 and two more (five in all, so both a two-column macOS
-    // sidebar and a three-column Windows sidebar have two lines with a
-    // second column and a short last line); then a folder after the grid.
+    // 苏竹 陆云水 韩水 and two more (five in all, so a narrow column has
+    // more than one line of them); then a group holding one, framed.
     let mut tiles: Vec<String> = v.levels[&people].children.clone();
     for title in ["合成人物", "合成同伴"] {
         tiles.push(
@@ -1375,33 +1463,29 @@ fn a_grid_is_walked_by_where_its_tiles_are(cx: &mut TestAppContext) {
     let (ws, cx) = open(cx, &lib, &book);
     open_page(&ws, cx, &ids.ch[0]);
     tab(&ws, cx, Some(&people));
+    // The entry still says 「网格」; unfilled, the Tab is the compact index.
     assert_eq!(
         sidebar(&ws, cx).read_with(cx, |s, cx| s.state(cx)["display"].clone()),
         json!("grid")
     );
+    wait_until(cx, "the compact index", |cx| {
+        tree(&ws, cx).read_with(cx, |t, _| t.display)
+            == dr_view_elements::panel::v3::Display::Compact
+    });
+    ws.update(cx, |ws, cx| {
+        ws.left.width = 280.0;
+        cx.notify();
+    });
     let selectors: Vec<&'static str> = tiles
         .iter()
         .map(|id| &*Box::leak(format!("g2-tile-name-{id}").into_boxed_str()))
         .collect();
-    wait_until(cx, "the grid tiles drawn", |cx| {
+    wait_until(cx, "the tiles drawn", |cx| {
         selectors.iter().all(|s| cx.debug_bounds(s).is_some())
     });
-    for _ in 0..4 {
+    for _ in 0..5 {
         pump(cx);
     }
-    let initial_places: Vec<_> = selectors
-        .iter()
-        .map(|s| cx.debug_bounds(s).expect("initial grid tile"))
-        .collect();
-    let cols = initial_places
-        .iter()
-        .filter(|b| b.origin.y == initial_places[0].origin.y)
-        .count();
-    let narrowest_fits = if cfg!(target_os = "windows") { 3 } else { 2 };
-    assert_eq!(
-        cols, narrowest_fits,
-        "initial grid columns: {initial_places:?}"
-    );
     let t = tree(&ws, cx);
     let stops = t.read_with(cx, |t, _| t.stops());
     assert_eq!(
@@ -1410,12 +1494,44 @@ fn a_grid_is_walked_by_where_its_tiles_are(cx: &mut TestAppContext) {
             .filter(|s| s.tile && s.parent.as_deref() == Some(people.as_str()))
             .map(|s| s.id.clone())
             .collect::<Vec<_>>(),
-        tiles
+        tiles,
+        "the Tab's own entries are its tiles, in order"
     );
+    // Where each was drawn: its line (top) and its middle across.
+    let places = |cx: &mut VisualTestContext| -> Vec<(f32, f32)> {
+        selectors
+            .iter()
+            .map(|s| {
+                let b = cx.debug_bounds(s).expect("a tile drawn");
+                (f32::from(b.center().x), f32::from(b.origin.y))
+            })
+            .collect()
+    };
+    let at = places(cx);
+    let cols = at.iter().filter(|p| p.1 == at[0].1).count();
+    assert!(
+        (2..tiles.len()).contains(&cols),
+        "a narrow column holds some to a line, not all: {at:?}"
+    );
+    // The tile on the line under (`down`) or over tile `i` nearest across.
+    let nearest = |at: &[(f32, f32)], i: usize, down: bool| -> Option<usize> {
+        let ys = at.iter().map(|p| p.1);
+        let line = if down {
+            ys.filter(|y| *y > at[i].1).fold(f32::INFINITY, f32::min)
+        } else {
+            ys.filter(|y| *y < at[i].1)
+                .fold(f32::NEG_INFINITY, f32::max)
+        };
+        (0..at.len()).filter(|j| at[*j].1 == line).min_by(|a, b| {
+            (at[*a].0 - at[i].0)
+                .abs()
+                .total_cmp(&(at[*b].0 - at[i].0).abs())
+        })
+    };
     keys(cx, "secondary-shift-l");
     assert!(in_tree(&ws, cx, &people));
     keys(cx, "down");
-    assert!(in_tree(&ws, cx, &tiles[0]), "into the grid: its first tile");
+    assert!(in_tree(&ws, cx, &tiles[0]), "onto the first tile");
     let tile_ring = |cx: &mut VisualTestContext, ws: &Entity<Shell>, id: &str| {
         let key = keys_of(ws, cx, id).remove(0);
         let row = list_row(ws, cx, &key);
@@ -1440,13 +1556,18 @@ fn a_grid_is_walked_by_where_its_tiles_are(cx: &mut TestAppContext) {
         keys(cx, "left");
     }
     assert!(in_tree(&ws, cx, &tiles[1]));
+    let down = nearest(&at, 1, true).expect("a line under the first");
     keys(cx, "down");
     assert!(
-        in_tree(&ws, cx, &tiles[cols + 1]),
-        "↓ keeps the column when the next line has one"
+        in_tree(&ws, cx, &tiles[down]),
+        "↓ the nearest tile across on the next line: {at:?}"
     );
+    let up = nearest(&at, down, false).expect("the first line");
     keys(cx, "up");
-    assert!(in_tree(&ws, cx, &tiles[1]));
+    assert!(
+        in_tree(&ws, cx, &tiles[up]),
+        "↑ the nearest tile across on the line above: {at:?}"
+    );
     keys(cx, "up");
     assert!(
         in_tree(&ws, cx, &people),
@@ -1457,33 +1578,27 @@ fn a_grid_is_walked_by_where_its_tiles_are(cx: &mut TestAppContext) {
         in_tree(&ws, cx, &people),
         "← on the first tile: the row it is under"
     );
-    let last_full_end = (tiles.len() / cols) * cols - 1;
+    // The last tile, then out below to the framed group's legend.
     keys(cx, "down");
-    for _ in 0..last_full_end {
+    for _ in 0..tiles.len() - 1 {
         keys(cx, "right");
     }
-    assert!(in_tree(&ws, cx, &tiles[last_full_end]));
-    keys(cx, "down");
-    assert!(
-        in_tree(&ws, cx, tiles.last().unwrap()),
-        "↓: the nearest tile across"
-    );
+    assert!(in_tree(&ws, cx, tiles.last().unwrap()));
     keys(cx, "down");
     assert!(
         in_tree(&ws, cx, &after),
-        "↓ on the bottom line: out, the row after"
+        "↓ on the bottom line: out, the row after (the group's legend)"
     );
     keys(cx, "up");
     assert!(
         in_tree(&ws, cx, tiles.last().unwrap()),
-        "back into the grid: its last line"
+        "back onto the tiles: the last"
     );
-    // The common compact presentation frames this category, but a stored
-    // grid keeps its existing keyboard walk, including cells in the frame.
+    // The group's own entries are tiles inside its frame.
     keys(cx, "down right");
     assert!(
         in_tree(&ws, cx, &grouped),
-        "→ into the category's drawn tile"
+        "→ from the legend into the frame's first tile"
     );
     assert!(
         tile_ring(cx, &ws, &grouped),
@@ -1492,52 +1607,42 @@ fn a_grid_is_walked_by_where_its_tiles_are(cx: &mut TestAppContext) {
     keys(cx, "left");
     assert!(
         in_tree(&ws, cx, &after),
-        "← from its first cell returns to the category"
+        "← from its first tile returns to the group"
     );
     keys(cx, "left right right");
     assert!(
         in_tree(&ws, cx, &grouped),
-        "fold / unfold / enter the category"
+        "fold / unfold / enter the group"
     );
     keys(cx, "escape");
+    // The tiles in lines for each width; ↓ follows the lines as drawn.
     let mut lines = Vec::new();
     for width in [600.0, 280.0, 600.0] {
         ws.update(cx, |ws, cx| {
             ws.left.width = width;
             cx.notify();
         });
-        wait_until(cx, "the resized grid tiles drawn", |cx| {
+        wait_until(cx, "the resized tiles drawn", |cx| {
             selectors.iter().all(|s| cx.debug_bounds(s).is_some())
         });
         for _ in 0..5 {
             pump(cx);
         }
-        let places: Vec<_> = selectors
-            .iter()
-            .map(|s| cx.debug_bounds(s).expect("resized grid tile"))
-            .collect();
-        let first_line = places
-            .iter()
-            .filter(|b| b.origin.y == places[0].origin.y)
-            .count();
-        lines.push(first_line);
+        let at = places(cx);
+        lines.push(at.iter().filter(|p| p.1 == at[0].1).count());
         keys(cx, "secondary-shift-l down");
         assert!(in_tree(&ws, cx, &tiles[0]));
         keys(cx, "down");
-        let destination = places
-            .iter()
-            .position(|b| b.origin.y > places[0].origin.y)
-            .map_or(after.as_str(), |i| tiles[i].as_str());
+        let destination = nearest(&at, 0, true).map_or(after.as_str(), |i| tiles[i].as_str());
         assert!(
             in_tree(&ws, cx, destination),
-            "↓ follows the painted row after resizing to {width}: {places:?}"
+            "↓ follows the painted lines after resizing to {width}: {at:?}"
         );
         keys(cx, "escape");
     }
-    assert_eq!(
-        lines,
-        [tiles.len(), narrowest_fits, tiles.len()],
-        "grid keys saw the actual reflowed rows"
+    assert!(
+        lines[0] > lines[1] && lines[2] == lines[0],
+        "more to a line in a wider column: {lines:?}"
     );
 }
 
@@ -1687,6 +1792,64 @@ fn sidebar_hover_card_opens_beside_the_row_and_replaces_the_keyboard_card(cx: &m
         popup(two, cx).is_none(),
         "only one slot in the other direction too"
     );
+}
+
+/// A level row's 「＋」 is inside the row (the ring the pointer lights goes
+/// round it), the row's hover card opens beside the row with the 「＋」
+/// clear of it, and a press on the 「＋」 closes the card.
+#[gpui::test]
+fn a_level_rows_add_button_is_inside_the_row_and_clear_of_its_card(cx: &mut TestAppContext) {
+    let (_dir, lib, book) = seed();
+    let ids = ids(&lib, &book);
+    let (ws, cx) = open(cx, &lib, &book);
+    tab(&ws, cx, Some(&ids.manuscript));
+    let key = keys_of(&ws, cx, &ids.act1).remove(0);
+    let n = list_row(&ws, cx, &key);
+    let at = row_at(cx, &key);
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    pump(cx);
+    cx.executor()
+        .advance_clock(dr_ui::tokens::motion::dwell::HOVER_CARD_DELAY);
+    pump(cx);
+    let popup = |cx: &mut VisualTestContext| {
+        cx.debug_bounds(Box::leak(
+            format!("g2-card-{}-row-{n}-{}-card-popup", ids.manuscript, ids.act1).into_boxed_str(),
+        ))
+    };
+    let card = popup(cx).expect("the row's card is drawn");
+    let row = cx
+        .debug_bounds(Box::leak(format!("kb-row-{key}").into_boxed_str()))
+        .unwrap();
+    let add = cx
+        .debug_bounds(Box::leak(
+            format!("g2-add-row-{n}-{}", ids.act1).into_boxed_str(),
+        ))
+        .expect("the level row's 「＋」");
+    assert!(
+        add.left() >= row.left() && add.right() <= row.right(),
+        "the 「＋」 {add:?} is inside the row {row:?}"
+    );
+    assert!(
+        card.left() >= add.right(),
+        "the card {card:?} stands clear of the 「＋」 {add:?}"
+    );
+
+    cx.simulate_event(MouseDownEvent {
+        button: MouseButton::Left,
+        position: add.center(),
+        modifiers: Modifiers::none(),
+        click_count: 1,
+        first_mouse: false,
+    });
+    pump(cx);
+    assert!(popup(cx).is_none(), "a press on the 「＋」 closes the card");
+    cx.simulate_event(MouseUpEvent {
+        button: MouseButton::Left,
+        position: add.center(),
+        modifiers: Modifiers::none(),
+        click_count: 1,
+    });
+    pump(cx);
 }
 
 /// The keyboard's row has the still ring, beside the brush frame of the

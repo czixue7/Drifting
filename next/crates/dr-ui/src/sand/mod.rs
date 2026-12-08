@@ -10,6 +10,8 @@
 //! whole ([`motion::sand::FADE`]), and only the author's own actions draw it
 //! along its path ([`SandFrame`]).
 
+pub mod frame_box;
+pub mod hung;
 mod icon_names;
 pub mod line;
 mod mask_names;
@@ -21,14 +23,15 @@ use std::{
 };
 
 use gpui::{
-    App, Bounds, Div, ElementId, Entity, Hsla, IntoElement, ParentElement, Pixels, RenderImage,
-    RenderOnce, SharedString, Styled, Svg, TextAlign, TextRun, Transformation,
+    App, Bounds, Div, ElementId, Entity, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Pixels, RenderImage, RenderOnce, SharedString, Styled, Svg, TextAlign, TextRun, Transformation,
     TransformationMatrix, Window, canvas, div, point, prelude::FluentBuilder, px, radians, size,
     svg,
 };
 use image::Frame;
 use smallvec::SmallVec;
 
+pub use hung::hung_mark;
 pub use icon_names::Icon;
 pub use mask_names::SandMask;
 
@@ -546,7 +549,12 @@ fn use_presence(
     cx: &mut App,
 ) -> Entity<Presence> {
     let presence = window.use_keyed_state(id, cx, |_, _| Presence::new());
-    presence.update(cx, |p, _| p.aim(level, theme.reduce_motion));
+    // Aiming where it already aims changes nothing (`Tween::retarget`), so
+    // a mark that stays as it was is only read (r1206 P2: a heavy book's
+    // islands drew three hundred marks a frame).
+    if presence.read(cx).level.to != level {
+        presence.update(cx, |p, _| p.aim(level, theme.reduce_motion));
+    }
     presence
 }
 
@@ -632,31 +640,30 @@ impl RenderOnce for KindMark {
         let color = self.color;
         let hollow = self.hollow;
         let slot = MARK_SLOT * k;
-        div().size(px(slot)).flex_none().relative().child(
-            canvas(
-                |_, _, _| (),
-                move |bounds, _, window, cx| {
-                    let now = anim::now();
-                    let p = presence.read(cx);
-                    let level = p.level.value(now);
-                    anim::keep_going(!p.level.settled(now), window);
-                    // Arriving sand grows from 0.8× as it fades in (sand-arrive).
-                    let grow = 0.8 + 0.2 * level.min(1.0);
-                    let look = MarkLook {
-                        kind,
-                        color,
-                        hollow,
-                        level,
-                        stretch: (grow, grow),
-                    };
-                    paint_kind_mark(bounds, k, look, palette, window, cx);
-                },
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full(),
+        // The slot is the canvas itself (r1206 P2): it was a box of the
+        // slot's size holding a canvas as large, one element more for every
+        // mark in a list or on the islands, laid out and painted every frame.
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, cx| {
+                let now = anim::now();
+                let p = presence.read(cx);
+                let level = p.level.value(now);
+                anim::keep_going(!p.level.settled(now), window);
+                // Arriving sand grows from 0.8× as it fades in (sand-arrive).
+                let grow = 0.8 + 0.2 * level.min(1.0);
+                let look = MarkLook {
+                    kind,
+                    color,
+                    hollow,
+                    level,
+                    stretch: (grow, grow),
+                };
+                paint_kind_mark(bounds, k, look, palette, window, cx);
+            },
         )
+        .size(px(slot))
+        .flex_none()
     }
 }
 
@@ -794,6 +801,12 @@ pub fn paint_mask(
 /// region comment on a picture, M19: [`SandFrame::rest`]), and keep one
 /// stroke for good ([`SandFrame::seed`]); it fades between its rest
 /// levels and is drawn round again each time it is selected.
+///
+/// Drawn or not, it takes no place among its cell's children: a row's gap
+/// does not count it, so what the cell holds stands still when it is
+/// selected (r1206: 「选中一行时，记号和名字往左挪一格」). A cell that
+/// stood its contents one gap further in while the frame at rest took a
+/// place gives that gap as padding instead.
 #[derive(IntoElement)]
 pub struct SandFrame {
     id: ElementId,
@@ -925,9 +938,25 @@ impl RenderOnce for SandFrame {
             FrameState::new(selected, rest, fixed)
         });
         state.update(cx, |s, _| s.select(selected, rest, theme.reduce_motion));
+        let idle_invisible = {
+            let now = anim::now();
+            let s = state.read(cx);
+            !selected
+                && rest <= 0.003
+                && s.fade.value(now) <= 0.003
+                && s.fade.settled(now)
+                && s.cache.is_none()
+        };
+        if idle_invisible {
+            // Out of the row as when it is drawn (r1206).
+            return div().absolute();
+        }
         let color = self.color.unwrap_or(palette.ink(3));
         let (ox, oy) = FRAME_OUT;
+        let drawn = self.id.clone();
         div()
+            // Where the frame reaches, for tests: `{id}-drawn`.
+            .debug_selector(move || format!("{drawn}-drawn"))
             .absolute()
             .top(px(-oy))
             .left(px(-ox))

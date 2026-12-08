@@ -156,10 +156,11 @@ fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
 
-/// `W9Bottom`: the bar spreads a tick of the ruler over 24 px and a lane
-/// over 36, the filled panel over 100 and 76; each is pinched on its own
-/// and keeps its own. The lane-name column is 96 wide in the bar, 140
-/// filled.
+/// The bar spreads a tick of the ruler over 100 px (since 2026-12-04,
+/// `W9Bottom` drew 24) and a lane over [`model::ROW`] (48 since 2026-12-03,
+/// `W9Bottom` drew 36), the filled panel over 100 and 76; each is pinched
+/// on its own and keeps its own. The lane-name column is 96 wide in the
+/// bar, 140 filled.
 #[gpui::test]
 fn the_bar_and_the_fill_each_keep_their_scale_and_name_column(cx: &mut TestAppContext) {
     let (_dir, lib, id) = seed();
@@ -174,12 +175,12 @@ fn the_bar_and_the_fill_each_keep_their_scale_and_name_column(cx: &mut TestAppCo
         (f32::from(rail.size.width), f32::from(track.size.height))
     };
     assert_eq!(t.read_with(cx, |t, _| t.scale()), model::BAR);
-    assert_eq!(drawn(cx), (96.0, 36.0));
+    assert_eq!(drawn(cx), (96.0, model::ROW));
 
     // Pinched in the bar: only the bar's scale moves.
     let at = on_track(cx, track);
     pinch(cx, at, 0.25);
-    assert_eq!(t.read_with(cx, |t, _| t.scale().step), 30.0);
+    assert_eq!(t.read_with(cx, |t, _| t.scale().step), 125.0);
     assert_eq!(t.read_with(cx, |t, _| t.zoom()), 1.25);
 
     fill(&ws, true, cx);
@@ -207,12 +208,12 @@ fn the_bar_and_the_fill_each_keep_their_scale_and_name_column(cx: &mut TestAppCo
     assert_eq!(
         t.read_with(cx, |t, _| t.scale()),
         model::Scale {
-            step: 30.0,
+            step: 125.0,
             band: model::BAR.band
         },
         "the bar kept its own"
     );
-    assert_eq!(drawn(cx), (96.0, 36.0));
+    assert_eq!(drawn(cx), (96.0, model::ROW));
     fill(&ws, true, cx);
     assert_eq!(
         t.read_with(cx, |t, _| t.scale()),
@@ -247,7 +248,7 @@ fn the_narrowest_drawn_card_still_shows_a_whole_first_character(cx: &mut TestApp
         let lane = t
             .lanes()
             .into_iter()
-            .find(|l| !l.act_track && !l.clips.is_empty())
+            .find(|l| !l.clips.is_empty())
             .expect("a lane with a card");
         let clip = lane
             .clips

@@ -8,37 +8,49 @@
 //! (`dr-editor`, see [`super::editors`]): one prose document's, or the
 //! whole book's (M05).
 
-use dr_i18n::{keys, number::compact};
+use dr_i18n::keys;
 use dr_ui::{
     Theme, anim,
     components::IconButton,
     fonts::Role,
     glass::{self, Ground, Kind as GlassKind, Mode, Spec, Tone},
-    sand::{Icon, Readout},
+    sand::Icon,
     style::DrStyled,
     tokens::{glass as g, surface},
     transitions::PageTurn,
 };
 use gpui::{
-    AnyElement, App, AppContext as _, BoxShadow, Context, DragMoveEvent, ElementId, Entity,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
-    StatefulInteractiveElement as _, Styled, Window, div, point, prelude::FluentBuilder as _, px,
-    relative,
+    AnyElement, AnyView, App, AppContext as _, Context, DragMoveEvent, ElementId, Entity, EntityId,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, ScrollDelta,
+    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled, Window, div, point,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 use super::chrome::{self, TITLEBAR_HEIGHT};
 use super::dock::DockDrag;
+use super::editors::PageView;
 use super::fill::FillPlace;
-use super::sidebar::{NoPreview, RightTab, Side};
+use super::sidebar::{NoPreview, Side};
 use super::{PageSide, Workspace, bottom, corner, outline};
 use crate::Settings;
 use crate::nav::{Tab, Target};
 use crate::settings::registry as r;
 use crate::strings::t;
+use crate::v3::page::EntryPage;
+use gpui_prose::ProseEditor;
 
 /// What a split-editor divider drags.
 #[derive(Clone, Copy, Debug)]
 pub struct SplitResizeDrag(pub usize);
+
+/// The seam between a split's two pages (tests).
+pub const SPLIT_SEAM: &str = "split-seam";
+/// The upright pill on the seam, under the hand: swap and unsplit (tests).
+pub const SPLIT_SEAM_CONTROLS: &str = "split-seam-controls";
+/// The pill's inset round its buttons, and between them.
+const SEAM_GRIP_INSET: f32 = 2.0;
+/// The pill's height: two round buttons, an inset round and between them.
+const SEAM_GRIP_HEIGHT: f32 = 2.0 * g::ROUND + 3.0 * SEAM_GRIP_INSET;
 
 pub fn on_split_resize(
     ws: &mut Workspace,
@@ -47,16 +59,10 @@ pub fn on_split_resize(
     cx: &mut Context<Workspace>,
 ) {
     let window_w = f32::from(window.viewport_size().width);
-    let left_w = if ws.immersive {
-        0.0
-    } else {
-        ws.sidebar_drawn_widths(Side::Left, window_w).1
-    };
-    let right_w = if ws.immersive {
-        0.0
-    } else {
-        ws.sidebar_drawn_widths(Side::Right, window_w).1
-    };
+    // Immersed, the columns' room has closed (2026-12-06: it closes as they
+    // slide out).
+    let left_w = ws.sidebar_room(Side::Left);
+    let right_w = ws.sidebar_room(Side::Right);
     let column_w = (window_w - left_w - right_w).max(1.0);
     let ratio = ((f32::from(e.event.position.x) - left_w) / column_w).clamp(0.2, 0.8);
     ws.nav.set_ratio(e.drag(cx).0, ratio);
@@ -132,17 +138,11 @@ fn turn_key(target: Option<&Target>) -> SharedString {
 pub fn mid(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) -> AnyElement {
     let entity = cx.entity();
     let look = EditorLook::read(cx);
-    // The middle column's size, for the outline rail's margin.
+    // The middle column's size, for the outline rail's margin: the room
+    // the columns leave it (a fill lies over it, and changes nothing here).
     let viewport = window.viewport_size();
     let window_w = f32::from(viewport.width);
-    let column_w = (window_w
-        - if ws.immersive {
-            0.0
-        } else {
-            ws.sidebar_drawn_widths(Side::Left, window_w).1
-                + ws.sidebar_drawn_widths(Side::Right, window_w).1
-        })
-    .max(0.0);
+    let column_w = (window_w - ws.sidebar_room(Side::Left) - ws.sidebar_room(Side::Right)).max(0.0);
     // A module filling the middle column (CM2): the paper at the column's
     // widest, the bottom panel put away ([`Workspace::bottom_pane`]). It
     // opens and closes as a panel's fill does (CR): the paper widens and
@@ -151,9 +151,12 @@ pub fn mid(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>)
     let module_t = ws.fill.module_progress();
     anim::keep_going(ws.fill.animating(), window);
     let look = if module_t > 0.0 {
-        let widest = look
-            .page_width
-            .max(column_w - 2.0 * super::fill::MODULE_FILL_INSET);
+        // Only an entry's page fills a module, and it lies on the desk in a
+        // layer wider than the page by the sheet's shadow at each side
+        // (`paper`): the widest page leaves that room too, so the sheet
+        // still stands the inset and the shadow's room in from the edges.
+        let room = super::fill::MODULE_FILL_INSET + dr_ui::components::paper::SHEET_REACH;
+        let widest = look.page_width.max(column_w - 2.0 * room);
         EditorLook {
             page_width: if module_t >= 1.0 {
                 widest
@@ -204,6 +207,7 @@ pub fn mid(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>)
                             PageSide::Right => "page-right",
                         },
                         Some(&leaf.target),
+                        false,
                         &entity,
                         look,
                     ))
@@ -286,6 +290,10 @@ pub fn mid(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>)
             let swap_entity = entity.clone();
             let close_entity = entity.clone();
             let focused_side = split.focused;
+            // Swap and unsplit, under the hand on the seam: clear glass with
+            // its resting line and no fill of its own, as the paper's corner
+            // and the buttons by the traffic lights (the author, 2026-12-04;
+            // it had the paper's fill).
             let grip = glass::glass_box(
                 "split-seam-controls",
                 GlassKind::Surface,
@@ -297,12 +305,12 @@ pub fn mid(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>)
                 window,
                 cx,
             )
+            .debug_selector(|| SPLIT_SEAM_CONTROLS.into())
             .rounded_full()
-            .bg(p.page.solid())
-            .p(px(2.0))
+            .p(px(SEAM_GRIP_INSET))
             .flex()
             .flex_col()
-            .gap(px(2.0))
+            .gap(px(SEAM_GRIP_INSET))
             .child(
                 IconButton::new("split-swap", Icon::Swap)
                     .in_tray()
@@ -329,8 +337,12 @@ pub fn mid(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>)
                         });
                     }),
             );
+            // The seam's line, broken under the clear buttons while they
+            // show, or it would run through the two of them.
+            let line = |el: gpui::Div| el.w(px(surface::HAIRLINE)).bg(p.local_hairline());
             let seam = div()
                 .id("split-divider")
+                .debug_selector(|| SPLIT_SEAM.into())
                 .group("split-divider")
                 .relative()
                 .flex_none()
@@ -344,9 +356,18 @@ pub fn mid(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>)
                 .on_drag(SplitResizeDrag(index), |_, _, _, cx| cx.new(|_| NoPreview))
                 .child(
                     div()
-                        .w(px(surface::HAIRLINE))
                         .h_full()
-                        .bg(p.local_hairline()),
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .child(line(div().flex_1()))
+                        .child(
+                            line(div().flex_none().h(px(SEAM_GRIP_HEIGHT)))
+                                .group_hover("split-divider", |st| {
+                                    st.bg(gpui::transparent_black())
+                                }),
+                        )
+                        .child(line(div().flex_1())),
                 )
                 .child(
                     div()
@@ -367,6 +388,8 @@ pub fn mid(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>)
         }
         tab => {
             let target = tab.map(|t| t.focused().target.clone());
+            // No tab: the home page, or the 「新建」 page (r1204).
+            let creating = target.is_none() && ws.nav.creating();
             // A module filling the column leaves no margin for the rail,
             // until the paper is back at its width.
             let rail = if module_t > 0.0 {
@@ -377,7 +400,13 @@ pub fn mid(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>)
             div()
                 .relative()
                 .size_full()
-                .child(page_turn("page-main", target.as_ref(), &entity, look))
+                .child(page_turn(
+                    "page-main",
+                    target.as_ref(),
+                    creating,
+                    &entity,
+                    look,
+                ))
                 .children(rail)
                 .child(crate::sync::paper_corner(ws, "main", false, window, cx))
                 .child(corner::corner(
@@ -414,7 +443,6 @@ pub fn mid(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>)
     let dragging = cx.has_active_drag() && ws.nav.active_index().is_some();
     let bottom_fill_t = ws.fill.progress(FillPlace::Bottom);
     let desk = Theme::of(window, cx).palette.desk.solid();
-    let tally = word_tally(ws, window, cx);
     let pages = div()
         .relative()
         .flex_1()
@@ -431,7 +459,6 @@ pub fn mid(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>)
             cx.listener(|ws, _: &gpui::MouseDownEvent, window, cx| ws.pressed_paper(window, cx)),
         )
         .child(pages)
-        .children(tally)
         .when(bottom_fill_t > 0.0, |el| {
             el.child(div().absolute().inset_0().bg(desk).opacity(bottom_fill_t))
         })
@@ -450,110 +477,6 @@ pub fn mid(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>)
         .children(find)
         .children(leave)
         .into_any_element()
-}
-
-/// Persistent subtle bottom-left word tally pill on the paper; clicking opens
-/// the Stats panel in the right sidebar.
-fn word_tally(
-    ws: &Workspace,
-    window: &mut Window,
-    cx: &mut Context<Workspace>,
-) -> Option<AnyElement> {
-    if ws.immersive || ws.fill_covers_paper() || ws.book.is_empty() {
-        return None;
-    }
-    let v3 = ws.book.v3()?;
-    let pb = v3.project.book.as_ref()?;
-    let live = dr_view_stats::LiveWords::read(cx);
-    let locale = Settings::locale(cx);
-    let current_doc = ws
-        .nav
-        .current()
-        .and_then(|t| ws.page_of(t))
-        .and_then(|p| p.doc.as_deref());
-    let (label, count) = if let Some(sel) = live.selection {
-        (t(cx, keys::workspace_word_tally::SELECTION), sel)
-    } else if let Some(doc) = current_doc
-        && let Some(m) = live.docs.get(doc)
-    {
-        (t(cx, keys::k4_book::ENTRY_WORDS), m.words)
-    } else {
-        return None;
-    };
-    let today = dr_view_stats::today_live(&ws.book_id, cx).unwrap_or(0);
-    let goal = pb.daily_word_target.unwrap_or(0);
-    let progress = (goal > 0).then(|| (today.max(0) as f32 / goal as f32).clamp(0.0, 1.0));
-    let theme = Theme::of(window, cx);
-    let p = theme.palette;
-    let s = theme.scale;
-    let entity = cx.entity();
-    let mut pill = glass::glass_box(
-        "workspace-word-tally",
-        GlassKind::Surface,
-        Mode::default(),
-        false,
-        Spec::new(Tone::Clear, g::PILL_HEIGHT / 2.0)
-            .rim(10.0)
-            .ground(Ground::Uneven),
-        window,
-        cx,
-    )
-    .rounded_full()
-    .bg(p.page.solid())
-    .px(px(10.0))
-    .py(px(4.0))
-    .flex()
-    .flex_row()
-    .items_center()
-    .gap(px(8.0))
-    .cursor_pointer()
-    .role(gpui::Role::Button)
-    .aria_label(t(cx, keys::right_sidebar::tabs::STATS))
-    .on_click(move |_, window, cx| {
-        entity.update(cx, |ws, cx| {
-            let reduce = Theme::of(window, cx).reduce_motion;
-            if !ws.right.open {
-                ws.right.set_open(true, reduce);
-            }
-            let pane = ws.right.panes.focused;
-            let current = ws.right.panes.focused_tab();
-            if current != RightTab::Stats {
-                ws.right.panes.click(pane, RightTab::Stats);
-            }
-            ws.changed(cx);
-        });
-    })
-    .child(
-        div()
-            .font_role(Role::Index)
-            .type_px(s.caption, s.line_caption)
-            .text_color(p.ink(2).solid())
-            .child(format!("{label} {}", compact(count, locale))),
-    );
-    if today > 0 {
-        pill = pill.child(
-            div()
-                .font_role(Role::Index)
-                .type_px(s.caption, s.line_caption)
-                .text_color(p.ink(3).solid())
-                .child(format!("+{}", compact(today as u64, locale))),
-        );
-    }
-    if let Some(value) = progress {
-        pill = pill.child(
-            div()
-                .w(px(36.0))
-                .child(Readout::new("workspace-word-tally-bar", value).color(p.accent)),
-        );
-    }
-    Some(
-        div()
-            .absolute()
-            .left(px(corner::CORNER_INSET))
-            .bottom(px(corner::CORNER_INSET))
-            .child(pill)
-            .into_any_element(),
-    )
 }
 
 /// While a pill is in the hand: the paper's halves, to split onto.
@@ -583,15 +506,27 @@ fn drop_zones(window: &mut Window, cx: &mut Context<Workspace>) -> impl IntoElem
         .child(zone("drop-right", PageSide::Right, cx))
 }
 
+/// The key the 「新建」 page is turned by (no target has it).
+const NEW_PAGE_KEY: &str = "new";
+
 fn page_turn(
     id: &'static str,
     target: Option<&Target>,
+    creating: bool,
     ws: &Entity<Workspace>,
     look: EditorLook,
 ) -> PageTurn {
     let ws = ws.clone();
     let shown = target.cloned();
-    PageTurn::new(id, turn_key(target), move |key, window, cx| {
+    let key = if creating {
+        NEW_PAGE_KEY.into()
+    } else {
+        turn_key(target)
+    };
+    PageTurn::new(id, key, move |key, window, cx| {
+        if key.as_ref() == NEW_PAGE_KEY {
+            return create_page(&ws, window, cx);
+        }
         // The page in front is drawn for its target, module and all; one
         // being turned away from, by its page.
         let target = shown
@@ -612,28 +547,37 @@ fn paper(
 ) -> AnyElement {
     let theme = Theme::of(window, cx);
     let p = theme.palette;
-    let (edge, fall) = p.page_shadow;
-    let shadow = vec![
-        BoxShadow {
-            color: p.shadow_ink.alpha(edge),
-            offset: point(px(0.0), px(0.0)),
-            blur_radius: px(0.0),
-            spread_radius: px(1.0),
-            inset: false,
-        },
-        BoxShadow {
-            color: p.shadow_ink.alpha(fall),
-            offset: point(px(0.0), px(2.0)),
-            blur_radius: px(14.0),
-            spread_radius: px(0.0),
-            inset: false,
-        },
-    ];
     let key = page_key(target);
     // A page a module draws whole lies on the desk at full width, with no
     // sheet: M19's picture is itself the raised paper (the 0.1 client's
     // shell mode).
+    //
+    // An entry's page lies on the desk in the column (r1204, 「纸片一摞」):
+    // its prose is written on a raised sheet of its own and its other
+    // modules lie on slips (`v3/page.rs`), so the stage draws no sheet
+    // under it.
+    let on_desk = matches!(target, Some(Target::Entry { .. }))
+        && target.is_some_and(|t| ws.read(cx).module_page(t).is_some());
+    // GPUI clips a scrolling column at its sides too, so on the desk the
+    // page scrolls in a layer wider than the column by the sheet's shadow at
+    // each side and keeps that much room (`v3/page.rs`). The column itself
+    // is the sheet's width: as wide as the setting asks, or all the middle
+    // column has, touching the columns at its sides (2026-12-06, the author:
+    // 「稿纸外边距可以是0」); the layer's overhang then lies under them and
+    // the middle column clips it.
+    let reach = if on_desk {
+        dr_ui::components::paper::SHEET_REACH
+    } else {
+        0.0
+    };
 
+    // Project Home has no prose, so no white sheet: it lies on the desk in
+    // the paper's place and draws its own slips (r1204 H, the author's
+    // 2026-12-03 「桌面分区」).
+    let desk_page = target.is_none() && {
+        let w = ws.read(cx);
+        w.book.v3().is_some() && w.v3_home.is_some()
+    };
     let content = match target {
         None => home(ws, window, cx),
         Some(target) => document(ws, target, window, cx),
@@ -648,31 +592,190 @@ fn paper(
         |_, _, _, _| {},
     )
     .absolute()
-    .top_0()
-    .left_0()
-    .size_full();
-    let sheet = div()
+    .inset_0();
+    let content = if on_desk {
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(-reach))
+            .right(px(-reach))
+            .overflow_y_hidden()
+            // Its overhang is the page's too: the desk under it does not
+            // scroll the page again.
+            .on_scroll(|_, _, cx| cx.stop_propagation())
+            .child(content)
+            .into_any_element()
+    } else {
+        content
+    };
+    let column = div()
         .id(ElementId::Name(format!("paper-{key}").into()))
+        .debug_selector({
+            let key = key.clone();
+            move || format!("paper-{key}")
+        })
         .h_full()
         .w(px(look.page_width))
         .max_w(relative(1.0))
-        .overflow_hidden()
-        .bg(p.page.solid())
-        .rounded(px(surface::PAGE_RADIUS))
-        .shadow(shadow)
         .relative()
+        // The wheel over the column is the page's own (what scrolls in it
+        // took it): the desk round it does not scroll it again.
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         .child(probe)
         .child(content);
+    let column = if on_desk {
+        column
+    } else if desk_page {
+        column.overflow_hidden()
+    } else {
+        column
+            .overflow_hidden()
+            .bg(p.page.solid())
+            .rounded(px(surface::PAGE_RADIUS))
+            .shadow(dr_ui::components::paper::sheet_shadow(p))
+    };
     // While the sea ebbs (M24) the desk leaves its colour to it.
     let ebbing = ws.read(cx).ebbing();
+    let ground = if on_desk || desk_page { p.desk } else { p.page };
+    // The author, 2026-12-05: 「应该整个编辑器都能触发滚动。」 The wheel over
+    // the desk round the column (this page's half of the middle column)
+    // scrolls the page as over the column; only what lies over the desk and
+    // keeps the wheel (a fill, the pills, a rail that scrolls, a card) stops
+    // it on its way here. Taken here, it goes no further: the page being
+    // turned away from, underneath, stays where it is. A sideways swipe and
+    // a mouse wheel's notches go as they go over the page (r1205 F2).
+    let wheel_ws = ws.clone();
+    let wheel_target = target.cloned();
     div()
         .size_full()
         .when(!ebbing, |el| el.bg(p.desk.solid()))
         .flex()
         .justify_center()
-        .child(glass::surface(Ground::flat(p.page), sheet))
+        .on_scroll(move |event, window, cx| {
+            cx.stop_propagation();
+            let line = window.line_height();
+            wheel_page(&wheel_ws, wheel_target.as_ref(), event.delta, line, cx);
+        })
+        .child(glass::surface(Ground::flat(ground), column))
         .into_any_element()
 }
+
+/// What a wheel over the desk beside a page's column scrolls.
+enum PageWheel {
+    /// An entry's page (a chapter's, any entry's): its own scroll.
+    Entry(Entity<EntryPage>),
+    /// An editor that scrolls itself (the whole book, a document's page).
+    Prose(Entity<ProseEditor>),
+    /// A page a module draws whole that handed the shell its scroll
+    /// ([`crate::pages::scroll_with_desk`]): Project Home, a template's
+    /// editor, the module workbench. The view, and its handle.
+    Module(EntityId, ScrollHandle),
+}
+
+/// A notch of a mouse wheel over GPUI's `list()` (the editors that scroll
+/// themselves): it takes one as 20 px, not as the window's line height.
+const LIST_NOTCH: f32 = 20.0;
+
+/// How far GPUI's own wheel moves a `div` that scrolls up and down only
+/// (`Div::paint_scroll_listener`): by the vertical part, or, when there is
+/// none, by the sideways one (a sideways swipe scrolls it too).
+fn div_scroll(delta: Point<Pixels>) -> Pixels {
+    if delta.y != px(0.0) { delta.y } else { delta.x }
+}
+
+/// Scrolls the page `target` shows (Project Home for `None`) by a wheel of
+/// `delta` over the desk beside its column, as the same wheel over its
+/// column would: each page by its own container's measure (GPUI's sign: up
+/// the page when positive). A page a module draws whole that did not hand
+/// the shell its scroll (a material's viewer, which keeps its own wheel) is
+/// left alone, and so is a page not open yet.
+fn wheel_page(
+    ws: &Entity<Workspace>,
+    target: Option<&Target>,
+    delta: ScrollDelta,
+    line_height: Pixels,
+    cx: &mut App,
+) {
+    let wheel = {
+        let ws = ws.read(cx);
+        let module = |view: &AnyView| {
+            let id = view.entity_id();
+            crate::pages::desk_scroll(id, cx).map(|scroll| PageWheel::Module(id, scroll))
+        };
+        let wheel = match target {
+            None => ws.book.v3().and(ws.v3_home.as_ref()).and_then(module),
+            Some(target) => {
+                ws.page_of(target)
+                    .and_then(|page| match (&page.v3, &page.view, &page.module) {
+                        (Some(entry), _, _) => Some(PageWheel::Entry(entry.clone())),
+                        (None, Some(PageView::Doc(e)), _) => {
+                            Some(PageWheel::Prose(e.read(cx).editor().clone()))
+                        }
+                        (None, Some(PageView::Book(e)), _) => {
+                            Some(PageWheel::Prose(e.read(cx).editor().clone()))
+                        }
+                        (None, None, Some(page)) => module(&page.view),
+                        (None, None, None) => None,
+                    })
+            }
+        };
+        let Some(wheel) = wheel else {
+            return;
+        };
+        wheel
+    };
+    match wheel {
+        PageWheel::Entry(page) => {
+            let dy = div_scroll(delta.pixel_delta(line_height));
+            if dy != px(0.0) {
+                page.update(cx, |page, cx| page.wheel(dy, cx));
+            }
+        }
+        // As its own drag past an edge does (down the text when positive).
+        // A flow editor is scrolled by its page's `div`, any other by its
+        // own `list()`, which takes the vertical part alone.
+        PageWheel::Prose(editor) => editor.update(cx, |editor, cx| {
+            let dy = if editor.is_flow() {
+                div_scroll(delta.pixel_delta(line_height))
+            } else {
+                delta.pixel_delta(px(LIST_NOTCH)).y
+            };
+            if dy != px(0.0) {
+                editor.scroll_by_estimate(-f64::from(f32::from(dy)), cx);
+            }
+        }),
+        PageWheel::Module(view, scroll) => {
+            let dy = div_scroll(delta.pixel_delta(line_height));
+            if dy != px(0.0) {
+                // Kept within the page by its next layout, as GPUI's own
+                // wheel is.
+                let offset = scroll.offset();
+                scroll.set_offset(point(offset.x, offset.y + dy));
+                cx.notify(view);
+            }
+        }
+    }
+}
+
+/// The 「新建」 page (r1204, the author's prototype 甲): on the desk, no
+/// raised paper (that is for text alone), what the registered view draws
+/// ([`crate::pages::set_v3_create`]).
+fn create_page(ws: &Entity<Workspace>, window: &mut Window, cx: &mut App) -> AnyElement {
+    let desk = Theme::of(window, cx).palette.desk.solid();
+    let ebbing = ws.read(cx).ebbing();
+    let view = ws.read(cx).v3_create.clone();
+    div()
+        .id("page-new")
+        .debug_selector(|| NEW_PAGE.into())
+        .size_full()
+        .when(!ebbing, |el| el.bg(desk))
+        .children(view)
+        .into_any_element()
+}
+
+/// The 「新建」 page's debug selector (tests).
+pub const NEW_PAGE: &str = "page-new";
 
 fn home(ws: &Entity<Workspace>, window: &mut Window, cx: &mut App) -> AnyElement {
     if ws.read(cx).book.v3().is_some()

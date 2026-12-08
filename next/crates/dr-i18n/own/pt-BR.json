@@ -72,6 +72,17 @@
     "table_delete_col": "Excluir coluna",
     "table_delete_row": "Excluir linha"
   },
+  "entryPage": {
+    "weekday": {
+      "sunday": "domingo",
+      "monday": "segunda-feira",
+      "tuesday": "terça-feira",
+      "wednesday": "quarta-feira",
+      "thursday": "quinta-feira",
+      "friday": "sexta-feira",
+      "saturday": "sábado"
+    }
+  },
   "entrySnapshot": {
     "empty": "Ainda não há instantâneos",
     "save": "Salvar instantâneo",
@@ -127,7 +138,7 @@
           "membership_target_trashed": "Os vínculos com linhas narrativas excluídas foram mantidos; ao restaurar a linha, os capítulos voltam com ela",
           "multiple_primary_memberships": "Onde havia várias linhas narrativas principais, ficou a última, como na versão 0.1; as outras continuam sendo linhas narrativas",
           "orphan_history_source": "O histórico de instantâneos do que foi excluído de vez foi ignorado",
-          "pin_binding_missing_idea": "Pinos de tempo cuja ideia não existe mais ou está em excluídos recentemente foram mantidos, sem vínculo",
+          "pin_binding_missing_idea": "Marcadores de escala cuja ideia não existe mais ou está em excluídos recentemente foram mantidos, sem vínculo",
           "plot_grid_position_key_regenerated": "As chaves de posição quebradas do planejador de enredo foram recriadas na ordem da versão 0.1",
           "source_tree_cycle": "Grupos e pastas de materiais que eram superiores um do outro foram separados no de menor id e foram para o nível mais externo",
           "source_tree_missing_parent": "Grupos e pastas de materiais cujo nível superior não existe mais foram para o nível mais externo, como na versão 0.1",
@@ -142,8 +153,6 @@
           "writing_day_invalid": "Dias de escrita cuja data ou dispositivo não pôde ser lido não tinham onde ficar e não foram trazidos"
         },
         "lossy": {
-          "act_binding_kept_existing_placement": "As ideias ligadas a um ato já tinham posição na visualização padrão da linha do tempo; ela foi mantida e não substituída pelo intervalo do ato",
-          "act_binding_shared_idea_split": "Uma ideia estava ligada a vários atos: o primeiro ato mantém a ideia, e cada um dos outros ganhou uma nova entrada com o mesmo nome em “幕”",
           "align_unsupported": "O texto justificado foi importado alinhado à esquerda",
           "built_in_relation_type_dropped": "O tipo integrado “Associação” não foi importado",
           "comment_action_dropped": "As ações do {{product}} descontinuado em comentários (aceitar / recusar) não são mais importadas",
@@ -467,7 +476,7 @@
     "readProjectFailed": "Não foi possível ler este projeto.",
     "saveFailed": "Não foi possível salvar como modelo. Tente novamente.",
     "structure": "Estrutura",
-    "timePins": "Pinos de tempo"
+    "timePins": "Marcadores de escala"
   },
   "relationGraph": {
     "create": "Criar",
@@ -477,6 +486,9 @@
   },
   "settings": {
     "appearance": {
+      "interface_density": "Densidade da interface",
+      "interface_density_dense": "Mais densa",
+      "interface_density_standard": "Padrão",
       "reduce_motion": "Desativar animações"
     },
     "editor": {
@@ -490,6 +502,9 @@
         "focusLeftSidebar": {
           "desc": "Percorra a barra lateral esquerda com as setas; pressione de novo ou Esc para voltar à página",
           "label": "Ir para a barra lateral esquerda"
+        },
+        "newPage": {
+          "desc": "Abre a página Novo"
         }
       }
     },
@@ -549,6 +564,7 @@
     "project_facts": "Dados do projeto",
     "search_hint": "Digite para pesquisar em todo o projeto",
     "search_placeholder": "Pesquisar títulos, textos, campos e arquivos…",
+    "single_column": "Voltar a uma coluna",
     "swap_split": "Trocar painéis divididos",
     "templates_plain": "Modelos",
     "toggle_comment_marks": "Mostrar marcas de comentário",
@@ -722,12 +738,13 @@
     "bookView": "Vista do livro",
     "changeTemplate": "Trocar modelo",
     "childrenEntries": "Entradas abaixo",
-    "collapseTimeline": "Recolher linha do tempo narrativa",
+    "collapseTimeline": "Recolher painel inferior",
+    "compact": "Compacto",
     "editTemplate": "Editar modelo",
     "entries": "Entradas",
     "entryUntemplated": "Entrada",
     "entry_count": "{{count}} entradas",
-    "expandTimeline": "Expandir linha do tempo narrativa",
+    "expandTimeline": "Expandir painel inferior",
     "external_unread": "Alterações externas não lidas",
     "grid": "Grade",
     "hideOutline": "Ocultar sumário",
@@ -747,6 +764,10 @@
     "settings": "Configurações",
     "showOutline": "Mostrar sumário",
     "templates": "Modelos",
+    "toggleBottomPanel": {
+      "desc": "Mostra ou oculta o painel inferior",
+      "label": "Alternar painel inferior"
+    },
     "trash": "Mover para Excluídos recentemente",
     "turnOffLevelBody_one": "{{count}} entrada abaixo será movida para Excluídos recentemente.",
     "turnOffLevelBody_other": "{{count}} entradas abaixo serão movidas para Excluídos recentemente.",
@@ -766,37 +787,28 @@
     "views": "Visualizações"
   },
   "v3Timeline": {
-    "actLevelName": "Atos",
-    "addLane": "Adicionar faixa",
     "bindEntry": "Vincular entrada",
     "colorValue": "Valor da cor",
     "deleteView": "Excluir visualização",
     "detachEntry": "Desvincular entrada",
     "empty_book_view": "Coloque ao menos uma entrada nesta visualização primeiro",
-    "laneActions": "Ações da faixa",
+    "laneNames": "Nomes das faixas",
     "laneTrack": "Faixa {{name}}",
+    "lanesFrom": "Faixas de",
     "locate_current": "Localizar entrada atual",
     "members": "{{count}} membros",
     "moveDown": "Mover para baixo",
     "moveUp": "Mover para cima",
-    "newActTrack": "Nova faixa de atos",
     "newEntryInLane": "Nova entrada",
     "newLane": "Nova faixa",
     "newView": "Nova visualização",
     "pin_color": "Cor",
     "placeEntry": "Posicionar entrada",
-    "placementActions": "Ações de posicionamento",
     "removeEntry": "Remover da faixa",
-    "removeLane": "Remover da visualização",
     "renamePin": "Renomear marcador de escala",
     "renameView": "Renomear visualização",
     "resize": "Ajustar comprimento",
     "ruler": "Régua de escala",
-    "section_create": "Criar",
-    "section_existing": "Adicionar entradas existentes",
-    "selectLane": "Selecionar faixa",
-    "setActTrack": "Usar como faixa de atos · {{name}}",
-    "unsetActTrack": "Voltar para faixa normal · {{name}}",
     "view_actions": "Ações da visualização",
     "views": "Visualizações"
   },
@@ -933,7 +945,7 @@
       "closedBody": "O Agent fica na barra lateral direita e pode ler, pesquisar e editar o projeto inteiro. Abra aqui."
     },
     "create": {
-      "body": "O que este projeto pode criar, conforme o modelo de projeto."
+      "body": "“+” abre a página Novo: primeiro crie uma entrada e depois escolha um modelo abaixo do título."
     },
     "home": {
       "body": "A porta traz você de volta a esta página; à esquerda ficam todos os projetos, e o sino de vento à direita reúne as notificações."
@@ -948,7 +960,8 @@
       "title": "Barra esquerda"
     },
     "timeline": {
-      "body": "Sobe de baixo da página e organiza as entradas vinculadas por visualização."
+      "body": "Sobe de baixo da página e organiza as entradas vinculadas por visualização.",
+      "title": "Painel inferior"
     }
   }
 }

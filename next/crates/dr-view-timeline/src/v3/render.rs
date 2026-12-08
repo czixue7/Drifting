@@ -1,4 +1,4 @@
-use super::interaction::{PinDrag, PinEdit, Resizing};
+use super::interaction::{MIN_SPAN, PinDrag, PinEdit, PinEnd, Resizing};
 use super::*;
 use dr_shell::{book::color_of, workspace::FillPlace};
 use dr_ui::{
@@ -114,16 +114,6 @@ impl Timeline {
                     .disabled(!has_active_placed)
                     .on_click(cx.listener(|this, _, _, cx| this.locate_current_entry(cx))),
             )
-            .child(
-                div().debug_selector(|| "v3-timeline-lanes".into()).child(
-                    PanelIconButton::new("v3-timeline-lanes", Icon::Layers)
-                        .label(t(cx, keys::v3_timeline::ADD_LANE))
-                        .on_click(cx.listener(|this, e: &ClickEvent, _, cx| {
-                            this.popup = Some(Popup::new(MenuOf::Lanes, e.position()));
-                            cx.notify();
-                        })),
-                ),
-            )
         })
         .child(
             PanelIconButton::new(
@@ -186,6 +176,20 @@ impl Timeline {
                         .on_click(
                             cx.listener(|this, _, window, cx| this.rename(false, window, cx)),
                         ),
+                    )
+                    .child(
+                        MenuItem::new(
+                            "v3-view-lane-level",
+                            Icon::Branch,
+                            t(cx, keys::v3_timeline::LANES_FROM),
+                        )
+                        .disabled(self.view().is_none())
+                        .on_click(cx.listener(
+                            |this, e: &ClickEvent, _, cx| {
+                                this.popup = Some(Popup::new(MenuOf::LaneLevel, e.position()));
+                                cx.notify();
+                            },
+                        )),
                     )
                     .child(
                         MenuItem::new(
@@ -271,25 +275,13 @@ impl Timeline {
                                     });
                                     cx.new(|_| Ghost {
                                         title: drag.title.clone(),
+                                        hide_over: None,
                                     })
                                 }
                             })
                         });
                     menu = menu.child(row);
                 }
-            }
-            MenuOf::Clip { entry, lane } => {
-                let (entry, lane) = (entry.clone(), lane.clone());
-                menu = menu.child(
-                    MenuItem::new(
-                        "v3-remove-entry",
-                        Icon::Minus,
-                        t(cx, keys::v3_timeline::REMOVE_ENTRY),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.remove_entry(entry.clone(), lane.clone(), cx)
-                    })),
-                );
             }
             MenuOf::Pin(id) => {
                 let pin_id = id.clone();
@@ -381,186 +373,26 @@ impl Timeline {
                         ),
                 );
             }
-            MenuOf::LaneTemplates => {
-                for tpl in model::lane_templates(book) {
-                    let id = tpl.id.clone();
-                    menu = menu.child(
-                        MenuItem::new(
-                            SharedString::from(format!("v3-lane-template-{id}")),
-                            Icon::Branch,
-                            tpl.name.clone(),
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.create_lane(id.clone(), false, cx)
-                        })),
-                    );
-                }
-            }
-            MenuOf::ActTrackTemplates => {
-                for tpl in model::lane_templates(book) {
-                    let id = tpl.id.clone();
-                    menu =
-                        menu.child(
-                            MenuItem::new(
-                                SharedString::from(format!("v3-act-template-{id}")),
-                                Icon::LanesStagger,
-                                tpl.name.clone(),
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, _, cx| this.create_act_track(id.clone(), cx),
-                            )),
-                        );
-                }
-            }
-            MenuOf::LaneActions(lane_id) => {
-                // Every lane takes entries from elsewhere (DV, 2026-11-16):
-                // what goes on it is hung on it, a new entry or one picked.
-                let target_lane = lane_id.clone();
-                let lane_row = self
-                    .view()
-                    .and_then(|v| v.lanes.iter().find(|l| &l.entry == lane_id));
-                let is_act = lane_row.is_some_and(|l| l.act_track == Some(true));
-                let lane_title = book
-                    .entry(lane_id)
-                    .map(|e| e.title.clone())
-                    .unwrap_or_default();
-                let toggle_label = dr_shell::strings::tf(
-                    cx,
-                    if is_act {
-                        keys::v3_timeline::UNSET_ACT_TRACK
-                    } else {
-                        keys::v3_timeline::SET_ACT_TRACK
-                    },
-                    &[("name", &lane_title)],
-                );
-                let toggle_id = lane_id.clone();
-                let toggle_scope = self.view_scope();
-                menu = menu
-                    .child(
-                        MenuItem::new(
-                            "v3-lane-action-new-entry",
-                            Icon::Plus,
-                            t(cx, keys::v3_timeline::NEW_ENTRY_IN_LANE),
-                        )
-                        .on_click(cx.listener(
-                            move |this, e: &ClickEvent, _, cx| {
-                                this.popup = Some(Popup::new(
-                                    MenuOf::Entries(target_lane.clone()),
-                                    e.position(),
-                                ));
-                                cx.notify();
-                            },
-                        )),
-                    )
-                    .child({
-                        let target_lane = lane_id.clone();
-                        MenuItem::new(
-                            "v3-lane-open-book",
-                            Icon::OpenBook,
-                            t(cx, keys::v3_shell::BOOK_VIEW),
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.open_lane_book_view(target_lane.clone(), cx)
-                        }))
-                    })
-                    .child(separator(theme.palette))
-                    .child(
-                        MenuItem::new(
-                            SharedString::from(format!("v3-lane-act-{lane_id}")),
-                            Icon::LanesStagger,
-                            toggle_label,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(shown) = &toggle_scope {
-                                this.edit_view_at(
-                                    shown.clone(),
-                                    write::ViewEdit::SetActTrack(toggle_id.clone(), !is_act),
-                                    cx,
-                                );
-                            }
-                        })),
-                    );
-            }
-            MenuOf::Lanes => {
-                let templates = model::lane_templates(book);
-                let mut new_lane = MenuItem::new(
-                    "v3-lane-new-lane",
-                    Icon::Plus,
-                    t(cx, keys::v3_timeline::NEW_LANE),
-                )
-                .disabled(templates.is_empty());
-                if templates.len() == 1 {
-                    let tpl = templates[0].id.clone();
-                    new_lane = new_lane.on_click(cx.listener(move |this, _, _, cx| {
-                        this.create_lane(tpl.clone(), false, cx);
-                    }));
-                } else if templates.len() > 1 {
-                    new_lane = new_lane.on_click(cx.listener(|this, e: &ClickEvent, _, cx| {
-                        this.popup = Some(Popup::new(MenuOf::LaneTemplates, e.position()));
-                        cx.notify();
-                    }));
-                }
-                let mut new_act = MenuItem::new(
-                    "v3-lane-new-act-track",
-                    Icon::Plus,
-                    t(cx, keys::v3_timeline::NEW_ACT_TRACK),
-                )
-                .disabled(templates.is_empty());
-                if templates.len() == 1 {
-                    let tpl = templates[0].id.clone();
-                    new_act = new_act.on_click(cx.listener(move |this, _, _, cx| {
-                        this.create_act_track(tpl.clone(), cx);
-                    }));
-                } else if templates.len() > 1 {
-                    new_act = new_act.on_click(cx.listener(|this, e: &ClickEvent, _, cx| {
-                        this.popup = Some(Popup::new(MenuOf::ActTrackTemplates, e.position()));
-                        cx.notify();
-                    }));
-                }
-                menu = menu
-                    .child(section_label(
-                        t(cx, keys::v3_timeline::SECTION_CREATE),
-                        &theme,
-                    ))
-                    .child(new_lane)
-                    .child(new_act);
-                let shown = self.view_scope();
-                let mut has_existing = false;
-                for e in &book.entries {
-                    // A lane takes entries from elsewhere (DV, 2026-11-16).
-                    if e.deleted_at.is_some() || !book.accepts_members(&e.id) {
+            MenuOf::LaneLevel => {
+                // 「泳道来自」: any entry with 「层级」 on can be bound, and
+                // its dwellers become the lanes (2026-12-04 作者定：视图绑
+                // 一个层级).
+                let bound = self.view().and_then(|v| v.level.clone());
+                for e in book.entries.iter().filter(|e| e.deleted_at.is_none()) {
+                    if !e.level {
                         continue;
                     }
-                    if !has_existing {
-                        menu = menu.child(separator(theme.palette)).child(section_label(
-                            t(cx, keys::v3_timeline::SECTION_EXISTING),
-                            &theme,
-                        ));
-                        has_existing = true;
-                    }
-                    let in_view = self
-                        .view()
-                        .and_then(|v| v.lanes.iter().find(|l| l.entry == e.id));
-                    let added = in_view.is_some();
                     let id = e.id.clone();
-                    let add_scope = shown.clone();
                     menu = menu.child(
                         MenuItem::new(
-                            SharedString::from(format!("v3-lane-add-{}", e.id)),
+                            SharedString::from(format!("v3-lane-level-{id}")),
                             Icon::Branch,
                             e.title.clone(),
                         )
-                        .checked(added)
-                        .disabled(added)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(shown) = &add_scope {
-                                this.edit_view_at(
-                                    shown.clone(),
-                                    write::ViewEdit::AddLane(id.clone()),
-                                    cx,
-                                );
-                            }
-                        })),
+                        .checked(bound.as_deref() == Some(e.id.as_str()))
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.set_lane_level(id.clone(), cx)),
+                        ),
                     );
                 }
             }
@@ -571,10 +403,7 @@ impl Timeline {
                 MenuOf::Views => keys::v3_timeline::VIEWS,
                 MenuOf::ViewActions => keys::v3_timeline::VIEW_ACTIONS,
                 MenuOf::Bind(_) => keys::v3_timeline::BIND_ENTRY,
-                MenuOf::Lanes => keys::v3_timeline::SELECT_LANE,
-                MenuOf::LaneTemplates => keys::v3_timeline::NEW_LANE,
-                MenuOf::ActTrackTemplates => keys::v3_timeline::NEW_ACT_TRACK,
-                MenuOf::LaneActions(_) => keys::v3_timeline::LANE_ACTIONS,
+                MenuOf::LaneLevel => keys::v3_timeline::LANES_FROM,
                 _ => keys::v3_timeline::PLACE_ENTRY,
             },
         );
@@ -601,19 +430,131 @@ impl Timeline {
         )
     }
 
+    /// The one row of the lane-name column with a plus at its start, under
+    /// the last lane (2026-12-03): it makes an entry in the level the view
+    /// binds, so a new lane appears here and in the left column
+    /// (2026-12-04 作者定：视图绑一个层级).
+    fn plus_row(&self, cx: &mut Context<Self>) -> Div {
+        let id = "v3-add-lane";
+        div()
+            .h(px(model::PLUS_ROW))
+            .flex_none()
+            .flex()
+            .items_center()
+            // The plus's own icon lines up with the lanes' marks.
+            .pl(px(6.0))
+            .child(
+                div().debug_selector(move || id.into()).child(
+                    PanelIconButton::new(id, Icon::Plus)
+                        .label(t(cx, keys::v3_timeline::NEW_LANE))
+                        .disabled(self.view().is_none_or(|v| v.level.is_none()))
+                        .on_click(cx.listener(|this, _, _, cx| this.create_lane_entry(cx))),
+                ),
+            )
+    }
+
+    /// The rows of a lane's hover card (2026-12-03: they were buttons that
+    /// came over the lane's name under the hand).
+    fn lane_card_rows(weak: &WeakEntity<Self>, lane: &LaneCard, cx: &App) -> Vec<Vec<AnyElement>> {
+        let id = &lane.id;
+        let row = |suffix: &str, icon: Icon, label: SharedString| {
+            let selector = format!("v3-lane-hc-{suffix}-{id}");
+            (
+                selector.clone(),
+                CardAction::new(SharedString::from(selector), icon, label),
+            )
+        };
+        let wrap = |selector: String, action: CardAction| {
+            div()
+                .debug_selector(move || selector.clone())
+                .child(action)
+                .into_any_element()
+        };
+        let mut sections = Vec::new();
+        let (sel, open) = row("open", Icon::ArrowIn, t(cx, keys::v3_shell::OPEN));
+        let (sel_book, book_view) = row("book", Icon::OpenBook, t(cx, keys::v3_shell::BOOK_VIEW));
+        let (open_weak, open_id) = (weak.clone(), id.clone());
+        let (book_weak, book_id) = (weak.clone(), id.clone());
+        sections.push(vec![
+            wrap(
+                sel,
+                open.on_click(move |e, _, cx| {
+                    let _ = open_weak.update(cx, |this, cx| this.open(&open_id, e, cx));
+                }),
+            ),
+            wrap(
+                sel_book,
+                book_view.on_click(move |_, _, cx| {
+                    let _ = book_weak
+                        .update(cx, |this, cx| this.open_lane_book_view(book_id.clone(), cx));
+                }),
+            ),
+        ]);
+        // What goes on the lane is hung on it, a new entry or one picked
+        // (DV, 2026-11-16).
+        let (sel, new_entry) = row(
+            "entries",
+            Icon::Plus,
+            t(cx, keys::v3_timeline::NEW_ENTRY_IN_LANE),
+        );
+        let (entries_weak, entries_id) = (weak.clone(), id.clone());
+        let mut order = vec![wrap(
+            sel,
+            new_entry.on_click(move |e: &ClickEvent, _, cx| {
+                let _ = entries_weak.update(cx, |this, cx| {
+                    this.popup = Some(Popup::new(
+                        MenuOf::Entries(entries_id.clone()),
+                        e.position(),
+                    ));
+                    cx.notify();
+                });
+            }),
+        )];
+        for (dir, can, icon, label) in [
+            (-1, lane.can_up, Icon::ChevronUp, keys::v3_timeline::MOVE_UP),
+            (
+                1,
+                lane.can_down,
+                Icon::ChevronDown,
+                keys::v3_timeline::MOVE_DOWN,
+            ),
+        ] {
+            if !can {
+                continue;
+            }
+            let (sel, action) = row(if dir < 0 { "up" } else { "down" }, icon, t(cx, label));
+            let (w, lane_id, scope) = (weak.clone(), id.clone(), lane.scope.clone());
+            order.push(wrap(
+                sel,
+                action.on_click(move |_, _, cx| {
+                    if let Some(shown) = &scope {
+                        let _ = w.update(cx, |this, cx| {
+                            this.edit_view_at(
+                                shown.clone(),
+                                write::ViewEdit::Reorder(lane_id.clone(), dir),
+                                cx,
+                            );
+                        });
+                    }
+                }),
+            ));
+        }
+        sections.push(order);
+        sections
+    }
+
     fn rails(
         &self,
         lanes: &[model::Lane],
         lane_h: f32,
+        ruler_h: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let theme = Theme::of(window, cx);
-        let page = self.page_host();
-        let existing_lanes: std::collections::BTreeSet<String> = self
-            .view()
-            .map(|v| v.lanes.iter().map(|l| l.entry.clone()).collect())
-            .unwrap_or_default();
+        let palette = Theme::of(window, cx).palette;
+        // Nothing is dropped on the name column any more: the lanes are
+        // what lives in the level the view binds, and an entry joins them
+        // by moving there in the left column (2026-12-04 作者定).
         let rail = div()
             .id("v3-lane-rail")
             .debug_selector(|| "v3-lane-rail".into())
@@ -622,43 +563,47 @@ impl Timeline {
             .h_full()
             .flex()
             .flex_col()
-            .can_drop(move |value, _, _| {
-                value.downcast_ref::<EntryDrag>().is_some_and(|drag| {
-                    page.as_ref().is_some_and(|page| {
-                        drag.matches(page)
-                            && !existing_lanes.contains(&drag.entry)
-                            && page
-                                .book
-                                .v3()
-                                .is_some_and(|b| b.accepts_members(&drag.entry))
-                    })
-                })
-            })
-            .on_drop::<EntryDrag>(cx.listener(|this, drag, _, cx| this.dropped_lane(drag, cx)))
             .on_pinch(cx.listener(|this, e, w, cx| this.pinch(e, w, cx)))
-            .child(div().h(px(model::RULER)).flex_none());
+            // The ruler's axis runs on under the name column's head.
+            .child(
+                div().h(px(ruler_h)).flex_none().relative().child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h(px(RULER_AXIS))
+                        .bg(palette.ink(3).alpha(RULER_INK)),
+                ),
+            );
         let mut rail_rows = div()
             .id("v3-lane-rail-scroll")
+            // Named for the accessibility tree: a lane's name is pointed at
+            // inside it (its hover card), apart from the same entry's row
+            // in the left column.
+            .role(gpui::Role::Group)
+            .aria_label(t(cx, keys::v3_timeline::LANE_NAMES))
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
+            // Scrolled with the lanes by the panel's wheel (`Timeline::wheel`).
+            .overflow_y_hidden()
             .track_scroll(&self.rail_scroll)
-            .on_scroll(cx.listener(|this, _, _, cx| this.sync_vertical_scroll(true, cx)))
             .flex()
             .flex_col();
+        let scope = self.view_scope();
         for (i, lane) in lanes.iter().enumerate() {
             let id = lane.id.clone();
             let color = lane.color.as_deref().and_then(color_of);
             let count =
                 dr_shell::strings::tf(cx, keys::v3_timeline::MEMBERS, &[("count", &lane.members)]);
-            let mark = if lane.act_track {
-                sand::Kind::DriftGroup
-            } else {
-                sand::Kind::Storyline
-            };
+            let mark = self
+                .book
+                .v3()
+                .and_then(|b| b.appearance(&lane.id))
+                .map_or(sand::Kind::Storyline, |a| a.sand);
             // `W9Bottom` draws the column as the lane's mark and name only
-            // (the count only once filled); the lane's buttons come over
-            // the name's end under the hand.
+            // (the count only once filled); what can be done to the lane is
+            // on its hover card, beside the name (2026-12-03).
             let lane_words: u64 = self
                 .book
                 .v3()
@@ -676,19 +621,24 @@ impl Timeline {
                 move |this, e, _, cx| this.open(&id, e, cx)
             }));
             let weak_lane = cx.weak_entity();
-            let card_lane_id = id.clone();
-            let card_lane_title = lane.title.clone();
-            let card_lane_count = count.clone();
+            let card = LaneCard {
+                id: id.clone(),
+                title: SharedString::from(lane.title.clone()),
+                can_up: i > 0,
+                can_down: i + 1 < lanes.len(),
+                scope: scope.clone(),
+            };
+            let card_count = count.clone();
             let lane_cell_hover = HoverCard::new(
                 SharedString::from(format!("v3-lane-hc-{id}")),
                 lane_cell,
                 move |_, cx| {
                     let mut body = CardBody::new(
-                        SharedString::from(format!("v3-lane-hc-body-{card_lane_id}")),
-                        card_lane_title.clone(),
+                        SharedString::from(format!("v3-lane-hc-body-{}", card.id)),
+                        card.title.clone(),
                     )
                     .mark(mark, color)
-                    .meta(card_lane_count.clone());
+                    .meta(card_count.clone());
                     if lane_words > 0 {
                         body = body.count(dr_shell::strings::tf(
                             cx,
@@ -696,170 +646,84 @@ impl Timeline {
                             &[("count", &lane_words)],
                         ));
                     }
-                    let open_weak = weak_lane.clone();
-                    let open_id = card_lane_id.clone();
-                    let book_weak = weak_lane.clone();
-                    let book_id = card_lane_id.clone();
-                    body.section(vec![
-                        CardAction::new(
-                            SharedString::from(format!("v3-lane-hc-open-{card_lane_id}")),
-                            Icon::ArrowIn,
-                            t(cx, keys::v3_shell::OPEN),
-                        )
-                        .on_click(move |e, _, cx| {
-                            let _ = open_weak.update(cx, |this, cx| this.open(&open_id, e, cx));
-                        })
-                        .into_any_element(),
-                        CardAction::new(
-                            SharedString::from(format!("v3-lane-hc-book-{card_lane_id}")),
-                            Icon::OpenBook,
-                            t(cx, keys::v3_shell::BOOK_VIEW),
-                        )
-                        .on_click(move |_, _, cx| {
-                            let _ = book_weak.update(cx, |this, cx| {
-                                this.open_lane_book_view(book_id.clone(), cx)
-                            });
-                        })
-                        .into_any_element(),
-                    ])
-                    .into_any_element()
+                    for section in Self::lane_card_rows(&weak_lane, &card, cx) {
+                        body = body.section(section);
+                    }
+                    body.into_any_element()
                 },
-            );
-            let group: SharedString = format!("v3-lane-row-{id}").into();
+            )
+            .beside();
+            let row_selector = format!("v3-lane-row-{id}");
             let row = div()
-                .id(SharedString::from(format!("v3-lane-row-{id}")))
-                .group(group.clone())
+                .id(SharedString::from(row_selector.clone()))
+                .debug_selector(move || row_selector)
                 .relative()
                 .h(px(lane_h))
                 .flex_none()
                 .flex()
                 .items_center()
                 .child(div().flex_1().min_w_0().child(lane_cell_hover))
-                .child(
-                    div()
-                        .id(SharedString::from(format!("v3-lane-count-{}", lane.id)))
-                        .flex_none()
-                        .text_xs()
-                        .opacity(self.fill_t)
-                        .role(gpui::Role::Label)
-                        .aria_label(count)
-                        .child(lane.members.to_string()),
-                );
-            let mut actions = div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .right_0()
-                .flex()
-                .items_center()
-                .bg(theme.palette.desk.solid())
-                .opacity(0.0)
-                .group_hover(group, |st| st.opacity(1.0));
-            {
-                let id = lane.id.clone();
-                actions = actions.child(
-                    PanelIconButton::new(
-                        SharedString::from(format!("v3-lane-entries-{id}")),
-                        Icon::Plus,
+                .when(self.fill_t > 0.0, |row| {
+                    row.child(
+                        div()
+                            .id(SharedString::from(format!("v3-lane-count-{}", lane.id)))
+                            .flex_none()
+                            // Clear of the track's edge (it stood against it).
+                            .pr_2()
+                            .text_xs()
+                            .opacity(self.fill_t)
+                            .role(gpui::Role::Label)
+                            .aria_label(count)
+                            .child(lane.members.to_string()),
                     )
-                    .label(t(cx, keys::v3_timeline::NEW_ENTRY_IN_LANE))
-                    .on_click(cx.listener(
-                        move |this, e: &ClickEvent, _, cx| {
-                            this.popup =
-                                Some(Popup::new(MenuOf::Entries(id.clone()), e.position()));
-                            cx.notify();
-                        },
-                    )),
-                );
-            }
-            let can_up = i > 0 && lanes[i - 1].act_track == lane.act_track;
-            let can_down = i + 1 < lanes.len() && lanes[i + 1].act_track == lane.act_track;
-            if can_up {
-                let id = lane.id.clone();
-                let shown = self.view_scope();
-                actions = actions.child(
-                    PanelIconButton::new(
-                        SharedString::from(format!("v3-lane-up-{id}")),
-                        Icon::ChevronUp,
-                    )
-                    .label(t(cx, keys::v3_timeline::MOVE_UP))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(shown) = &shown {
-                            this.edit_view_at(
-                                shown.clone(),
-                                write::ViewEdit::Reorder(id.clone(), -1),
-                                cx,
-                            );
-                        }
-                    })),
-                );
-            }
-            if can_down {
-                let id = lane.id.clone();
-                let shown = self.view_scope();
-                actions = actions.child(
-                    PanelIconButton::new(
-                        SharedString::from(format!("v3-lane-down-{id}")),
-                        Icon::ChevronDown,
-                    )
-                    .label(t(cx, keys::v3_timeline::MOVE_DOWN))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(shown) = &shown {
-                            this.edit_view_at(
-                                shown.clone(),
-                                write::ViewEdit::Reorder(id.clone(), 1),
-                                cx,
-                            );
-                        }
-                    })),
-                );
-            }
-            let id = lane.id.clone();
-            let actions_id = format!("v3-lane-actions-{id}");
-            actions = actions.child(
-                div()
-                    .debug_selector({
-                        let actions_id = actions_id.clone();
-                        move || actions_id.clone()
-                    })
-                    .child(
-                        PanelIconButton::new(SharedString::from(actions_id), Icon::More)
-                            .label(t(cx, keys::v3_timeline::LANE_ACTIONS))
-                            .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                                this.popup =
-                                    Some(Popup::new(MenuOf::LaneActions(id.clone()), e.position()));
-                                cx.notify();
-                            })),
-                    ),
-            );
-            let id = lane.id.clone();
-            let shown = self.view_scope();
-            actions = actions.child(
-                PanelIconButton::new(
-                    SharedString::from(format!("v3-lane-remove-{id}")),
-                    Icon::Minus,
-                )
-                .label(t(cx, keys::v3_timeline::REMOVE_LANE))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(shown) = &shown {
-                        this.edit_view_at(
-                            shown.clone(),
-                            write::ViewEdit::RemoveLane(id.clone()),
-                            cx,
-                        );
-                    }
-                })),
-            );
-            rail_rows = rail_rows.child(row.child(actions));
+                });
+            rail_rows = rail_rows.child(row);
         }
-        rail.child(rail_rows).into_any_element()
+        // The plus heads the room under the last lane, as tall as what the
+        // tracks leave there.
+        rail_rows = rail_rows.child(
+            self.plus_row(cx)
+                .h_auto()
+                .flex_1()
+                .min_h(px(lane_h.max(model::PLUS_ROW)))
+                .items_start()
+                .pt(px(2.0)),
+        );
+        // Its right edge widens and narrows it, as the side columns' inner
+        // edges do (2026-12-06, the author: 「底栏lane开头的lane Label应该也
+        // 允许左右调宽度。」).
+        let edge = div()
+            .id("v3-lane-rail-edge")
+            .debug_selector(|| "v3-lane-rail-edge".into())
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right(px(-3.0))
+            .w(px(6.0))
+            .cursor_col_resize()
+            .role(gpui::Role::Slider)
+            .aria_label(t(cx, keys::v3_timeline::LANE_NAMES))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, e: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.start_rail_resize(e.position.x, cx);
+                }),
+            );
+        rail.relative()
+            .child(rail_rows)
+            .child(edge)
+            .into_any_element()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn tracks(
         &self,
         view: &TimelineView,
         lanes: &[model::Lane],
         lane_h: f32,
+        ruler_h: f32,
+        pin_rows: &std::collections::BTreeMap<String, usize>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -867,12 +731,18 @@ impl Timeline {
         let palette = theme.palette;
         let (min, max) = model::extent(view);
         let unit = self.scale().unit();
-        let width = ((max - min) as f32 * unit).clamp(800., 10_000_000.);
         let left = -f32::from(self.scroll.offset().x);
         let visible = self.bounds.get().map_or(1200., |b| f32::from(b.size.width));
+        // The paper reaches past the panel's right edge however wide it is
+        // dragged, and a screen past the last card (2026-12-03).
+        let width = model::paper_width(
+            (max - min) as f32 * unit,
+            (visible - self.rail_width()).max(0.0),
+        );
         let mut ruler = div()
             .id("v3-time-ruler")
-            .h(px(model::RULER))
+            .debug_selector(|| "v3-time-ruler".into())
+            .h(px(ruler_h))
             .flex_none()
             .relative()
             .role(gpui::Role::Group)
@@ -884,6 +754,18 @@ impl Timeline {
                     this.new_pin(at, w, cx);
                 }
             }))
+            // Press and pull sideways on the ruler: a 标尺钉 over that
+            // stretch of the scale (2026-12-04 作者定：幕变成标尺钉).
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, e: &MouseDownEvent, _, cx| {
+                    if e.click_count == 1
+                        && let Some(at) = this.order_at(e.position.x)
+                    {
+                        this.start_pin_draw(at, cx);
+                    }
+                }),
+            )
             .on_drop::<PinDrag>(cx.listener(|this, drag: &PinDrag, w, cx| {
                 this.pin_drag_x = None;
                 if drag.book == this.book.id
@@ -893,6 +775,48 @@ impl Timeline {
                     this.edit_pin(drag.pin.clone(), PinEdit::At(at), cx);
                 }
             }));
+        // The ruler reads as one (2026-12-06, the author: 「底栏现在刻度尺根本
+        // 看不出在那里。没有任何特殊样式。就像背景一样。」): its axis runs
+        // along its foot the whole length of the scale, and a tick stands on
+        // it at every `格`, where a number stood until 2026-11-26; pinched in
+        // so far that ticks would crowd, on every other one and so on. The
+        // ink is the tree guides' (no new colour, no shadow); the ruler
+        // stays on the desk, the lanes on their paper under it.
+        let axis_ink = palette.ink(3).alpha(RULER_INK);
+        ruler = ruler.child(
+            div()
+                .debug_selector(|| "v3-ruler-axis".into())
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .h(px(RULER_AXIS))
+                .bg(axis_ink),
+        );
+        let every = model::TICK
+            * f64::from(
+                (RULER_TICK_GAP / (unit * model::TICK as f32))
+                    .ceil()
+                    .max(1.0),
+            );
+        let first = ((min + f64::from(left / unit)) / every).floor() * every;
+        for step in 0..(f64::from(visible / unit) / every).ceil() as usize + 2 {
+            let tick = first + step as f64 * every;
+            let x = (tick - min) as f32 * unit;
+            if x < 0.0 || x > width {
+                continue;
+            }
+            ruler = ruler.child(
+                div()
+                    .debug_selector(move || format!("v3-ruler-tick-{tick}"))
+                    .absolute()
+                    .left(px(x))
+                    .bottom_0()
+                    .w(px(RULER_AXIS))
+                    .h(px(RULER_TICK))
+                    .bg(axis_ink),
+            );
+        }
         if let Some(guide_x) = self.pin_drag_x {
             ruler = ruler.child(
                 div()
@@ -901,6 +825,20 @@ impl Timeline {
                     .top_0()
                     .bottom_0()
                     .w(px(1.5))
+                    .bg(palette.accent.solid()),
+            );
+        }
+        if let Some(draw) = self.pin_draw.as_ref().filter(|d| d.view == view.id) {
+            let (from, span) = draw.stretch();
+            let x = (from - min) as f32 * unit;
+            ruler = ruler.child(
+                div()
+                    .debug_selector(|| "v3-pin-draw".into())
+                    .absolute()
+                    .left(px(x))
+                    .top(px(PIN_LINE_TOP))
+                    .w(px((span as f32 * unit).max(1.5)))
+                    .h(px(PIN_LINE))
                     .bg(palette.accent.solid()),
             );
         }
@@ -922,7 +860,14 @@ impl Timeline {
             .map(|e| e.id.clone());
         let mut rendered_pin_editor = false;
         for pin in &view.pins {
-            let x = (pin.at - min) as f32 * unit;
+            let stretch = self.shown_stretch(pin);
+            let (pin_at, pin_span) = match stretch {
+                Some((at, span)) => (at, Some(span)),
+                None => (pin.at, None),
+            };
+            let row = pin_rows.get(&pin.id).copied().unwrap_or(0);
+            let row_top = model::PIN_ROW * row as f32;
+            let x = (pin_at - min) as f32 * unit;
             if editing_pin_id.as_deref() == Some(pin.id.as_str())
                 && let Some(edit) = &self.editing
             {
@@ -933,7 +878,7 @@ impl Timeline {
                         .id("v3-timeline-editor")
                         .absolute()
                         .left(px(editor_x))
-                        .top(px(4.0))
+                        .top(px(4.0 + row_top))
                         .w(px(180.0))
                         .role(gpui::Role::Group)
                         .aria_label(edit.field.read(cx).text())
@@ -945,10 +890,14 @@ impl Timeline {
             if x < left - 200. || x > left + visible {
                 continue;
             }
-            let room = pin_starts
-                .iter()
-                .find(|at| **at > pin.at)
-                .map(|next| ((next - pin.at) as f32 * unit - PIN_LABEL_GAP).max(PIN_LABEL_MIN));
+            // A stretch has its own room: its label is cut where it ends.
+            let room = match pin_span {
+                Some(span) => Some((span as f32 * unit).max(PIN_LABEL_MIN)),
+                None => pin_starts
+                    .iter()
+                    .find(|at| **at > pin_at)
+                    .map(|next| ((next - pin_at) as f32 * unit - PIN_LABEL_GAP).max(PIN_LABEL_MIN)),
+            };
             let id = pin.id.clone();
             let bound_entry = pin.entry.clone();
             let bound_title = bound_entry
@@ -1007,6 +956,7 @@ impl Timeline {
                     drag.grab.set(f32::from(offset.x));
                     cx.new(|_| Ghost {
                         title: drag.title.clone(),
+                        hide_over: None,
                     })
                 });
             let pin_hover = HoverCard::new(
@@ -1070,7 +1020,61 @@ impl Timeline {
                         .into_any_element()
                 },
             );
-            ruler = ruler.child(div().absolute().left(px(x)).top(px(10.0)).child(pin_hover));
+            // A stretch 标尺钉 is a line along the scale under its label,
+            // with an end to take on each side (2026-12-04 作者定：幕变成
+            // 标尺钉).
+            if let Some(span) = pin_span {
+                let line_selector = format!("v3-pin-line-{id}");
+                let w = (span as f32 * unit).max(1.5);
+                let mut line = div()
+                    .id(SharedString::from(line_selector.clone()))
+                    .debug_selector(move || line_selector)
+                    .absolute()
+                    .left(px(x))
+                    .top(px(row_top + PIN_LINE_TOP))
+                    .w(px(w))
+                    .h(px(PIN_LINE))
+                    .bg(pin_color.solid())
+                    .role(gpui::Role::Group)
+                    .aria_label(pin.label.clone());
+                for end in [PinEnd::Start, PinEnd::End] {
+                    let taken = pin.clone();
+                    let handle_selector = format!(
+                        "v3-pin-end-{}-{id}",
+                        if end == PinEnd::Start { "start" } else { "end" }
+                    );
+                    line = line.child(
+                        div()
+                            .id(SharedString::from(handle_selector.clone()))
+                            .debug_selector(move || handle_selector)
+                            .absolute()
+                            .when(end == PinEnd::Start, |el| el.left(px(-3.0)))
+                            .when(end == PinEnd::End, |el| el.right(px(-3.0)))
+                            .top(px(-PIN_LINE_TOP))
+                            .h(px(PIN_LINE_TOP * 2.0 + PIN_LINE))
+                            .w(px(6.0))
+                            .cursor_col_resize()
+                            .role(gpui::Role::Slider)
+                            .aria_label(t(cx, keys::v3_timeline::RESIZE))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    this.start_pin_resize(&taken, end, cx);
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            ),
+                    );
+                }
+                ruler = ruler.child(line);
+            }
+            ruler = ruler.child(
+                div()
+                    .absolute()
+                    .left(px(x))
+                    .top(px(10.0 + row_top))
+                    .child(pin_hover),
+            );
         }
         // Fallback if editing a brand-new pin not yet in the snapshot.
         if !rendered_pin_editor
@@ -1097,37 +1101,10 @@ impl Timeline {
             .id("v3-timeline-vscroll")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
+            .overflow_y_hidden()
             .track_scroll(&self.v_scroll)
             .flex()
             .flex_col();
-        if lanes.is_empty() {
-            let page = self.page_host();
-            let existing_lanes: std::collections::BTreeSet<String> =
-                view.lanes.iter().map(|l| l.entry.clone()).collect();
-            tracks_col = tracks_col.child(
-                div()
-                    .id("v3-empty-lanes-drop")
-                    .debug_selector(|| "v3-empty-lanes-drop".into())
-                    .flex_1()
-                    .min_h(px(lane_h))
-                    .can_drop(move |value, _, _| {
-                        value.downcast_ref::<EntryDrag>().is_some_and(|drag| {
-                            page.as_ref().is_some_and(|page| {
-                                drag.matches(page)
-                                    && !existing_lanes.contains(&drag.entry)
-                                    && page
-                                        .book
-                                        .v3()
-                                        .is_some_and(|b| b.accepts_members(&drag.entry))
-                            })
-                        })
-                    })
-                    .on_drop::<EntryDrag>(
-                        cx.listener(|this, drag, _, cx| this.dropped_lane(drag, cx)),
-                    ),
-            );
-        }
         self.lane_rows.borrow_mut().clear();
         let active_entry = self.active_entry_id(cx);
         for lane in lanes {
@@ -1190,15 +1167,11 @@ impl Timeline {
                     &[("name", &lane.title)],
                 ))
                 .can_drop(move |value, _, _| {
+                    // Hanging the first card on a lane turns its 「收别处的
+                    // 条目」 on in the same step (2026-12-04 作者定).
                     value.downcast_ref::<EntryDrag>().is_some_and(|drag| {
-                        page.as_ref().is_some_and(|page| {
-                            drag.matches(page)
-                                && drag.entry != can_drop_lane
-                                && page
-                                    .book
-                                    .v3()
-                                    .is_some_and(|b| b.accepts_members(&can_drop_lane))
-                        })
+                        page.as_ref()
+                            .is_some_and(|page| drag.matches(page) && drag.entry != can_drop_lane)
                     })
                 })
                 .on_drop::<EntryDrag>(cx.listener(move |this, drag, w, cx| {
@@ -1215,32 +1188,35 @@ impl Timeline {
                         .bg(palette.accent.alpha(0.7)),
                 );
             }
+            // A pin's line crosses every lane; a stretch 标尺钉 draws one
+            // at each of its ends (2026-12-04 作者定：幕变成标尺钉).
             for pin in &view.pins {
-                let x = (pin.at - min) as f32 * unit;
-                if x >= left && x <= left + visible {
-                    row = row.child(
-                        div()
-                            .absolute()
-                            .left(px(x))
-                            .top_0()
-                            .bottom_0()
-                            .w(px(1.))
-                            .bg(pin
-                                .color
-                                .as_deref()
-                                .and_then(color_of)
-                                .unwrap_or(palette.rule)
-                                .alpha(0.6)),
-                    );
+                let (pin_at, pin_span) = match self.shown_stretch(pin) {
+                    Some((at, span)) => (at, Some(span)),
+                    None => (pin.at, None),
+                };
+                let color = pin
+                    .color
+                    .as_deref()
+                    .and_then(color_of)
+                    .unwrap_or(palette.rule);
+                for at in std::iter::once(pin_at).chain(pin_span.map(|span| pin_at + span)) {
+                    let x = (at - min) as f32 * unit;
+                    if x >= left && x <= left + visible {
+                        row = row.child(
+                            div()
+                                .absolute()
+                                .left(px(x))
+                                .top_0()
+                                .bottom_0()
+                                .w(px(1.))
+                                .bg(color.alpha(0.6)),
+                        );
+                    }
                 }
             }
             for clip in &lane.clips {
-                let short_segment = lane.act_track && clip.span.is_none();
-                let effective_span = clip.span.unwrap_or(if lane.act_track {
-                    model::SHORT_ACT_SPAN
-                } else {
-                    model::DEFAULT_SPAN
-                });
+                let effective_span = clip.span.unwrap_or(model::DEFAULT_SPAN);
                 let x = (clip.at - min) as f32 * unit;
                 let span_w = effective_span as f32 * unit;
                 if x + span_w.max(NARROW_CARD) < left || x > left + visible {
@@ -1254,9 +1230,7 @@ impl Timeline {
                     .unwrap_or_default();
                 // However far the scale is pinched in, a card keeps the
                 // title's first whole character (`kernel-v5.md` §17).
-                let w = if short_segment {
-                    span_w.clamp(14., 24.)
-                } else if span_w >= NARROW_CARD {
+                let w = if span_w >= NARROW_CARD {
                     span_w
                 } else {
                     span_w.max(model::card_min_width(
@@ -1299,10 +1273,9 @@ impl Timeline {
                 // Wait for the committed placement before editing it again.
                 let can_edit_placement = !self.pending.contains_key(&id)
                     && self.book.v3().is_some_and(|b| {
-                        b.accepts_members(&lane.id)
-                            && b.memberships
-                                .iter()
-                                .any(|m| m.host == lane.id && m.member == id)
+                        b.memberships
+                            .iter()
+                            .any(|m| m.host == lane.id && m.member == id)
                     });
                 let drag = self.page_host().filter(|_| can_edit_placement).map(|page| {
                     let mut drag = EntryDrag::new(page, id.clone(), title.clone())
@@ -1310,45 +1283,31 @@ impl Timeline {
                     drag.span = clip.span;
                     drag
                 });
-                let resize = Resizing {
+                // Either edge of a card makes it longer or shorter, the
+                // other edge staying put (2026-12-06, the author: 「底栏里面
+                // 的node左侧不能resize了，补回去。」).
+                let resize = |side: PinEnd| Resizing {
                     book: self.book.id.clone(),
                     guard: self.book.v3().unwrap().guard(),
                     entry: id.clone(),
+                    side,
                     at: clip.at,
                     view: view.id.clone(),
                     end: clip.at + effective_span,
                 };
-                let entry = id.clone();
-                let lane_id = lane.id.clone();
-                let show_more = w > 48. && can_edit_placement;
-                let more = PanelIconButton::new(
-                    SharedString::from(format!("v3-clip-menu-{}-{id}", lane.id)),
-                    Icon::More,
-                )
-                .label(t(cx, keys::v3_timeline::PLACEMENT_ACTIONS))
-                .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                    cx.stop_propagation();
-                    this.popup = Some(Popup::new(
-                        MenuOf::Clip {
-                            entry: entry.clone(),
-                            lane: lane_id.clone(),
-                        },
-                        e.position(),
-                    ));
-                    cx.notify();
-                }));
+                let resizes = [resize(PinEnd::Start), resize(PinEnd::End)];
                 let drop_lane = lane.id.clone();
                 let can_drop_clip_lane = lane.id.clone();
                 let page = self.page_host();
                 let clip_selector = format!("v3-clip-{}-{id}", lane.id);
-                let narrow_card = short_segment || w < NARROW_CARD;
+                let narrow_card = w < NARROW_CARD;
                 let pad_x = if narrow_card { NARROW_PAD } else { 8.0 };
                 let title_font_px = if narrow_card {
                     narrow_font(&theme)
                 } else {
                     theme.scale.secondary
                 };
-                let avail_title_w = (w - pad_x * 2.0 - if show_more { 20.0 } else { 0.0 }).max(0.0);
+                let avail_title_w = (w - pad_x * 2.0).max(0.0);
                 let shown_title = model::slice_whole_chars(
                     &title,
                     avail_title_w,
@@ -1361,6 +1320,7 @@ impl Timeline {
                 let spring_entry = id.clone();
                 let spring_title = SharedString::from(title.clone());
                 let spring_h = (lane_h - 6.0).max(16.0);
+                let ghost_over = self.bounds.clone();
                 let clip_body = glass::glass_box(
                     SharedString::from(clip_selector.clone()),
                     Kind::Rest,
@@ -1409,9 +1369,10 @@ impl Timeline {
                             .min_w_0()
                             .overflow_hidden()
                             .line_clamp(2)
+                            .text_ellipsis()
                             .type_px(theme.scale.caption, theme.scale.line_caption)
                             .text_color(palette.ink(3).solid())
-                            .child(sum),
+                            .child(dr_ui::text::wrapped(sum)),
                     )
                 })
                 .on_click(cx.listener({
@@ -1424,12 +1385,7 @@ impl Timeline {
                 .can_drop(move |value, _, _| {
                     value.downcast_ref::<EntryDrag>().is_some_and(|drag| {
                         page.as_ref().is_some_and(|page| {
-                            drag.matches(page)
-                                && drag.entry != can_drop_clip_lane
-                                && page
-                                    .book
-                                    .v3()
-                                    .is_some_and(|b| b.accepts_members(&can_drop_clip_lane))
+                            drag.matches(page) && drag.entry != can_drop_clip_lane
                         })
                     })
                 })
@@ -1456,61 +1412,78 @@ impl Timeline {
                         });
                         cx.new(|_| Ghost {
                             title: drag.title.clone(),
+                            hide_over: Some(ghost_over.clone()),
                         })
                     })
                 });
-                let resize_selector = format!("v3-resize-{}-{}", lane.id, clip.entry);
-                let resize_focus = window
-                    .use_keyed_state(
-                        SharedString::from(format!("v3-resize-focus-{}-{}", lane.id, clip.entry)),
-                        cx,
-                        |_, cx| cx.focus_handle(),
-                    )
-                    .read(cx)
-                    .clone();
-                let nudge_entry = id.clone();
-                let nudge_at = clip.at;
-                let nudge_cur_span = effective_span;
-                let handle = div()
-                    .id(SharedString::from(resize_selector.clone()))
-                    .debug_selector(move || resize_selector.clone())
-                    .track_focus(&resize_focus)
-                    .tab_index(0)
-                    .absolute()
-                    .right_0()
-                    .top_0()
-                    .bottom_0()
-                    .w(px(6.))
-                    .cursor_col_resize()
-                    .role(gpui::Role::Slider)
-                    .aria_label(t(cx, keys::v3_timeline::RESIZE))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            this.resize = Some(resize.clone());
-                            cx.stop_propagation();
-                            cx.notify();
-                        }),
-                    )
-                    .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
-                        let step = if e.keystroke.modifiers.shift {
-                            2.0
-                        } else {
-                            0.5
-                        };
-                        let delta = match e.keystroke.key.as_str() {
-                            "left" => -step,
-                            "right" => step,
-                            _ => return,
-                        };
-                        cx.stop_propagation();
-                        this.nudge_span(
-                            nudge_entry.clone(),
-                            nudge_at,
-                            (nudge_cur_span + delta).max(0.25),
-                            cx,
-                        );
-                    }));
+                // The right edge keeps the selector it always had; the
+                // left one is `v3-resize-start-…`.
+                let handles: Vec<AnyElement> = resizes
+                    .into_iter()
+                    .map(|resize| {
+                        let side = resize.side;
+                        let which = if side == PinEnd::Start { "start-" } else { "" };
+                        let resize_selector =
+                            format!("v3-resize-{which}{}-{}", lane.id, clip.entry);
+                        let resize_focus = window
+                            .use_keyed_state(
+                                SharedString::from(format!(
+                                    "v3-resize-focus-{which}{}-{}",
+                                    lane.id, clip.entry
+                                )),
+                                cx,
+                                |_, cx| cx.focus_handle(),
+                            )
+                            .read(cx)
+                            .clone();
+                        let nudge_entry = id.clone();
+                        let (nudge_at, nudge_end) = (clip.at, clip.at + effective_span);
+                        div()
+                            .id(SharedString::from(resize_selector.clone()))
+                            .debug_selector(move || resize_selector.clone())
+                            .track_focus(&resize_focus)
+                            .tab_index(0)
+                            .absolute()
+                            .when(side == PinEnd::Start, |el| el.left_0())
+                            .when(side == PinEnd::End, |el| el.right_0())
+                            .top_0()
+                            .bottom_0()
+                            .w(px(6.))
+                            .cursor_col_resize()
+                            .role(gpui::Role::Slider)
+                            .aria_label(t(cx, keys::v3_timeline::RESIZE))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    this.resize = Some(resize.clone());
+                                    cx.stop_propagation();
+                                    cx.notify();
+                                }),
+                            )
+                            .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
+                                let step = if e.keystroke.modifiers.shift {
+                                    2.0
+                                } else {
+                                    0.5
+                                };
+                                let delta = match e.keystroke.key.as_str() {
+                                    "left" => -step,
+                                    "right" => step,
+                                    _ => return,
+                                };
+                                cx.stop_propagation();
+                                // The arrows move the edge they are on.
+                                let (at, end) = match side {
+                                    PinEnd::Start => {
+                                        ((nudge_at + delta).min(nudge_end - MIN_SPAN), nudge_end)
+                                    }
+                                    PinEnd::End => (nudge_at, nudge_end + delta),
+                                };
+                                this.nudge_span(nudge_entry.clone(), at, end - at, cx);
+                            }))
+                            .into_any_element()
+                    })
+                    .collect();
                 let weak_clip = cx.weak_entity();
                 let hc_entry = id.clone();
                 let hc_lane = lane.id.clone();
@@ -1596,38 +1569,58 @@ impl Timeline {
                     .role(gpui::Role::Group)
                     .aria_label(title)
                     .child(div().relative().size_full().child(clip_hover));
-                if show_more {
-                    slab = slab.child(
-                        div()
-                            .absolute()
-                            .right(px(6.))
-                            .top_0()
-                            .bottom_0()
-                            .flex()
-                            .items_center()
-                            .child(more),
-                    );
+                if can_edit_placement {
+                    slab = slab.children(handles);
                 }
-                row = row.child(slab.children(can_edit_placement.then_some(handle)));
+                row = row.child(slab);
             }
             tracks_col = tracks_col.child(row);
         }
+        // The room under the last lane, where the name column's plus
+        // stands: nothing is dropped there any more (2026-12-04 作者定：
+        // a lane joins the view by moving into the bound level).
+        tracks_col = tracks_col.child(
+            div()
+                .id("v3-empty-lanes-drop")
+                .debug_selector(|| "v3-empty-lanes-drop".into())
+                .flex_1()
+                .min_h(px(lane_h.max(model::PLUS_ROW))),
+        );
         div()
             .id("v3-timeline-scroll")
             .flex_1()
             .min_w_0()
             .h_full()
-            .overflow_x_scroll()
+            .overflow_x_hidden()
             .track_scroll(&self.scroll)
             .child(content.child(tracks_col))
-            .on_scroll(cx.listener(|this, e, w, cx| this.wheel(e, w, cx)))
             .on_pinch(cx.listener(|this, e, w, cx| this.pinch(e, w, cx)))
             .into_any_element()
     }
 }
 
+/// What a lane's hover card needs, built while the column is drawn.
+struct LaneCard {
+    id: String,
+    title: SharedString,
+    can_up: bool,
+    can_down: bool,
+    scope: Option<write::ViewScope>,
+}
+
+/// The ruler's axis along its foot and its ticks (2026-12-06): how thick,
+/// how tall a tick stands, how close two ticks may come before every other
+/// one is left out, and how strong their ink is.
+const RULER_AXIS: f32 = 1.0;
+const RULER_TICK: f32 = 6.0;
+const RULER_TICK_GAP: f32 = 8.0;
+const RULER_INK: f32 = 0.8;
 /// Air between the end of a pin's label and the next pin.
 const PIN_LABEL_GAP: f32 = 2.0;
+/// How thick the line of a stretch 标尺钉 is drawn, and how far under the
+/// top of its row it sits.
+const PIN_LINE: f32 = 1.5;
+const PIN_LINE_TOP: f32 = 6.0;
 /// A pin's label is never cut narrower than its own padding, so there is
 /// always something to press where the pin stands.
 const PIN_LABEL_MIN: f32 = 16.0;
@@ -1667,6 +1660,7 @@ impl Render for Timeline {
                 let ly = drag.spring.y - f32::from(b.origin.y);
                 let color = drag.color;
                 div()
+                    .debug_selector(|| "v3-drag-slab".into())
                     .absolute()
                     .left(px(lx))
                     .top(px(ly))
@@ -1690,18 +1684,32 @@ impl Render for Timeline {
         };
         if let Some(view) = self.view() {
             let lane_h = self.scale().band.round();
+            // Pins over one another stack, and the ruler grows a row
+            // taller for each (2026-12-04 作者定：幕变成标尺钉).
+            let pin_rows = model::pin_rows(&view.pins);
+            let ruler_h = model::ruler_height(
+                pin_rows
+                    .values()
+                    .copied()
+                    .max()
+                    .map_or(1, |deepest| deepest + 1),
+            );
             panel = panel.child(
                 div()
                     .relative()
                     .flex_1()
                     .min_h_0()
                     .flex()
+                    // One wheel for the whole body, one way a gesture
+                    // (`Timeline::wheel`): the three scroll boxes in it
+                    // clip but do not take the wheel themselves.
+                    .on_scroll(cx.listener(|this, e, w, cx| this.wheel(e, w, cx)))
                     .on_drag_move::<EntryDrag>(cx.listener(Self::clip_drag_moved))
                     .on_drag_move::<PinDrag>(cx.listener(|this, e, _, cx| {
                         this.pin_drag_moved(e, cx);
                     }))
-                    .child(self.rails(&lanes, lane_h, window, cx))
-                    .child(self.tracks(view, &lanes, lane_h, window, cx))
+                    .child(self.rails(&lanes, lane_h, ruler_h, window, cx))
+                    .child(self.tracks(view, &lanes, lane_h, ruler_h, &pin_rows, window, cx))
                     .children(spring_overlay)
                     .child(
                         canvas(
@@ -1713,14 +1721,42 @@ impl Render for Timeline {
                                         if phase == DispatchPhase::Capture {
                                             moved
                                                 .update(cx, |this, cx| {
-                                                    if this.resize.is_some() {
-                                                        if event.pressed_button
-                                                            == Some(MouseButton::Left)
-                                                        {
+                                                    let held = event.pressed_button
+                                                        == Some(MouseButton::Left);
+                                                    if this.rail_resize.is_some() {
+                                                        if held {
+                                                            this.rail_resize_moved(
+                                                                event.position.x,
+                                                                cx,
+                                                            );
+                                                            cx.stop_propagation();
+                                                        } else {
+                                                            this.rail_resize_ended(cx);
+                                                        }
+                                                    } else if this.resize.is_some() {
+                                                        if held {
                                                             this.resize_moved(event.position, cx);
                                                             cx.stop_propagation();
                                                         } else {
                                                             this.resize = None;
+                                                            cx.notify();
+                                                        }
+                                                    } else if this.pin_resize.is_some() {
+                                                        if held {
+                                                            this.pin_resize_moved(
+                                                                event.position,
+                                                                cx,
+                                                            );
+                                                            cx.stop_propagation();
+                                                        } else {
+                                                            this.pin_resize = None;
+                                                            cx.notify();
+                                                        }
+                                                    } else if this.pin_draw.is_some() {
+                                                        if held {
+                                                            this.pin_draw_moved(event.position, cx);
+                                                        } else {
+                                                            this.pin_draw = None;
                                                             cx.notify();
                                                         }
                                                     }
@@ -1730,15 +1766,23 @@ impl Render for Timeline {
                                     },
                                 );
                                 let ended = mouse.clone();
-                                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                                window.on_mouse_event(move |event: &MouseUpEvent, phase, w, cx| {
                                     if phase == DispatchPhase::Capture
                                         && event.button == MouseButton::Left
                                     {
                                         ended
                                             .update(cx, |this, cx| {
-                                                if this.resize.is_some() {
+                                                if this.rail_resize.is_some() {
+                                                    this.rail_resize_ended(cx);
+                                                    cx.stop_propagation();
+                                                } else if this.resize.is_some() {
                                                     this.resize_ended(event.position, cx);
                                                     cx.stop_propagation();
+                                                } else if this.pin_resize.is_some() {
+                                                    this.pin_resize_ended(event.position, cx);
+                                                    cx.stop_propagation();
+                                                } else if this.pin_draw.is_some() {
+                                                    this.pin_draw_ended(event.position, w, cx);
                                                 }
                                             })
                                             .ok();
@@ -1776,9 +1820,22 @@ impl Render for Timeline {
 
 struct Ghost {
     title: SharedString,
+    /// The timeline's bounds, for a card dragged out of its lane: over
+    /// them nothing follows the hand, the card's own slab already moves in
+    /// the lanes (2026-12-03: the author asked for that one only); past
+    /// them, on the way to the left column, the ghost shows.
+    hide_over: Option<Rc<Cell<Option<Bounds<Pixels>>>>>,
 }
 impl Render for Ghost {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self
+            .hide_over
+            .as_ref()
+            .and_then(|over| over.get())
+            .is_some_and(|over| over.contains(&window.mouse_position()))
+        {
+            return div().into_any_element();
+        }
         let p = Theme::of(window, cx).palette;
         glass::glass_box(
             "v3-drag-ghost",
@@ -1789,12 +1846,15 @@ impl Render for Ghost {
             window,
             cx,
         )
+        .debug_selector(|| "v3-drag-ghost".into())
         .w(px(90.))
         .h(px(30.))
         .px_2()
         .rounded(px(5.))
         .bg(p.paper.solid())
+        .ui_root()
         .text_color(p.ink(2).solid())
         .child(self.title.clone())
+        .into_any_element()
     }
 }
