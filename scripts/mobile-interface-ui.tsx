@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useReducer, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { setI18nLocale } from '../src/renderer/lib/i18n';
@@ -20,6 +20,8 @@ import { useAuthStore } from '../src/renderer/store/auth';
 import { useProjectStore } from '../src/renderer/store/project-store';
 import { useDataStore } from '../src/renderer/store/data-store';
 import { ChapterEndMenu } from '../src/renderer/components/editor/ChapterEndOrnament';
+import { ImmersiveWritingToggle } from '../src/renderer/components/workspaceChrome/ImmersiveWriting';
+import { createMobileDeskState, mobileDeskReducer } from '../src/renderer/shells/mobile/desk/mobile-desk-controller';
 import { ProjectDashboard } from '../src/renderer/views/ProjectDashboard';
 import { WorkspaceNavigationProvider } from '../src/renderer/features/workspace/navigation/WorkspaceNavigationContext';
 import type { MobilePaper } from '../src/renderer/shells/mobile/workspace/mobile-workspace-session';
@@ -120,23 +122,28 @@ function PaperScrollbarFixture() {
   const scroll = useRef<HTMLDivElement>(null);
   const [finished, setFinished] = useState(false);
   const [reviewStarted, setReviewStarted] = useState(false);
+  const [chapterInserted, setChapterInserted] = useState(false);
+  const [desk, dispatch] = useReducer(mobileDeskReducer, undefined, () => createMobileDeskState());
   const paragraphs = params.has('long') ? 140 : 36;
   return (
-    <div className="m-root" data-stage="paper" data-review-started={reviewStarted}>
+    <div className="m-root" data-stage="paper" data-review-started={reviewStarted}
+      data-chapter-inserted={chapterInserted} data-immersive={desk.immersive || undefined}>
       <div className="m-paper" style={{ bottom: 0 }}>
         <div ref={page} className="m-paper__page">
           <div ref={scroll} className="editor-scroll" style={{ overflowY: 'auto', flex: 1 }}>
-            {Array.from({ length: paragraphs }, (_, index) => (
-              <p key={index}>第 {index + 1} 段 · 用于验证滚动比例的合成文本</p>
-            ))}
-            <ChapterEndMenu
-              compact
-              finished={finished}
-              onInsert={() => {}}
-              onToggleFinished={() => setFinished((value) => !value)}
-              reviewState={reviewStarted ? 'running' : 'idle'}
-              onReview={() => setReviewStarted(true)}
-            />
+            <article className="page">
+              {Array.from({ length: paragraphs }, (_, index) => (
+                <p key={index}>第 {index + 1} 段 · 用于验证滚动比例的合成文本</p>
+              ))}
+              <ChapterEndMenu
+                compact
+                finished={finished}
+                onInsert={() => setChapterInserted(true)}
+                onToggleFinished={() => setFinished((value) => !value)}
+                reviewState={reviewStarted ? 'running' : 'idle'}
+                onReview={() => setReviewStarted(true)}
+              />
+            </article>
           </div>
           <div className="editor__scrollmap">
             <button
@@ -151,7 +158,15 @@ function PaperScrollbarFixture() {
             />
           </div>
         </div>
-        <MobilePaperScrollbar paperRef={page} />
+        {!desk.immersive && <MobilePaperScrollbar paperRef={page} />}
+        {params.has('immersive') && (
+          <>
+            <div className="m-dock" />
+            <div className="m-paper__immersive">
+              <ImmersiveWritingToggle immersive={desk.immersive} onToggle={() => dispatch({ type: 'toggle-immersive' })} />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

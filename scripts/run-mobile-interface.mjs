@@ -449,24 +449,49 @@ try {
   }
 
   await open(360, '?paper-scroll&long', '.page__ornament-trigger', 800);
+  await evaluate("document.querySelector('.editor-scroll').scrollTop = document.querySelector('.editor-scroll').scrollHeight");
+  await settle();
   await tap('.page__ornament-trigger');
   const chapterEndMenu = '.chapter-end-popover';
   await waitFor(chapterEndMenu);
-  const menuFits = await evaluate(`(() => {
+  const menuPosition = await evaluate(`(() => {
     const menu = document.querySelector('${chapterEndMenu}');
     const rect = menu.getBoundingClientRect();
-    return menu.parentElement === document.body && rect.left >= 0 && rect.top >= 0 &&
-      rect.right <= innerWidth && rect.bottom <= innerHeight;
+    const anchor = document.querySelector('.page__ornament-trigger').getBoundingClientRect();
+    return {
+      fits: menu.parentElement === document.body && rect.left >= 0 && rect.top >= 0 &&
+        rect.right <= innerWidth && rect.bottom <= innerHeight,
+      centeredBelow: rect.top >= anchor.bottom && Math.abs(rect.left + rect.width / 2 - anchor.left - anchor.width / 2) < 1,
+      placement: menu.dataset.placement,
+      top: rect.top,
+      height: rect.height,
+      anchorBottom: anchor.bottom,
+    };
   })()`);
-  assert(menuFits);
+  assert(menuPosition.fits && menuPosition.centeredBelow, JSON.stringify(menuPosition));
   await tap(`${chapterEndMenu} [data-action="finish"]`);
   await waitFor('.page__ornament-trigger[data-finished="true"][aria-expanded="false"]');
+  await tap('.page__ornament-trigger');
+  await waitFor(chapterEndMenu);
+  await tap(`${chapterEndMenu} [data-action="insert"]`);
+  await waitFor('.m-root[data-chapter-inserted="true"]');
   await tap('.page__ornament-trigger');
   await waitFor(chapterEndMenu);
   await tap(`${chapterEndMenu} [data-action="review"]`);
   await waitFor('.m-root[data-review-started="true"]');
   samples.push({ screen: 'chapter-end-actions', width: 360, height: 800,
-    menuFits, finishDispatches: true, reviewDispatches: true });
+    menuFits: menuPosition.fits, centeredBelow: menuPosition.centeredBelow,
+    finishDispatches: true, insertDispatches: true, reviewDispatches: true });
+
+  await open(360, '?paper-scroll&long&immersive', '.m-paper__immersive button', 800);
+  const immersiveToggle = '.m-paper__immersive button';
+  await tap(immersiveToggle);
+  await waitFor(`${immersiveToggle}[aria-pressed="true"]`);
+  assert(await evaluate("getComputedStyle(document.querySelector('.m-dock')).visibility === 'hidden'"));
+  await tap(immersiveToggle);
+  await waitFor(`${immersiveToggle}[aria-pressed="false"]`);
+  assert(await evaluate("getComputedStyle(document.querySelector('.m-dock')).visibility === 'visible'"));
+  samples.push({ screen: 'immersive-writing-toggle', width: 360, height: 800, hidesDock: true, restoresDock: true });
 
   assert.deepEqual(errors, []);
   writeFileSync('docs/qa/mobile-interface-browser.json', JSON.stringify({

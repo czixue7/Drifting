@@ -41,7 +41,10 @@ export function StageImmersiveWritingControl() {
   );
 }
 
-function ImmersiveWritingToggle({ immersive }: { immersive: boolean }) {
+export function ImmersiveWritingToggle({ immersive, onToggle }: {
+  immersive: boolean;
+  onToggle?: () => void;
+}) {
   const { t } = useTranslation();
   const accelerator = useShortcutsStore((state) => state.bindings.toggleImmersiveWriting);
   const label = t(immersive ? 'immersiveWriting.leave' : 'immersiveWriting.enter');
@@ -51,8 +54,9 @@ function ImmersiveWritingToggle({ immersive }: { immersive: boolean }) {
       className="workspace-immersive-toggle glass--rest"
       aria-pressed={immersive}
       aria-label={label}
-      title={`${label} · ${formatAccelerator(accelerator)}`}
-      onClick={toggleImmersiveWriting}
+      title={onToggle ? label : `${label} · ${formatAccelerator(accelerator)}`}
+      onPointerDown={onToggle ? (event) => event.preventDefault() : undefined}
+      onClick={onToggle ?? toggleImmersiveWriting}
       icon={<BrushIcon name="incense" />}
     />
   );

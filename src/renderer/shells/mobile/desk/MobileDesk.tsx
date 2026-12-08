@@ -19,6 +19,8 @@ import { GlobalSearchModal } from '../../../components/search/GlobalSearchModal'
 import { setPlotPlannerSlot } from '../../../components/editor/plot-grid/plot-planner-slot';
 import { BottomTimeline } from '../../../components/BottomTimeline/BottomTimeline';
 import { TrailingEditorPaneContext } from '../../../components/editor/editor-corner';
+import { ImmersiveWritingToggle } from '../../../components/workspaceChrome/ImmersiveWriting';
+import { startParagraphFocus } from '../../../features/immersive-writing/paragraph-focus';
 import {
   markProjectHomeArrival,
   readBottomPaneIntent,
@@ -281,6 +283,10 @@ export function MobileDesk({ projectId }: { projectId: string }) {
   }, [desk, papers, projectId]);
 
   const pan = useDeskPan({ deskRef, paperRef, drawer: desk.drawer, writing: desk.writing, dispatch });
+  useEffect(() => {
+    if (desk.immersive && desk.writing) return startParagraphFocus();
+    return undefined;
+  }, [desk.immersive, desk.writing]);
   usePaperScrollMemory(pageRef, activePaper, session.rememberScroll, desk.stage === 'paper');
   const pageKey = desk.stage === 'home' ? 'home' : activePaper?.key ?? 'empty';
   usePageTurn(pageRef, pageKey, leavingPageRef);
@@ -296,9 +302,11 @@ export function MobileDesk({ projectId }: { projectId: string }) {
   const bottomHeight = desk.bottom ? Math.round(viewportHeight * BOTTOM_SHARE[desk.bottom.detent]) : 0;
 
   const showPaper = desk.stage === 'paper' && activePaper;
+  const showImmersiveToggle = showPaper && (desk.immersive || target?.entityType === 'node' || target?.entityType === 'all-chapters');
   const deskStyle = {
     '--m-bottom-h': `${bottomHeight}px`,
     '--m-sliver': `${DESK_SLIVER_PX}px`,
+    '--m-immersive-keyboard-inset': `${writing.keyboardInset}px`,
   } as CSSProperties;
 
   return (
@@ -310,6 +318,7 @@ export function MobileDesk({ projectId }: { projectId: string }) {
         data-drawer={desk.drawer}
         data-panning={pan.panning ? pan.side : undefined}
         data-writing={desk.writing ? 'true' : undefined}
+        data-immersive={desk.immersive ? 'true' : undefined}
         data-bottom={desk.bottom ? desk.bottom.detent : undefined}
         data-stage={desk.stage}
         data-reading={readingAway ? 'away' : undefined}
@@ -342,7 +351,7 @@ export function MobileDesk({ projectId }: { projectId: string }) {
           </div>
         </div>
 
-        <div ref={paperRef} className="m-paper" {...pan.paperHandlers}>
+        <div ref={paperRef} className="m-paper" {...(!desk.immersive && pan.paperHandlers)}>
           <span className="flow-line flow-line--v m-paper__edge m-paper__edge--left" aria-hidden="true" />
           <span className="flow-line flow-line--v m-paper__edge m-paper__edge--right" aria-hidden="true" />
           <div ref={pageRef} className="m-paper__page" data-debug-id="mobile-paper">
@@ -354,7 +363,15 @@ export function MobileDesk({ projectId }: { projectId: string }) {
               )}
             </TrailingEditorPaneContext.Provider>
           </div>
-          {showPaper && !desk.writing && <MobilePaperScrollbar key={activePaper.key} paperRef={pageRef} />}
+          {showPaper && !desk.writing && !desk.immersive && <MobilePaperScrollbar key={activePaper.key} paperRef={pageRef} />}
+          {showImmersiveToggle && (
+            <div className="m-paper__immersive" data-desk-pan="off">
+              <ImmersiveWritingToggle
+                immersive={desk.immersive}
+                onToggle={() => dispatch({ type: 'toggle-immersive' })}
+              />
+            </div>
+          )}
           <MobileDock
             papers={papers.papers}
             activeKey={papers.activeKey}

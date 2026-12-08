@@ -1,7 +1,9 @@
 export type AnchoredPopoverPlacement =
   | 'bottom-start'
+  | 'bottom-center'
   | 'bottom-end'
   | 'top-start'
+  | 'top-center'
   | 'top-end';
 
 interface RectLike {
@@ -49,19 +51,21 @@ export function computeAnchoredPopoverPosition({
   viewportPadding,
 }: ComputeAnchoredPositionOptions): AnchoredPopoverPosition {
   const preferTop = placement.startsWith('top');
-  const alignEnd = placement.endsWith('end');
+  const align = placement.endsWith('center') ? 'center' : placement.endsWith('end') ? 'end' : 'start';
   const spaceAbove = anchor.top - viewportPadding - offset;
   const spaceBelow = viewportHeight - viewportPadding - anchor.bottom - offset;
   const shouldFlip = preferTop
     ? popover.height > spaceAbove && spaceBelow > spaceAbove
     : popover.height > spaceBelow && spaceAbove > spaceBelow;
   const useTop = shouldFlip ? !preferTop : preferTop;
-  const resolvedPlacement = `${useTop ? 'top' : 'bottom'}-${alignEnd ? 'end' : 'start'}` as const;
+  const resolvedPlacement = `${useTop ? 'top' : 'bottom'}-${align}` as const;
 
   const unclampedTop = useTop
     ? anchor.top - offset - popover.height
     : anchor.bottom + offset;
-  const unclampedLeft = alignEnd ? anchor.right - popover.width : anchor.left;
+  const unclampedLeft = align === 'center'
+    ? anchor.left + (anchor.width - popover.width) / 2
+    : align === 'end' ? anchor.right - popover.width : anchor.left;
   const maxTop = Math.max(viewportPadding, viewportHeight - viewportPadding - popover.height);
   const maxLeft = Math.max(viewportPadding, viewportWidth - viewportPadding - popover.width);
 

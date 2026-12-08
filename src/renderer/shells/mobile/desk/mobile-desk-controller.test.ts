@@ -69,6 +69,15 @@ describe('mobile desk controller', () => {
     expect(resolveMobileDeskBack(state, 'visible').layer).toBe('bottom');
   });
 
+  it('exits immersive writing before navigating away from the paper', () => {
+    const state = run(createMobileDeskState(), { type: 'toggle-immersive' });
+    expect(state.immersive).toBe(true);
+    const back = resolveMobileDeskBack(state, 'android-hardware');
+    expect(back.layer).toBe('immersive');
+    expect(back.nextState).toMatchObject({ stage: 'paper', immersive: false });
+    expect(run(state, { type: 'open-drawer', side: 'right' }).immersive).toBe(false);
+  });
+
   it('closes a Super View before the drawer beneath it, and Escape stops at the paper', () => {
     let state = run(createMobileDeskState(), { type: 'open-drawer', side: 'left' });
     state = { ...state, superView: 'graph' };

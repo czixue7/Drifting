@@ -54,4 +54,16 @@ describe('computeAnchoredPopoverPosition', () => {
       }).left,
     ).toBe(412);
   });
+
+  it('keeps a centered popover aligned with its anchor when it flips upward', () => {
+    expect(computeAnchoredPopoverPosition({
+      anchor: { ...anchor, top: 450, bottom: 470 },
+      popover: { width: 160, height: 120 },
+      viewportWidth: 600,
+      viewportHeight: 500,
+      placement: 'bottom-center',
+      offset: 6,
+      viewportPadding: 8,
+    })).toMatchObject({ top: 324, left: 20, resolvedPlacement: 'top-center' });
+  });
 });

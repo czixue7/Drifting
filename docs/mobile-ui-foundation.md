@@ -123,9 +123,11 @@ two rows: back and the view switcher, then the view's own controls.
   from top to bottom. The adjacent marker rail shows comments and other
   document markers directly beside the thumb in a separate tap area. The Chapters and Review drawers
   also provide navigation.
-- **Chapter-end actions.** Tap the three stones below the chapter to mark it
-  finished, return it to draft, or ask the Agent to review it in comments. The
-  chapter review opens in the Agent drawer.
+- **Chapter-end actions.** Tap the three stones to open the menu centred below
+  them. It can mark the chapter finished or return it to draft, insert the next
+  chapter, or dispatch a review in the Agent drawer.
+- **Immersive writing.** The incense button at the lower right hides the dock
+  and editor toolbar. Tap the button again or use Back to leave the mode.
 - **A name is a door** (`desk/MobileProseNameCard.tsx`). Reading, a tap on a
   linked name brings up that element's card with a row that opens it, without
   placing the caret. Writing, a tap on a name places the caret.
