@@ -4,6 +4,7 @@ import loglevel from 'loglevel';
 import { useAgentChatStore } from '../../store/agent-chat-store';
 import { showAgentTaskInRightSidebar } from '../../store/desktop-agent-navigation';
 import type { ChapterEndReviewState } from '../../components/editor/ChapterEndOrnament';
+import { getPlatformRuntime } from '../../platform/runtime';
 
 const log = loglevel.getLogger('chapterAgentReview');
 log.setLevel(loglevel.levels.WARN);
@@ -56,7 +57,7 @@ export function useChapterAgentReview(projectId: string, nodeId: string, chapter
       if (conversationId) {
         reviewConversationByNode.set(nodeId, conversationId);
         // Show the new session where the author can follow it.
-        await showAgentTaskInRightSidebar(conversationId);
+        await showAgentTaskInRightSidebar(conversationId, { force: getPlatformRuntime().isMobileShell });
       } else {
         log.warn('Agent review did not start', nodeId);
       }

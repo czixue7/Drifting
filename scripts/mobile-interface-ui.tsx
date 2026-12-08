@@ -19,6 +19,7 @@ import { useNotificationStore } from '../src/renderer/store/notification-store';
 import { useAuthStore } from '../src/renderer/store/auth';
 import { useProjectStore } from '../src/renderer/store/project-store';
 import { useDataStore } from '../src/renderer/store/data-store';
+import { ChapterEndMenu } from '../src/renderer/components/editor/ChapterEndOrnament';
 import { ProjectDashboard } from '../src/renderer/views/ProjectDashboard';
 import { WorkspaceNavigationProvider } from '../src/renderer/features/workspace/navigation/WorkspaceNavigationContext';
 import type { MobilePaper } from '../src/renderer/shells/mobile/workspace/mobile-workspace-session';
@@ -117,15 +118,25 @@ function ProjectHomeFixture() {
 function PaperScrollbarFixture() {
   const page = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  const [finished, setFinished] = useState(false);
+  const [reviewStarted, setReviewStarted] = useState(false);
   const paragraphs = params.has('long') ? 140 : 36;
   return (
-    <div className="m-root" data-stage="paper">
+    <div className="m-root" data-stage="paper" data-review-started={reviewStarted}>
       <div className="m-paper" style={{ bottom: 0 }}>
         <div ref={page} className="m-paper__page">
           <div ref={scroll} className="editor-scroll" style={{ overflowY: 'auto', flex: 1 }}>
             {Array.from({ length: paragraphs }, (_, index) => (
               <p key={index}>第 {index + 1} 段 · 用于验证滚动比例的合成文本</p>
             ))}
+            <ChapterEndMenu
+              compact
+              finished={finished}
+              onInsert={() => {}}
+              onToggleFinished={() => setFinished((value) => !value)}
+              reviewState={reviewStarted ? 'running' : 'idle'}
+              onReview={() => setReviewStarted(true)}
+            />
           </div>
           <div className="editor__scrollmap">
             <button

@@ -484,7 +484,7 @@
 .m-paper-scrollbar {
   position: absolute;
   top: calc(var(--m-safe-top) + 22px);
-  right: calc(var(--m-scroll-marker-inset) + var(--m-scroll-marker-width) + 2px);
+  right: calc(var(--m-scroll-marker-inset) + var(--m-scroll-marker-width));
   bottom: calc(var(--m-foot) + 22px);
   z-index: 5;
   width: 26px;
@@ -502,7 +502,7 @@
   content: '';
   position: absolute;
   inset-block: 0;
-  right: 4px;
+  right: 0;
   width: 4px;
   border-radius: 999px;
   background: hsl(var(--ink-2) / 0.66);
@@ -540,6 +540,10 @@
   height: 14px;
   margin-top: -7px;
   touch-action: manipulation;
+}
+
+.m-paper .editor__scrollmap-tick::before {
+  left: var(--seal-x, 5px);
 }
 
 /* ── A desk: tab row, band of panels, foot ────────────────────────── */

@@ -1,5 +1,6 @@
 import type { ChapterNode, ChapterWritingStatus } from '../../domain/book-node';
 import { ChapterEndMenu } from '../../components/editor/ChapterEndOrnament';
+import { getPlatformRuntime } from '../../platform/runtime';
 import { useChapterAgentReview } from './chapter-agent-review';
 
 /**
@@ -22,6 +23,7 @@ export function ChapterEndActions({
   const finished = node.writingStatus === 'finished';
   return (
     <ChapterEndMenu
+      compact={getPlatformRuntime().isMobileShell}
       finished={finished}
       onInsert={() => onInsertAfter(node.id)}
       onToggleFinished={() => onSetStatus(node.id, finished ? 'draft' : 'finished')}

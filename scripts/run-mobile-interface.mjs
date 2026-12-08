@@ -419,11 +419,11 @@ try {
         viewport: scroller.clientHeight, content: scroller.scrollHeight,
         track: track.height, thumb: thumb.height, hit: hit.height,
         travel: track.height - thumb.height,
-        markerSeparatelyTappable: marker.width > 0 && marker.left >= hit.right && marker.right <= innerWidth,
+        markerBesideThumb: marker.width > 0 && Math.abs(marker.left - hit.right) < 1 && marker.right <= innerWidth,
       };
     })()`);
     assert(paper.content > paper.viewport && paper.hit >= 44);
-    assert(paper.markerSeparatelyTappable);
+    assert(paper.markerBesideThumb);
     assert(Math.abs(paper.thumb - Math.max(14, paper.track * paper.viewport / paper.content)) <= 1);
     await tap('.editor__scrollmap-tick');
     await waitFor('.m-paper-scrollbar__thumb[aria-valuenow="50"]');
@@ -444,8 +444,29 @@ try {
     assert.equal(position.value, '100');
     samples.push({ screen: 'paper-scrollbar', width: 360, height: 800, long,
       visibleRatio: paper.viewport / paper.content, trackHeight: paper.track,
-      thumbHeight: paper.thumb, touchHeight: paper.hit, dragReachesBottom: true, markerMovesScroll: true });
+      thumbHeight: paper.thumb, touchHeight: paper.hit, dragReachesBottom: true, markerMovesScroll: true,
+      markerBesideThumb: true });
   }
+
+  await open(360, '?paper-scroll&long', '.page__ornament-trigger', 800);
+  await tap('.page__ornament-trigger');
+  const chapterEndMenu = '.chapter-end-popover';
+  await waitFor(chapterEndMenu);
+  const menuFits = await evaluate(`(() => {
+    const menu = document.querySelector('${chapterEndMenu}');
+    const rect = menu.getBoundingClientRect();
+    return menu.parentElement === document.body && rect.left >= 0 && rect.top >= 0 &&
+      rect.right <= innerWidth && rect.bottom <= innerHeight;
+  })()`);
+  assert(menuFits);
+  await tap(`${chapterEndMenu} [data-action="finish"]`);
+  await waitFor('.page__ornament-trigger[data-finished="true"][aria-expanded="false"]');
+  await tap('.page__ornament-trigger');
+  await waitFor(chapterEndMenu);
+  await tap(`${chapterEndMenu} [data-action="review"]`);
+  await waitFor('.m-root[data-review-started="true"]');
+  samples.push({ screen: 'chapter-end-actions', width: 360, height: 800,
+    menuFits, finishDispatches: true, reviewDispatches: true });
 
   assert.deepEqual(errors, []);
   writeFileSync('docs/qa/mobile-interface-browser.json', JSON.stringify({

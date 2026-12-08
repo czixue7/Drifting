@@ -55,7 +55,6 @@ import { useProjectNavigation } from '../hooks/useProjectNavigation';
 import { useChapterInsert } from '../features/editor/useChapterInsert';
 import { ChapterEndOrnament } from '../components/editor/ChapterEndOrnament';
 import { ChapterEndActions } from '../features/editor/ChapterEndActions';
-import { getPlatformRuntime } from '../platform/runtime';
 import { Button } from '../components/ui/Button';
 import { BrushIcon } from '../components/ui/BrushIcon';
 import { KindMark } from '../components/ui/KindMark';
@@ -393,7 +392,7 @@ const NodeEditorSession = memo(function NodeEditorSession({ nodeId, projectId }:
 
   // The ⁂ menu's "new chapter after" creates the next chapter in reading
   // order and opens it as a kept tab, like the sidebar's 新章节; its title
-  // opens selected. The touch shell keeps the decorative ⁂.
+  // opens selected.
   const insertChapter = useChapterInsert({ projectId: activeProjectId, userId: activeUserId });
   const handleInsertAfter = useCallback(
     (afterNodeId: string) => {
@@ -758,9 +757,7 @@ const NodeEditorSession = memo(function NodeEditorSession({ nodeId, projectId }:
                     </div>
                   )}
 
-                  {/* The ⁂ action menu acts on the desktop workspace's tabs and
-                      sidebar; the mobile shell keeps the decorative mark. */}
-                  {curNode && isChapter(curNode) && !getPlatformRuntime().isMobileShell ? (
+                  {curNode && isChapter(curNode) ? (
                     <ChapterEndActions
                       projectId={activeProjectId}
                       node={curNode}
