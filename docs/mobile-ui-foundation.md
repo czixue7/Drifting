@@ -120,8 +120,9 @@ two rows: back and the view switcher, then the view's own controls.
 - **The scrollbar** (`desk/MobilePaperScrollbar.tsx`). Its visible thumb
   follows the ratio of the current viewport to the paper's scroll height,
   with a minimum visible size. Dragging the thumb scrolls the current paper
-  from top to bottom. Chapter and comment navigation live in the Chapters
-  and Review drawers.
+  from top to bottom. The adjacent marker rail shows comments and other
+  document markers in a separate tap area. The Chapters and Review drawers
+  also provide navigation.
 - **A name is a door** (`desk/MobileProseNameCard.tsx`). Reading, a tap on a
   linked name brings up that element's card with a row that opens it, without
   placing the caret. Writing, a tap on a name places the caret.

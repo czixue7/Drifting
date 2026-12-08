@@ -414,17 +414,25 @@ try {
       const track = document.querySelector('.m-paper-scrollbar').getBoundingClientRect();
       const thumb = document.querySelector('.m-paper-scrollbar__position').getBoundingClientRect();
       const hit = document.querySelector('.m-paper-scrollbar__thumb').getBoundingClientRect();
+      const marker = document.querySelector('.editor__scrollmap-tick').getBoundingClientRect();
       return {
         viewport: scroller.clientHeight, content: scroller.scrollHeight,
         track: track.height, thumb: thumb.height, hit: hit.height,
-        x: hit.left + hit.width / 2, y: hit.top + hit.height / 2, travel: track.height - thumb.height,
+        travel: track.height - thumb.height,
+        markerSeparatelyTappable: marker.width > 0 && marker.left >= hit.right && marker.right <= innerWidth,
       };
     })()`);
     assert(paper.content > paper.viewport && paper.hit >= 44);
+    assert(paper.markerSeparatelyTappable);
     assert(Math.abs(paper.thumb - Math.max(14, paper.track * paper.viewport / paper.content)) <= 1);
-    const point = { x: paper.x, y: paper.y };
+    await tap('.editor__scrollmap-tick');
+    await waitFor('.m-paper-scrollbar__thumb[aria-valuenow="50"]');
+    const point = await evaluate(`(() => {
+      const hit = document.querySelector('.m-paper-scrollbar__thumb').getBoundingClientRect();
+      return { x: hit.left + hit.width / 2, y: hit.top + hit.height / 2 };
+    })()`);
     await client.Input.dispatchTouchEvent({ type: 'touchStart', touchPoints: [point] });
-    await client.Input.dispatchTouchEvent({ type: 'touchMove', touchPoints: [{ ...point, y: point.y + paper.travel }] });
+    await client.Input.dispatchTouchEvent({ type: 'touchMove', touchPoints: [{ ...point, y: point.y + paper.travel / 2 }] });
     await client.Input.dispatchTouchEvent({ type: 'touchEnd', touchPoints: [] });
     await settle();
     const position = await evaluate(`(() => {
@@ -436,7 +444,7 @@ try {
     assert.equal(position.value, '100');
     samples.push({ screen: 'paper-scrollbar', width: 360, height: 800, long,
       visibleRatio: paper.viewport / paper.content, trackHeight: paper.track,
-      thumbHeight: paper.thumb, touchHeight: paper.hit, dragReachesBottom: true });
+      thumbHeight: paper.thumb, touchHeight: paper.hit, dragReachesBottom: true, markerMovesScroll: true });
   }
 
   assert.deepEqual(errors, []);
