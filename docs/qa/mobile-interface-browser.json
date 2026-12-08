@@ -208,10 +208,10 @@
       "width": 360,
       "height": 800,
       "long": false,
-      "visibleRatio": 0.7648183556405354,
+      "visibleRatio": 0.6814310051107325,
       "trackHeight": 708,
-      "thumbHeight": 541.484375,
-      "touchHeight": 541.484375,
+      "thumbHeight": 482.453125,
+      "touchHeight": 482.453125,
       "dragReachesBottom": true,
       "markerMovesScroll": true,
       "markerBesideThumb": true
@@ -221,10 +221,10 @@
       "width": 360,
       "height": 800,
       "long": true,
-      "visibleRatio": 0.23626698168930893,
+      "visibleRatio": 0.22766078542970974,
       "trackHeight": 708,
-      "thumbHeight": 167.265625,
-      "touchHeight": 167.265625,
+      "thumbHeight": 161.171875,
+      "touchHeight": 161.171875,
       "dragReachesBottom": true,
       "markerMovesScroll": true,
       "markerBesideThumb": true
@@ -234,8 +234,17 @@
       "width": 360,
       "height": 800,
       "menuFits": true,
+      "centeredBelow": true,
       "finishDispatches": true,
+      "insertDispatches": true,
       "reviewDispatches": true
+    },
+    {
+      "screen": "immersive-writing-toggle",
+      "width": 360,
+      "height": 800,
+      "hidesDock": true,
+      "restoresDock": true
     }
   ],
   "limitations": [

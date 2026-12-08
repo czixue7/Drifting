@@ -211,12 +211,12 @@ export function ChapterEndMenu({
           anchorRef={triggerRef}
           open={open}
           onClose={() => setOpen(false)}
-          placement="top-end"
+          placement="bottom-center"
           className="menu-surface menu-surface--standard chapter-end-popover"
           role="menu"
           ariaLabel={t('chapterEnd.trigger')}
         >
-          {items.filter((item) => item.key !== 'insert').map((item) => (
+          {items.map((item) => (
             <button
               key={item.key}
               type="button"

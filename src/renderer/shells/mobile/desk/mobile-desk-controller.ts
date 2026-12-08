@@ -43,6 +43,7 @@ export interface MobileDeskState {
   popover: string | null;
   /** The editor holds the caret: the keyboard and its bar are up. */
   writing: boolean;
+  immersive: boolean;
   keyboardBar: MobileKeyboardBar;
 }
 
@@ -62,6 +63,7 @@ export type MobileDeskAction =
   | { type: 'open-sheet'; sheet: Exclude<MobileSheet, 'none'> }
   | { type: 'close-sheet' }
   | { type: 'sync-writing'; writing: boolean }
+  | { type: 'toggle-immersive' }
   | { type: 'set-keyboard-bar'; bar: MobileKeyboardBar }
   | { type: 'set-popover'; popover: string | null }
   | { type: 'replace'; state: MobileDeskState };
@@ -87,6 +89,7 @@ export function createMobileDeskState(
     sheet: 'none',
     popover: null,
     writing: false,
+    immersive: false,
     keyboardBar: 'tools',
   };
 }
@@ -101,9 +104,9 @@ export function mobileDeskReducer(state: MobileDeskState, action: MobileDeskActi
     case 'show-paper':
       return state.stage === 'paper' && state.drawer === 'none' ? state : { ...state, stage: 'paper', drawer: 'none' };
     case 'show-home':
-      return { ...cleared(state), stage: 'home', writing: false, keyboardBar: 'tools' };
+      return { ...cleared(state), stage: 'home', writing: false, immersive: false, keyboardBar: 'tools' };
     case 'open-drawer': {
-      const next: MobileDeskState = { ...state, drawer: action.side, bottom: null, sheet: 'none', writing: false, keyboardBar: 'tools' };
+      const next: MobileDeskState = { ...state, drawer: action.side, bottom: null, sheet: 'none', writing: false, immersive: false, keyboardBar: 'tools' };
       if (action.side === 'left' && MOBILE_LEFT_PANELS.includes(action.panel as MobileLeftPanel)) next.left = action.panel as MobileLeftPanel;
       if (action.side === 'right' && MOBILE_RIGHT_PANELS.includes(action.panel as MobileRightPanel)) next.right = action.panel as MobileRightPanel;
       return next;
@@ -121,6 +124,7 @@ export function mobileDeskReducer(state: MobileDeskState, action: MobileDeskActi
         drawer: 'none',
         sheet: 'none',
         writing: false,
+        immersive: false,
         keyboardBar: 'tools',
         bottom: { pane, detent: action.detent ?? state.bottom?.detent ?? 'half' },
         lastBottomPane: pane,
@@ -137,11 +141,11 @@ export function mobileDeskReducer(state: MobileDeskState, action: MobileDeskActi
     case 'close-bottom':
       return state.bottom ? { ...state, bottom: null, popover: null } : state;
     case 'open-super-view':
-      return { ...state, drawer: 'none', sheet: 'none', writing: false, keyboardBar: 'tools', superView: action.view };
+      return { ...state, drawer: 'none', sheet: 'none', writing: false, immersive: false, keyboardBar: 'tools', superView: action.view };
     case 'close-super-view':
       return state.superView ? { ...state, superView: null } : state;
     case 'open-sheet':
-      return { ...state, sheet: action.sheet, keyboardBar: 'tools' };
+      return { ...state, sheet: action.sheet, immersive: false, keyboardBar: 'tools' };
     case 'close-sheet':
       return state.sheet === 'none' ? state : { ...state, sheet: 'none' };
     case 'sync-writing':
@@ -149,6 +153,9 @@ export function mobileDeskReducer(state: MobileDeskState, action: MobileDeskActi
       return action.writing
         ? { ...cleared(state), stage: 'paper', writing: true }
         : { ...state, writing: false, keyboardBar: 'tools' };
+    case 'toggle-immersive':
+      if (state.stage !== 'paper') return state;
+      return state.immersive ? { ...state, immersive: false } : { ...cleared(state), immersive: true };
     case 'set-keyboard-bar':
       return state.keyboardBar === action.bar ? state : { ...state, keyboardBar: action.bar };
     case 'set-popover':
@@ -166,6 +173,7 @@ export type MobileBackLayer =
   | 'sheet'
   | 'super-view'
   | 'writing'
+  | 'immersive'
   | 'bottom'
   | 'drawer'
   | 'paper-root'
@@ -196,6 +204,7 @@ export function resolveMobileDeskBack(state: MobileDeskState, source: MobileBack
   if (state.sheet !== 'none') return done('sheet', { ...state, sheet: 'none' });
   if (state.superView) return done('super-view', { ...state, superView: null });
   if (state.writing) return done('writing', { ...state, writing: false, keyboardBar: 'tools' }, 'blur-editor');
+  if (state.immersive) return done('immersive', { ...state, immersive: false });
   if (state.bottom) return done('bottom', { ...state, bottom: null, popover: null });
   if (state.drawer !== 'none') return done('drawer', { ...state, drawer: 'none' });
   if (source === 'keyboard') return { handled: false, layer: null, nextState: state, effect: 'none' };

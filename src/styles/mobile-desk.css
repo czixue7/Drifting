@@ -202,6 +202,39 @@
   backdrop-filter: blur(1.6px);
 }
 
+.m-paper:has(.m-paper__immersive) .editor-corner {
+  right: calc(62px + env(safe-area-inset-right, 0px));
+}
+
+.m-paper__immersive {
+  position: absolute;
+  right: calc(8px + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--m-foot) + 6px);
+  z-index: 10;
+}
+
+.m-paper__immersive .workspace-immersive-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+.m-root[data-immersive] .m-paper__immersive {
+  bottom: calc(var(--m-safe-bottom) + 8px);
+}
+
+.m-root[data-writing] .m-paper__immersive {
+  bottom: calc(var(--m-immersive-keyboard-inset, 0px) + 56px);
+}
+
+.m-root[data-immersive] :is(.m-dock, .editor-corner) {
+  visibility: hidden;
+}
+
+.m-root[data-immersive]:not([data-writing]) .m-paper__page::after {
+  opacity: 0;
+}
+
 .m-root[data-writing] .m-paper .editor-corner,
 .m-root[data-stage='home'] .m-paper .editor-corner {
   opacity: 0;
@@ -689,8 +722,8 @@
   display: none;
 }
 
-/* The phone is already one page at a time: no immersive switch; the
-   reference links keep their place in the ⋯ menu's reach, not the corner. */
+/* The phone has its own corner switch outside the toolbar so it stays
+   available when the toolbar fades. */
 .m-paper .editor-corner .immersive-writing-control,
 .m-paper .editor-corner .editor-bar__icon--reflink {
   display: none;
