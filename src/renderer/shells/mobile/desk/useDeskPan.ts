@@ -75,6 +75,7 @@ export function useDeskPan({ deskRef, paperRef, drawer, writing, dispatch }: {
   const start = (event: ReactPointerEvent, fromDesk: boolean) => {
     if (event.pointerType === 'mouse' || !event.isPrimary) return;
     const target = event.target instanceof Element ? event.target : null;
+    if (target && !event.currentTarget.contains(target)) return;
     if (target?.closest('.m-dock, .m-paper-scrollbar, .editor__scrollmap-tick, .m-kbar, .hover-card-surface, [data-desk-pan="off"]')) return;
     if (!fromDesk && writing && drawer === 'none') {
       const w = deskRef.current?.clientWidth ?? window.innerWidth;

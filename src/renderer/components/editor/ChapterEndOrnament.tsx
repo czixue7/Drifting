@@ -9,11 +9,11 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrushIcon, type BrushIconName } from '../ui/BrushIcon';
+import { AnchoredPopover } from '../ui/AnchoredPopover';
 import '../../../styles/chapter-end-menu.css';
 
 /**
- * The ⁂ that closes a page, drawn as a dry garden's three stones. Drift pages
- * and the touch shell keep only this.
+ * The ⁂ that closes a page without chapter actions, drawn as three stones.
  */
 export function ChapterEndOrnament() {
   return (
@@ -26,6 +26,7 @@ export function ChapterEndOrnament() {
 export type ChapterEndReviewState = 'idle' | 'starting' | 'running';
 
 export interface ChapterEndMenuProps {
+  compact?: boolean;
   finished: boolean;
   onInsert: () => void;
   onToggleFinished: () => void;
@@ -63,6 +64,7 @@ type Opener = 'hover' | 'click' | 'keyboard';
 // Each action is a sand cell: under the pointer or keyboard focus its outline
 // becomes the same faint ring of flowing glass as a sidebar cell's.
 export function ChapterEndMenu({
+  compact = false,
   finished,
   onInsert,
   onToggleFinished,
@@ -100,7 +102,7 @@ export function ChapterEndMenu({
   useEffect(() => () => window.clearTimeout(timerRef.current), []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || compact) return;
     // The row turns visible in this commit; keyboard focus can land now.
     const index = focusIndexRef.current;
     if (index != null) itemRefs.current[index]?.focus({ preventScroll: true });
@@ -144,7 +146,7 @@ export function ChapterEndMenu({
       scroller.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
-  }, [open, hide]);
+  }, [open, hide, compact]);
 
   const isHoverPointer = (event: ReactPointerEvent) => event.pointerType === 'mouse' || event.pointerType === 'pen';
   // Real pointer movement on ⁂ arms the opening; content scrolling under a
@@ -189,6 +191,53 @@ export function ChapterEndMenu({
     },
   ];
 
+  const triggerLabel = finished ? t('chapterEnd.triggerFinished') : t('chapterEnd.trigger');
+  if (compact) {
+    return (
+      <div className="page__ornament page__ornament--menu page__ornament--compact" data-desk-pan="off">
+        <button
+          ref={triggerRef}
+          type="button"
+          className="page__ornament-trigger"
+          aria-label={triggerLabel}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          data-finished={finished}
+          onClick={() => setOpen((current) => !current)}
+        >
+          <BrushIcon name="stones-triad" size={24} />
+        </button>
+        <AnchoredPopover
+          anchorRef={triggerRef}
+          open={open}
+          onClose={() => setOpen(false)}
+          placement="top-end"
+          className="menu-surface menu-surface--standard chapter-end-popover"
+          role="menu"
+          ariaLabel={t('chapterEnd.trigger')}
+        >
+          {items.filter((item) => item.key !== 'insert').map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role="menuitem"
+              className="menu-surface__item"
+              data-action={item.key}
+              disabled={item.disabled}
+              onClick={() => {
+                setOpen(false);
+                item.onSelect();
+              }}
+            >
+              <BrushIcon name={item.icon} size={16} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </AnchoredPopover>
+      </div>
+    );
+  }
+
   // clickedAt is the click event's timeStamp, on performance.now()'s clock.
   const select = (item: MenuItem, clickedAt: number) => {
     const opener = openerRef.current;
@@ -220,7 +269,7 @@ export function ChapterEndMenu({
         ref={triggerRef}
         type="button"
         className="page__ornament-trigger"
-        aria-label={finished ? t('chapterEnd.triggerFinished') : t('chapterEnd.trigger')}
+        aria-label={triggerLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}

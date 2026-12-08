@@ -738,8 +738,7 @@ export function AllChaptersEditorView() {
   // The ⁂ menu's "new chapter after" (and the empty-book prompt) inserts a
   // chapter without leaving 通览全书: the new row becomes the live editor —
   // through the same save-then-promote queue as a click — with its title
-  // selected, and the TOC navigator brings it to the reading line. The touch
-  // shell keeps the decorative ⁂ and its own creation flows.
+  // selected, and the TOC navigator brings it to the reading line.
   const handleInsertAfter = useCallback(
     async (afterNodeId: string | null) => {
       const id = await insertChapter(afterNodeId);
@@ -769,9 +768,8 @@ export function AllChaptersEditorView() {
     [updateNode],
   );
   // No rule between chapters (the closing ⁂ and the space after it divide
-  // them), an act's title over one dry stroke, and glass buttons. The ⁂ action
-  // menu (insert, status, Agent review) acts on the desktop workspace's tabs
-  // and sidebar, so the mobile shell keeps the decorative mark.
+  // them), an act's title over one dry stroke, and glass buttons. Each chapter's
+  // closing mark opens its own actions.
   const canInsertChapters = !getPlatformRuntime().isMobileShell;
   const renderChapterEnd = useCallback(
     (node: BookNode) =>
@@ -995,7 +993,7 @@ export function AllChaptersEditorView() {
                   onSummaryUpdate={handleSummaryUpdate}
                   onEntityClick={handleEntityClick}
                   onOutlineChange={handleOutlineChange}
-                  renderEnd={canInsertChapters ? renderChapterEnd : undefined}
+                  renderEnd={renderChapterEnd}
                   storylineColor={storyline?.color || undefined}
                   storylineName={storyline?.name || undefined}
                   resolveEntityLinkColor={resolveEntityLinkColor}

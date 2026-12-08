@@ -208,24 +208,34 @@
       "width": 360,
       "height": 800,
       "long": false,
-      "visibleRatio": 0.8385744234800838,
+      "visibleRatio": 0.7648183556405354,
       "trackHeight": 708,
-      "thumbHeight": 593.703125,
-      "touchHeight": 593.703125,
+      "thumbHeight": 541.484375,
+      "touchHeight": 541.484375,
       "dragReachesBottom": true,
-      "markerMovesScroll": true
+      "markerMovesScroll": true,
+      "markerBesideThumb": true
     },
     {
       "screen": "paper-scrollbar",
       "width": 360,
       "height": 800,
       "long": true,
-      "visibleRatio": 0.24286581663630843,
+      "visibleRatio": 0.23626698168930893,
       "trackHeight": 708,
-      "thumbHeight": 171.9375,
-      "touchHeight": 171.9375,
+      "thumbHeight": 167.265625,
+      "touchHeight": 167.265625,
       "dragReachesBottom": true,
-      "markerMovesScroll": true
+      "markerMovesScroll": true,
+      "markerBesideThumb": true
+    },
+    {
+      "screen": "chapter-end-actions",
+      "width": 360,
+      "height": 800,
+      "menuFits": true,
+      "finishDispatches": true,
+      "reviewDispatches": true
     }
   ],
   "limitations": [

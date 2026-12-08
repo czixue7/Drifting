@@ -43,6 +43,12 @@
 .page__ornament-trigger[data-finished="true"] {
   color: hsl(var(--accent));
 }
+
+.page__ornament--compact .page__ornament-trigger,
+.chapter-end-popover .menu-surface__item {
+  min-height: 44px;
+  touch-action: manipulation;
+}
 .page__ornament-trigger:focus-visible {
   outline: 2px solid hsl(var(--accent) / 0.55);
   outline-offset: 2px;
