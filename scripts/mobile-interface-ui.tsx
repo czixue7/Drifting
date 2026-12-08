@@ -5,6 +5,7 @@ import { setI18nLocale } from '../src/renderer/lib/i18n';
 import '../src/styles/index.css';
 import '../src/styles/materials.css';
 import '../src/styles/ui-controls.css';
+import '../src/styles/comments-review.css';
 import '../src/styles/settings.css';
 import '../src/styles/desktop-typography.css';
 import '../src/styles/interface-fonts.css';
@@ -115,15 +116,28 @@ function ProjectHomeFixture() {
 
 function PaperScrollbarFixture() {
   const page = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
   const paragraphs = params.has('long') ? 140 : 36;
   return (
     <div className="m-root" data-stage="paper">
       <div className="m-paper" style={{ bottom: 0 }}>
         <div ref={page} className="m-paper__page">
-          <div className="editor-scroll" style={{ overflowY: 'auto', flex: 1 }}>
+          <div ref={scroll} className="editor-scroll" style={{ overflowY: 'auto', flex: 1 }}>
             {Array.from({ length: paragraphs }, (_, index) => (
               <p key={index}>第 {index + 1} 段 · 用于验证滚动比例的合成文本</p>
             ))}
+          </div>
+          <div className="editor__scrollmap">
+            <button
+              type="button"
+              className="editor__scrollmap-tick editor__scrollmap-tick--c-manual"
+              title="合成评论标记"
+              style={{ top: '50%' }}
+              onClick={() => {
+                const scroller = scroll.current;
+                if (scroller) scroller.scrollTop = (scroller.scrollHeight - scroller.clientHeight) / 2;
+              }}
+            />
           </div>
         </div>
         <MobilePaperScrollbar paperRef={page} />

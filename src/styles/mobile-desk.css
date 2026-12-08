@@ -16,6 +16,8 @@
   --m-safe-bottom: env(safe-area-inset-bottom, 0px);
   --m-foot: calc(var(--m-safe-bottom) + var(--m-dock-gap) + var(--m-dock-h));
   --m-paper-rest: 0px;
+  --m-scroll-marker-width: 14px;
+  --m-scroll-marker-inset: max(2px, env(safe-area-inset-right, 0px));
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -482,7 +484,7 @@
 .m-paper-scrollbar {
   position: absolute;
   top: calc(var(--m-safe-top) + 22px);
-  right: max(12px, env(safe-area-inset-right));
+  right: calc(var(--m-scroll-marker-inset) + var(--m-scroll-marker-width) + 2px);
   bottom: calc(var(--m-foot) + 22px);
   z-index: 5;
   width: 26px;
@@ -524,9 +526,20 @@
   border-radius: 6px;
 }
 
-/* The review drawer still provides comment navigation on touch screens. */
+/* Markers and scroll thumb share the edge, with separate touch areas. */
 .m-paper .editor__scrollmap {
-  display: none;
+  top: calc(var(--m-safe-top) + 22px);
+  right: var(--m-scroll-marker-inset);
+  bottom: calc(var(--m-foot) + 22px);
+  width: var(--m-scroll-marker-width);
+}
+
+.m-paper .editor__scrollmap-tick {
+  left: 0;
+  right: 0;
+  height: 14px;
+  margin-top: -7px;
+  touch-action: manipulation;
 }
 
 /* ── A desk: tab row, band of panels, foot ────────────────────────── */

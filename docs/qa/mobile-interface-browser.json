@@ -212,7 +212,8 @@
       "trackHeight": 708,
       "thumbHeight": 593.703125,
       "touchHeight": 593.703125,
-      "dragReachesBottom": true
+      "dragReachesBottom": true,
+      "markerMovesScroll": true
     },
     {
       "screen": "paper-scrollbar",
@@ -223,7 +224,8 @@
       "trackHeight": 708,
       "thumbHeight": 171.9375,
       "touchHeight": 171.9375,
-      "dragReachesBottom": true
+      "dragReachesBottom": true,
+      "markerMovesScroll": true
     }
   ],
   "limitations": [
