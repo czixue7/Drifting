@@ -52,7 +52,7 @@ import { installTouchHold } from './mobile-touch-hold';
 import { MobileDock } from './MobileDock';
 import { MobileKeyboardBar } from './MobileKeyboardBar';
 import { MobileLeftDesk, MobileRightSidebar } from './MobileDeskPanels';
-import { MobileForeEdge } from './MobileForeEdge';
+import { MobilePaperScrollbar } from './MobilePaperScrollbar';
 import { MobileProseNameCard } from './MobileProseNameCard';
 import { useDeskPan, DESK_SLIVER_PX } from './useDeskPan';
 import { capturePageTurn, usePaperScrollMemory, usePageTurn, useReadingAway } from './mobile-paper-continuity';
@@ -354,13 +354,7 @@ export function MobileDesk({ projectId }: { projectId: string }) {
               )}
             </TrailingEditorPaneContext.Provider>
           </div>
-          {showPaper && !desk.writing && (
-            <MobileForeEdge
-              target={target}
-              paperRef={pageRef}
-              onOpenChapter={(id) => navigator.open({ entityType: 'node', id })}
-            />
-          )}
+          {showPaper && !desk.writing && <MobilePaperScrollbar key={activePaper.key} paperRef={pageRef} />}
           <MobileDock
             papers={papers.papers}
             activeKey={papers.activeKey}

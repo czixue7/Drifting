@@ -569,7 +569,7 @@ global shortcuts, desktop settings/Agent/comment hosts, `DesktopBottomTimeline`,
 and the pointer-heavy desktop Graph and Super View controllers.
 
 Mobile-only surfaces include `MobileAppShell` and the desk under
-`shells/mobile/desk/` (the desk reducer, paper pan, dock, fore-edge, keyboard
+`shells/mobile/desk/` (the desk reducer, paper pan, dock, paper scrollbar, keyboard
 bar, long-press bridge and back resolution), the mobile paper-session reducer
 and persistence, the standalone mobile authentication/shelf/settings hosts, and
 the mobile navigation adapter. The desk mounts the desktop's panels, cards,

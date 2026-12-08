@@ -55,7 +55,7 @@ html[data-shell-mode='mobile'] body {
    raise the system's callout. Prose, fields and the Agent's words stay
    selectable. */
 html[data-shell-mode='mobile'] :is(
-  .m-dock, .m-kbar, .m-desk__tabs, .m-desk__foot, .m-fore-edge, .hover-card-surface,
+  .m-dock, .m-kbar, .m-desk__tabs, .m-desk__foot, .m-paper-scrollbar, .hover-card-surface,
   .panel-tab-tray, .sand-cell, .workspace-panel-header-row, .editor-corner, .glass
 ) {
   -webkit-user-select: none;

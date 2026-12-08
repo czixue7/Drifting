@@ -407,6 +407,38 @@ try {
     samples.push({ screen: 'project-home', width, height, theme: dark ? 'dark' : 'light', ...home, settingsRoundTrip: true });
   }
 
+  for (const long of [false, true]) {
+    await open(360, long ? '?paper-scroll&long' : '?paper-scroll', '.m-paper-scrollbar__thumb', 800);
+    const paper = await evaluate(`(() => {
+      const scroller = document.querySelector('.editor-scroll');
+      const track = document.querySelector('.m-paper-scrollbar').getBoundingClientRect();
+      const thumb = document.querySelector('.m-paper-scrollbar__position').getBoundingClientRect();
+      const hit = document.querySelector('.m-paper-scrollbar__thumb').getBoundingClientRect();
+      return {
+        viewport: scroller.clientHeight, content: scroller.scrollHeight,
+        track: track.height, thumb: thumb.height, hit: hit.height,
+        x: hit.left + hit.width / 2, y: hit.top + hit.height / 2, travel: track.height - thumb.height,
+      };
+    })()`);
+    assert(paper.content > paper.viewport && paper.hit >= 44);
+    assert(Math.abs(paper.thumb - Math.max(14, paper.track * paper.viewport / paper.content)) <= 1);
+    const point = { x: paper.x, y: paper.y };
+    await client.Input.dispatchTouchEvent({ type: 'touchStart', touchPoints: [point] });
+    await client.Input.dispatchTouchEvent({ type: 'touchMove', touchPoints: [{ ...point, y: point.y + paper.travel }] });
+    await client.Input.dispatchTouchEvent({ type: 'touchEnd', touchPoints: [] });
+    await settle();
+    const position = await evaluate(`(() => {
+      const scroller = document.querySelector('.editor-scroll');
+      return { bottomGap: scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop,
+        value: document.querySelector('.m-paper-scrollbar__thumb').getAttribute('aria-valuenow') };
+    })()`);
+    assert(position.bottomGap <= 2, JSON.stringify({ paper, position }));
+    assert.equal(position.value, '100');
+    samples.push({ screen: 'paper-scrollbar', width: 360, height: 800, long,
+      visibleRatio: paper.viewport / paper.content, trackHeight: paper.track,
+      thumbHeight: paper.thumb, touchHeight: paper.hit, dragReachesBottom: true });
+  }
+
   assert.deepEqual(errors, []);
   writeFileSync('docs/qa/mobile-interface-browser.json', JSON.stringify({
     kind: 'mobile-interface-browser', status: 'passed', samples,

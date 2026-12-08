@@ -1,7 +1,7 @@
 {
   "kind": "nine-language-interface",
   "status": "passed",
-  "sourceSha256": "913c1423e783910315ba9029a04cf235e9df24120bf034eba908afbce44be690",
+  "sourceSha256": "8c49b01bd7c44c3833ec35afb48372c7fcdf973688c13811a347500a36fb6e77",
   "sources": [
     "scripts/check-ui-locales.ts",
     "scripts/generate-startup-locales.mjs",

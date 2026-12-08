@@ -3754,7 +3754,7 @@
       "trash": "Papelera de este libro"
     },
     "foreEdge": {
-      "label": "Canto: desliza por el borde para ir a otro capítulo"
+      "label": "Desplazar la página actual"
     }
   }
 }

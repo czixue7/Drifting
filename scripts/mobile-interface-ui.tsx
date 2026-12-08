@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { setI18nLocale } from '../src/renderer/lib/i18n';
@@ -12,6 +12,7 @@ import '../src/styles/mobile-project-shelf.css';
 import '../src/styles/mobile-desk.css';
 import { ProjectPickerView } from '../src/renderer/views/ProjectPickerView';
 import { MobileDock } from '../src/renderer/shells/mobile/desk/MobileDock';
+import { MobilePaperScrollbar } from '../src/renderer/shells/mobile/desk/MobilePaperScrollbar';
 import { MobileSettingsView } from '../src/renderer/shells/mobile/standalone/MobileSettingsView';
 import { useNotificationStore } from '../src/renderer/store/notification-store';
 import { useAuthStore } from '../src/renderer/store/auth';
@@ -112,10 +113,30 @@ function ProjectHomeFixture() {
   );
 }
 
+function PaperScrollbarFixture() {
+  const page = useRef<HTMLDivElement>(null);
+  const paragraphs = params.has('long') ? 140 : 36;
+  return (
+    <div className="m-root" data-stage="paper">
+      <div className="m-paper" style={{ bottom: 0 }}>
+        <div ref={page} className="m-paper__page">
+          <div className="editor-scroll" style={{ overflowY: 'auto', flex: 1 }}>
+            {Array.from({ length: paragraphs }, (_, index) => (
+              <p key={index}>第 {index + 1} 段 · 用于验证滚动比例的合成文本</p>
+            ))}
+          </div>
+        </div>
+        <MobilePaperScrollbar paperRef={page} />
+      </div>
+    </div>
+  );
+}
+
 createRoot(document.getElementById('root')!).render(
   <MemoryRouter initialEntries={[params.has('settings') ? '/settings' : '/']}>
     <Routes>
-      <Route path="/" element={params.has('project-home') ? <ProjectHomeFixture />
+      <Route path="/" element={params.has('paper-scroll') ? <PaperScrollbarFixture />
+        : params.has('project-home') ? <ProjectHomeFixture />
         : params.has('dock') ? <DockFixture /> : <ProjectPickerView compact={compact} />} />
       <Route path="/settings" element={<MobileSettingsView />} />
       <Route path="/project/:id" element={<OpenedBook />} />

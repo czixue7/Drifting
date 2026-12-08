@@ -202,6 +202,28 @@
       "touchTargets": true,
       "overflow": false,
       "settingsRoundTrip": true
+    },
+    {
+      "screen": "paper-scrollbar",
+      "width": 360,
+      "height": 800,
+      "long": false,
+      "visibleRatio": 0.8385744234800838,
+      "trackHeight": 708,
+      "thumbHeight": 593.703125,
+      "touchHeight": 593.703125,
+      "dragReachesBottom": true
+    },
+    {
+      "screen": "paper-scrollbar",
+      "width": 360,
+      "height": 800,
+      "long": true,
+      "visibleRatio": 0.24286581663630843,
+      "trackHeight": 708,
+      "thumbHeight": 171.9375,
+      "touchHeight": 171.9375,
+      "dragReachesBottom": true
     }
   ],
   "limitations": [

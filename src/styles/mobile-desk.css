@@ -478,77 +478,55 @@
 
 .m-kbar__done { background: var(--glass-fill); }
 
-/* ── The fore-edge ────────────────────────────────────────────────── */
-.m-fore-edge {
+/* Scroll only the paper in front. Leave the system gesture edge clear. */
+.m-paper-scrollbar {
   position: absolute;
-  right: 0;
-  top: calc(var(--m-safe-top) + 14px);
-  bottom: calc(var(--m-foot) + 64px);
+  top: calc(var(--m-safe-top) + 22px);
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(var(--m-foot) + 22px);
   z-index: 5;
-  width: 24px;
-  touch-action: none;
-}
-
-.m-fore-edge__leaf {
-  position: absolute;
-  right: 6px;
-  width: 2px;
-  border-bottom: 1px solid hsl(var(--page));
-  background: hsl(var(--ink-1) / 0.1);
-  transition: width 0.24s ease-out, right 0.24s ease-out, background-color 0.24s ease-out;
-}
-
-.m-fore-edge__leaf[data-current] {
-  background: color-mix(in srgb, var(--leaf-c, hsl(var(--ink-3))) 55%, transparent);
-}
-
-.m-fore-edge[data-scrubbing] .m-fore-edge__leaf {
-  width: 4px;
-  right: 8px;
-}
-
-.m-fore-edge__leaf[data-hit] {
-  width: 8px !important;
-  right: 6px !important;
-  background: color-mix(in srgb, var(--leaf-c, hsl(var(--ink-2))) 85%, transparent);
-}
-
-.m-fore-edge__sand {
-  position: absolute;
-  right: 3px;
-  width: 8px;
-  height: 8px;
-  margin-top: -4px;
-  --sand-c: hsl(var(--ink-2));
-  transition: top 0.18s ease-out;
-}
-
-.m-fore-edge__card {
-  position: absolute;
-  right: 30px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: min(72vw, 300px);
-  padding: 9px 14px 9px 12px;
-  transform: translateY(-50%);
-  white-space: nowrap;
-  font-size: var(--ui-font-secondary);
-  color: hsl(var(--ink-1));
+  width: 26px;
   pointer-events: none;
 }
 
-.m-fore-edge__title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 600;
+.m-paper-scrollbar__position {
+  position: absolute;
+  right: 0;
+  width: 100%;
+  min-height: 14px;
 }
 
-.m-fore-edge__words {
-  font-family: var(--font-mono);
-  font-size: var(--ui-font-caption);
-  color: var(--ui-text-muted);
+.m-paper-scrollbar__position::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: 4px;
+  width: 4px;
+  border-radius: 999px;
+  background: hsl(var(--ink-2) / 0.66);
+}
+
+.m-paper-scrollbar__thumb {
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: max(100%, 44px);
+  transform: translateY(-50%);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  touch-action: none;
+  pointer-events: auto;
+}
+
+.m-paper-scrollbar__thumb:focus-visible {
+  outline: 2px solid hsl(var(--accent));
+  border-radius: 6px;
+}
+
+/* The review drawer still provides comment navigation on touch screens. */
+.m-paper .editor__scrollmap {
+  display: none;
 }
 
 /* ── A desk: tab row, band of panels, foot ────────────────────────── */
@@ -681,14 +659,15 @@
 
 /* ── Fitting the desktop's paper chrome to a phone ────────────────── */
 
-/* The page is the phone's whole width: the native scrollbar gives way to
-   the fore-edge. */
+/* Use the same scroll thumb across mobile paper views. */
 .m-paper .editor-scroll,
+.m-paper .all-chapters-scroll,
 .m-paper .dash {
   scrollbar-width: none;
 }
 
 .m-paper .editor-scroll::-webkit-scrollbar,
+.m-paper .all-chapters-scroll::-webkit-scrollbar,
 .m-paper .dash::-webkit-scrollbar {
   display: none;
 }

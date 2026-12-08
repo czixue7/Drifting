@@ -49,7 +49,7 @@ MobileDesk
 ├── the paper (raised; the only elevated surface)
 │   ├── the active document's editor, or Project Home
 │   ├── the paper's own toolbar in its lower-right corner (the desktop's .editor-corner)
-│   ├── the fore-edge along its right side
+│   ├── the current paper's scrollbar on the right
 │   └── the dock along its foot: ☾  open papers  +  ☽
 ├── the keyboard's bar, while writing
 └── layers over everything: a Super View, global search, the project trash
@@ -117,12 +117,11 @@ two rows: back and the view switcher, then the view's own controls.
 
 ## Reading and writing
 
-- **The fore-edge** (`desk/MobileForeEdge.tsx`). Along the paper's right side
-  every chapter is a stretch as long as its share of the book's words, in
-  reading order; the chapter in front is inked and a grain of sand marks where
-  the page is. Running the thumb down it leafs through the book with the
-  chapter under the thumb named beside it; lifting turns to that chapter, or,
-  inside the chapter in front (or in 通览全书), scrolls to that place.
+- **The scrollbar** (`desk/MobilePaperScrollbar.tsx`). Its visible thumb
+  follows the ratio of the current viewport to the paper's scroll height,
+  with a minimum visible size. Dragging the thumb scrolls the current paper
+  from top to bottom. Chapter and comment navigation live in the Chapters
+  and Review drawers.
 - **A name is a door** (`desk/MobileProseNameCard.tsx`). Reading, a tap on a
   linked name brings up that element's card with a row that opens it, without
   placing the caret. Writing, a tap on a name places the caret.

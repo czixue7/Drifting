@@ -3754,7 +3754,7 @@
       "trash": "Corbeille de ce livre"
     },
     "foreEdge": {
-      "label": "Tranche : glissez le long du bord vers un autre chapitre"
+      "label": "Faire défiler la page actuelle"
     }
   }
 }

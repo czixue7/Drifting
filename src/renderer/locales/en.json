@@ -3739,7 +3739,7 @@
       "trash": "This book's trash"
     },
     "foreEdge": {
-      "label": "Fore-edge: slide along it to turn to another chapter"
+      "label": "Scroll current page"
     }
   }
 }

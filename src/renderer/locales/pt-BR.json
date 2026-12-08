@@ -3754,7 +3754,7 @@
       "trash": "Lixeira deste livro"
     },
     "foreEdge": {
-      "label": "Corte: deslize pela borda para ir a outro capítulo"
+      "label": "Rolar a página atual"
     }
   }
 }
