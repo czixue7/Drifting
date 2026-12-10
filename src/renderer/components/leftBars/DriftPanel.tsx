@@ -25,7 +25,7 @@ import { useAuthStore } from '../../store/auth';
 import { useSidebarPanelNavigation as useProjectNavigation } from '../../hooks/useSidebarPanelNavigation';
 import { useBookNode } from '../../usecase/useBookNode';
 import { useDriftGroup } from '../../usecase/useDriftGroup';
-import { entityHoverActions } from './entity-hover-actions';
+import { entityHoverActions, withPreviewOpen } from './entity-hover-actions';
 import { withDriftGroupChoices } from '../../features/entities/hover/hover-choices';
 import { HoverCardHeading, HoverCardShell, type HoverAction, type HoverActionGroup } from '../ui/HoverCard';
 import { GroupHeaderCell } from './GroupHeaderCell';
@@ -231,8 +231,9 @@ export function DriftPanel({
     onEnter: hoverEnter,
     onLeave: hoverLeave,
     dismiss: hoverDismiss,
+    open: previewAt,
     card: hoverCard,
-  } = useHoverPreview<DriftHoverTarget>();
+  } = useHoverPreview<DriftHoverTarget>(undefined, presentation === 'desktop');
 
   const createDriftInGroup = useCallback(
     async (groupId: string) => {
@@ -310,7 +311,12 @@ export function DriftPanel({
         onMouseLeave={() => {
           hoverLeave();
         }}
-        onClick={() => {
+        data-touch-hold={presentation === 'mobile' ? 'off' : undefined}
+        onClick={(event) => {
+          if (presentation === 'mobile') {
+            previewAt({ kind: 'node', id: node.id }, event.currentTarget);
+            return;
+          }
           hoverDismiss();
           if (agentChanged) useAgentActivityStore.getState().clearTouched('node', node.id);
           activateTarget({ entityType: 'node', id: node.id });
@@ -633,8 +639,12 @@ export function DriftPanel({
     }
     const node = data.kind === 'node' ? bookNodes.find((n) => n.id === data.id) : undefined;
     return (
-      <EntityHoverCard target={data} anchor={anchor} placement="right-start"
-        pointer={hoverCard} onDismiss={hoverDismiss} actions={node ? driftActions(node) : undefined} />
+      <EntityHoverCard target={data} anchor={anchor} placement={presentation === 'mobile' ? 'bottom-start' : 'right-start'}
+        pointer={hoverCard} onDismiss={hoverDismiss} actions={node && presentation === 'mobile'
+          ? withPreviewOpen(driftActions(node), t('mobileDesk.paper.openName'), () => {
+            useAgentActivityStore.getState().clearTouched('node', node.id);
+            activateTarget({ entityType: 'node', id: node.id });
+          }) : node ? driftActions(node) : undefined} />
     );
   };
 

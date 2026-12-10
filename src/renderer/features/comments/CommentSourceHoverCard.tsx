@@ -6,6 +6,7 @@ import { kindMarkOfTarget } from '../../components/ui/kind-mark';
 import { useDataStoreFields } from '../../store/use-data-store-fields';
 import { buildCommentSourcePreview, type CommentSourceRelation } from './comment-source-preview';
 import { reviewTargetColor } from './review-groups';
+import type { EntityHoverCardPlacement } from '../../components/ui/entity-hover-card-position';
 
 /**
  * Where a review item or TODO comes from, beside its card: each source as a
@@ -14,7 +15,7 @@ import { reviewTargetColor } from './review-groups';
  * carries the item's rows (there is no right-click menu); without them it is
  * a passive preview.
  */
-export function CommentSourceHoverCard({ comment, relations, anchor, id, pointer, actions, onDismiss, autoFocus = false }: {
+export function CommentSourceHoverCard({ comment, relations, anchor, id, pointer, actions, onDismiss, autoFocus = false, placement }: {
   comment: Comment;
   relations: CommentSourceRelation[];
   anchor: HTMLElement;
@@ -24,6 +25,7 @@ export function CommentSourceHoverCard({ comment, relations, anchor, id, pointer
   onDismiss?: () => void;
   /** Explicitly requested by keyboard or ⋯: focus the first row, then return focus on close. */
   autoFocus?: boolean;
+  placement?: EntityHoverCardPlacement;
 }) {
   const { t } = useTranslation();
   const state = useDataStoreFields('bookNodes', 'bookElements', 'bookElementCategories', 'storylines', 'libraryItems', 'primaryStorylineByNode');
@@ -31,7 +33,7 @@ export function CommentSourceHoverCard({ comment, relations, anchor, id, pointer
   const source = useMemo(() => buildCommentSourcePreview(comment, relations, state, t), [comment, relations, state, t]);
 
   return (
-    <HoverCardShell anchor={anchor} id={id} maxHeight={420} label={t('reviewPanel.sourceInfo')}
+    <HoverCardShell anchor={anchor} id={id} maxHeight={420} label={t('reviewPanel.sourceInfo')} placement={placement}
       pointer={pointer} actions={actions} onDismiss={onDismiss} autoFocus={autoFocus}>
       {source.entities.length ? source.entities.map((entity) => (
         <HoverCardHeading

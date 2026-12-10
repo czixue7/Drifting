@@ -4,6 +4,7 @@ import { isStructuralEntityKind } from '../../../domain/entity-kinds';
 import { EntityHoverCard } from '../../../features/entities/hover/EntityHoverCard';
 import type { EntityHoverTarget } from '../../../features/entities/hover/entity-hover-card-model';
 import type { WorkspaceTarget } from '../../../features/workspace/navigation/workspace-target';
+import { listenForTouchTap } from '../../../lib/touch-tap';
 
 /** A prose card is never taller than this on a phone; longer bodies scroll in it. */
 const NAME_CARD_MAX_HEIGHT = 360;
@@ -43,20 +44,19 @@ export function MobileProseNameCard({ paperRef, writing, onOpen }: {
     let touchedAt = 0;
     const open = (event: Event) => {
       const link = nameAt(event);
-      if (!link) return;
+      if (!link) return false;
       const target = linkTarget(link);
-      if (!target) return;
+      if (!target) return false;
       event.preventDefault();
       event.stopPropagation();
       setCard({ target, anchor: link });
+      return true;
     };
     // A finger's tap ends on touchend: cancelling it there keeps WebKit from
     // focusing the prose and sending the click.
-    const onTouchEnd = (event: TouchEvent) => {
-      if (event.changedTouches.length !== 1) return;
-      touchedAt = performance.now();
-      open(event);
-    };
+    const stopTap = listenForTouchTap(paper, (event) => {
+      if (open(event)) touchedAt = performance.now();
+    });
     const onClick = (event: MouseEvent) => {
       if (performance.now() - touchedAt < 600) return;
       open(event);
@@ -64,11 +64,10 @@ export function MobileProseNameCard({ paperRef, writing, onOpen }: {
     const onMouseDown = (event: MouseEvent) => {
       if (nameAt(event)) event.preventDefault();
     };
-    paper.addEventListener('touchend', onTouchEnd, { capture: true, passive: false });
     paper.addEventListener('mousedown', onMouseDown, true);
     paper.addEventListener('click', onClick, true);
     return () => {
-      paper.removeEventListener('touchend', onTouchEnd, true);
+      stopTap();
       paper.removeEventListener('mousedown', onMouseDown, true);
       paper.removeEventListener('click', onClick, true);
     };

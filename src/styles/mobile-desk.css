@@ -100,6 +100,7 @@
     bottom var(--motion-structural) var(--motion-structural-ease),
     box-shadow var(--motion-structural) ease-out;
   will-change: transform;
+  touch-action: pan-y;
 }
 
 .m-root[data-panning] .m-paper { transition: none; }
@@ -165,12 +166,18 @@
   scroll-padding-bottom: calc(var(--m-foot) + 88px);
   overscroll-behavior-y: contain;
   padding-top: calc(var(--m-safe-top) + 8px);
+  touch-action: pan-y;
 }
 
 .m-paper .dash {
   padding-top: var(--m-safe-top);
   scroll-padding-bottom: calc(var(--m-foot) + 12px);
   overscroll-behavior-y: contain;
+  touch-action: pan-y;
+}
+
+.m-under__side :is(.left-panel-scroll, .left-panel-scroll-hidden, .workspace-list, .m-desk__panel-body) {
+  touch-action: pan-y;
 }
 
 /* The paper's page fills the phone: its gutters are the paper's own. */

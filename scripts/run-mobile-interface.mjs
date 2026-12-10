@@ -31,6 +31,10 @@ function syntheticData() {
     name: 'mobile-interface-synthetic-data',
     enforce: 'pre',
     transform(code, id) {
+      if (id.endsWith('/platform/runtime.ts')) return code.replace(
+        '  return snapshot;\n}',
+        "  return new URLSearchParams(location.search).has('workspace-touch') ? { ...snapshot, isMobileShell: true } : snapshot;\n}",
+      );
       if (id.endsWith('/lib/config.ts')) return code.replace(
         "return canUseNetwork('hosted-service');",
         "return new URLSearchParams(location.search).has('cloud-removal');",
@@ -492,6 +496,111 @@ try {
   await waitFor(`${immersiveToggle}[aria-pressed="false"]`);
   assert(await evaluate("getComputedStyle(document.querySelector('.m-dock')).visibility === 'visible'"));
   samples.push({ screen: 'immersive-writing-toggle', width: 360, height: 800, hidesDock: true, restoresDock: true });
+
+  await open(360, '?workspace-touch', '.editor__scrollmap-tick', 800);
+  await client.Emulation.setEmulatedMedia({ features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await evaluate(`(() => {
+    window.drawerTrace = [];
+    for (const type of ['pointerdown', 'pointermove', 'pointercancel', 'pointerup', 'gotpointercapture', 'lostpointercapture']) {
+      document.addEventListener(type, event => window.drawerTrace.push([
+        type, event.clientX, event.clientY, event.target.className, getComputedStyle(event.target).touchAction,
+      ]), true);
+    }
+  })()`);
+  const paperX = () => evaluate("new DOMMatrixReadOnly(getComputedStyle(document.querySelector('.m-paper')).transform).m41");
+  const swipe = async (coordinates, y, drawer, direction) => {
+    const touch = async (type, x) => client.Input.dispatchTouchEvent({ type, touchPoints: x == null ? [] : [{ x, y }] });
+    await touch('touchStart', coordinates[0]);
+    let previous = await paperX();
+    for (const x of coordinates.slice(1)) {
+      await touch('touchMove', x);
+      await settle();
+      const current = await paperX();
+      if ((current - previous) * direction < -1) {
+        assert.fail(JSON.stringify({ coordinates, previous, current, events: await evaluate('window.drawerTrace.slice(-18)') }));
+      }
+      previous = current;
+    }
+    assert(Math.abs(previous) > 100 || drawer === 'none');
+    await touch('touchEnd');
+    await settle();
+    const afterRelease = await paperX();
+    assert((afterRelease - previous) * direction >= -2, JSON.stringify({ coordinates, previous, afterRelease }));
+    await waitFor(`.m-root[data-drawer="${drawer}"]:not([data-panning])`);
+    await evaluate(`new Promise((resolve, reject) => {
+      const expected = ${drawer === 'left' ? 308 : drawer === 'right' ? -308 : 0};
+      const stop = performance.now() + 1400;
+      const check = () => {
+        const paper = document.querySelector('.m-paper');
+        if (Math.abs(new DOMMatrixReadOnly(getComputedStyle(paper).transform).m41 - expected) < 1) resolve(true);
+        else if (performance.now() > stop) reject(new Error('Drawer did not settle'));
+        else requestAnimationFrame(check);
+      };
+      check();
+    })`);
+  };
+  await swipe([100, 140, 180, 225, 285], 430, 'left', 1);
+  await tap('.m-under__side--left [data-touch-hold="off"]', '合成要素');
+  await waitFor('.hover-card--interactive');
+  assert(await evaluate("!document.querySelector('.m-root').dataset.opened"));
+  await tap('.hover-card button', '打开');
+  await waitFor('.m-root[data-opened="touch-element"]');
+  await swipe([240, 193, 146, 95, 46], 430, 'none', -1);
+  await swipe([270, 223, 177, 126, 71], 430, 'right', -1);
+  await tap('.review-card__body');
+  await waitFor('.hover-card--interactive');
+  assert(await evaluate("document.querySelector('.m-root').dataset.opened === 'touch-element'"));
+  await tap('.hover-card button', '跳转到关联文字');
+  await waitFor('.m-root[data-opened="touch-chapter"]');
+  await swipe([82, 126, 170, 217, 275], 430, 'none', 1);
+
+  await open(360, '?workspace-touch', '.editor__scrollmap-tick', 800);
+  await tap('.entity-link');
+  await waitFor('.hover-card--interactive');
+  assert(await evaluate("!document.querySelector('.m-root').dataset.opened"));
+  await tap('.hover-card button', '打开');
+  await waitFor('.m-root[data-opened="touch-element"]');
+  await tap('.editor__scrollmap-tick');
+  await waitFor('.comment-tap-preview');
+  assert(await evaluate("document.querySelector('.editor-scroll').scrollTop === 0"));
+  assert(await evaluate("document.querySelector('.comment-tap-preview').innerText.includes('合成批注正文')"));
+  await tap('.comment-tap-preview button', '跳转到关联文字');
+  await evaluate(`new Promise((resolve, reject) => {
+    const stop = performance.now() + 2000;
+    const scroller = document.querySelector('.editor-scroll');
+    let previous = -1;
+    let stableFrames = 0;
+    const check = () => {
+      const block = document.querySelector('[data-block-id="touch-block"]').getBoundingClientRect();
+      stableFrames = scroller.scrollTop === previous ? stableFrames + 1 : 0;
+      previous = scroller.scrollTop;
+      if (previous > 0 && stableFrames >= 5 && block.top > 80 && block.bottom < innerHeight - 100) resolve(true);
+      else if (performance.now() > stop) reject(new Error('The marker did not locate its text'));
+      else requestAnimationFrame(check);
+    };
+    check();
+  })`);
+  await waitFor('.comment-sand__line');
+  await settle();
+  const rangePoint = await evaluate(`(() => {
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector('[data-block-id="touch-block"]'));
+    const rect = range.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`);
+  await client.Input.dispatchTouchEvent({ type: 'touchStart', touchPoints: [rangePoint] });
+  await client.Input.dispatchTouchEvent({ type: 'touchEnd', touchPoints: [] });
+  await settle();
+  const inlineResult = await evaluate(`(() => {
+    const { x, y } = ${JSON.stringify(rangePoint)};
+    const mark = document.querySelector('.comment-sand__line').getBoundingClientRect();
+    return { preview: !!document.querySelector('.comment-tap-preview'), x, y,
+      target: document.elementFromPoint(x, y).outerHTML.slice(0, 90), mark: mark.toJSON() };
+  })()`);
+  assert(inlineResult.preview, JSON.stringify(inlineResult));
+  samples.push({ screen: 'workspace-touch', width: 360, height: 800,
+    drawersSettleFromDrag: true, elementPreviewsBeforeOpen: true, reviewPreviewsBeforeLocate: true,
+    proseLinkPreviewsBeforeOpen: true, commentMarkerPreviewsBeforeLocate: true, inlineCommentTapPreviews: true });
 
   assert.deepEqual(errors, []);
   writeFileSync('docs/qa/mobile-interface-browser.json', JSON.stringify({

@@ -18,7 +18,7 @@ import { useBookElement } from '../../usecase/useBookElement';
 import { useElementCategory } from '../../usecase/useElementCategory';
 import { useSidebarPanelNavigation as useProjectNavigation } from '../../hooks/useSidebarPanelNavigation';
 import { subscribeSidebarCollapse } from '../../lib/sidebar-pane-events';
-import { entityHoverActions } from './entity-hover-actions';
+import { entityHoverActions, withPreviewOpen } from './entity-hover-actions';
 import { withElementCategoryChoices, withElementGroupChoices } from '../../features/entities/hover/hover-choices';
 import { ElementCategoryCreateMenu } from './ElementCategoryCreateMenu';
 import { GroupHeaderCell } from './GroupHeaderCell';
@@ -134,8 +134,9 @@ export function ElementPanel({
     onEnter: hoverEnter,
     onLeave: hoverLeave,
     dismiss: hoverDismiss,
+    open: previewAt,
     card: hoverCard,
-  } = useHoverPreview<EntityHoverTarget>();
+  } = useHoverPreview<EntityHoverTarget>(undefined, presentation === 'desktop');
   const hoverActionsFor = (target: EntityHoverTarget, anchor: HTMLElement) => {
     if (target.kind !== 'element' && target.kind !== 'category') return undefined;
     const groups = entityHoverActions({
@@ -424,7 +425,12 @@ export function ElementPanel({
         onMouseLeave={() => {
           hoverLeave();
         }}
-        onClick={() => {
+        data-touch-hold={presentation === 'mobile' ? 'off' : undefined}
+        onClick={(event) => {
+          if (presentation === 'mobile') {
+            previewAt({ kind: 'element', id: element.id }, event.currentTarget);
+            return;
+          }
           hoverDismiss();
           if (agentChanged) useAgentActivityStore.getState().clearTouched('element', element.id);
           activateTarget({ entityType: 'element', id: element.id });
@@ -528,6 +534,7 @@ export function ElementPanel({
           activateTarget({ entityType: 'element', id: element.id });
         }}
         onPromote={presentation === 'desktop' ? promoteCurrentTab : () => undefined}
+        onPreviewPress={presentation === 'mobile' ? (anchor) => previewAt({ kind: 'element', id: element.id }, anchor) : undefined}
         onPreviewEnter={(anchor) => hoverEnter({ kind: 'element', id: element.id }, anchor)}
         onPreviewLeave={hoverLeave}
       />
@@ -633,6 +640,7 @@ export function ElementPanel({
                     isUncategorized ? undefined : t('elementCategoryCreateMenu.openCreateMenu')
                   }
                   onPreviewEnter={isUncategorized ? undefined : (anchor) => hoverEnter({ kind: 'category', id: categoryId }, anchor)}
+                  onPreviewPress={!isUncategorized && presentation === 'mobile' ? (anchor) => previewAt({ kind: 'category', id: categoryId }, anchor) : undefined}
                   onPreviewLeave={hoverLeave}
                   // "未分类" has no real category, so it cannot own a creation
                   // menu. A real category's single + branches to element/group
@@ -731,10 +739,16 @@ export function ElementPanel({
         <EntityHoverCard
           target={hoverPreview.data}
           anchor={hoverPreview.anchor}
-          placement="right-start"
+          placement={presentation === 'mobile' ? 'bottom-start' : 'right-start'}
           pointer={hoverCard}
           onDismiss={hoverDismiss}
-          actions={hoverActionsFor(hoverPreview.data, hoverPreview.anchor)}
+          actions={presentation === 'mobile' ? withPreviewOpen(hoverActionsFor(hoverPreview.data, hoverPreview.anchor),
+            t('mobileDesk.paper.openName'), () => {
+              const { kind, id } = hoverPreview.data;
+              if (kind !== 'element' && kind !== 'category') return;
+              useAgentActivityStore.getState().clearTouched(kind, id);
+              activateTarget({ entityType: kind, id });
+            }) : hoverActionsFor(hoverPreview.data, hoverPreview.anchor)}
         />
       )}
 

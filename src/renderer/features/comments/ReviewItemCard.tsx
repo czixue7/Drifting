@@ -97,7 +97,7 @@ export function ReviewItemCard({
   // The source card doubles as the item's action card (there is no
   // right-click menu). Review cards use Shift+F10 / the menu key; the
   // mobile shell keeps its explicit ⋯ entry.
-  const sourceHover = useCommentSourceHover(!editing && !snapshotOpen);
+  const sourceHover = useCommentSourceHover(!editing && !snapshotOpen, !touchMenu);
   const [cardRequested, setCardRequested] = useState(false);
   const articleRef = useRef<HTMLElement>(null);
   // Its anchor pointed at in the prose lights the card as the pointer would.
@@ -233,6 +233,12 @@ export function ReviewItemCard({
     {
       key: 'item',
       actions: [
+        ...(touchMenu && canJump ? [{
+          key: 'locate',
+          label: t('reviewPanel.jumpToText'),
+          icon: { brush: 'arrow-back' as const },
+          onSelect: jumpToAnchor,
+        }] : []),
         {
           key: 'edit',
           label: ownedByNote ? t('reviewPanel.editInNote') : t('common.edit'),
@@ -334,6 +340,7 @@ export function ReviewItemCard({
         ref={articleRef}
         className={`review-card review-card--panel review-card--${color} review-card--glass glass glass--rest glass--surface${isResolved || isConverted ? ' review-card--resolved' : ''}${pointed ? ' review-card--pointed' : ''}`}
         data-comment-id={comment.id}
+        data-touch-hold={touchMenu ? 'off' : undefined}
         tabIndex={0}
         aria-keyshortcuts="Shift+F10 ContextMenu"
         aria-describedby={sourceHover.anchor ? sourceHover.id : undefined}
@@ -346,7 +353,7 @@ export function ReviewItemCard({
           sourceHover.onLeave();
           clearActiveCommentHighlight(comment.id);
         }}
-        onPointerDownCapture={sourceHover.dismiss}
+        onPointerDownCapture={touchMenu ? undefined : sourceHover.dismiss}
         onKeyDownCapture={(event) => {
           if (!editing && !snapshotOpen && event.target === event.currentTarget
             && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
@@ -373,9 +380,12 @@ export function ReviewItemCard({
           <button
             type="button"
             className="review-card__text-link-button"
-            onClick={jumpToAnchor}
-            title={t('reviewPanel.jumpToText')}
-            aria-label={t('reviewPanel.jumpToText')}
+            onClick={touchMenu ? () => {
+              if (articleRef.current) sourceHover.open(articleRef.current);
+            } : jumpToAnchor}
+            title={t(touchMenu ? 'reviewPanel.sourceInfo' : 'reviewPanel.jumpToText')}
+            aria-label={t(touchMenu ? 'reviewPanel.sourceInfo' : 'reviewPanel.jumpToText')}
+            aria-expanded={touchMenu ? Boolean(sourceHover.anchor) : undefined}
           >
             <BrushIcon name="arrow-back" size={10} />
           </button>
@@ -414,7 +424,10 @@ export function ReviewItemCard({
         <div
           className="review-card__body"
           title={ownedByNote ? t('reviewPanel.noteTaskHint') : undefined}
-          onDoubleClick={(event) => {
+          onClick={touchMenu ? () => {
+            if (articleRef.current) sourceHover.open(articleRef.current);
+          } : undefined}
+          onDoubleClick={touchMenu ? undefined : (event) => {
             event.stopPropagation();
             if (busy) return;
             sourceHover.dismiss();
@@ -466,6 +479,7 @@ export function ReviewItemCard({
           actions={actions}
           onDismiss={sourceHover.dismiss}
           autoFocus={cardRequested}
+          placement={touchMenu ? 'bottom-start' : undefined}
         />
       )}
     </>

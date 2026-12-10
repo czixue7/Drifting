@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type Dispatch, type MouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import type { MobileDeskAction, MobileDrawer } from './mobile-desk-controller';
 
 /** How much of the pushed-aside paper stays on screen, px: enough to tap or pull it back. */
@@ -18,6 +18,8 @@ interface Pan {
   t: number;
   /** Where the paper rested when the finger came down, px (+ shows the left desk). */
   base: number;
+  origin: number;
+  width: number;
   decided: 'pan' | 'no' | null;
   lastX: number;
   lastT: number;
@@ -49,31 +51,36 @@ export function useDeskPan({ deskRef, paperRef, drawer, writing, dispatch }: {
   dispatch: Dispatch<MobileDeskAction>;
 }) {
   const panRef = useRef<Pan | null>(null);
-  const [panning, setPanning] = useState(false);
-  const [side, setSide] = useState<'left' | 'right'>('left');
-
-  const width = () => Math.max(120, (deskRef.current?.clientWidth ?? window.innerWidth) - DESK_SLIVER_PX);
-  const restingOffset = useCallback(
-    () => (drawer === 'left' ? width() : drawer === 'right' ? -width() : 0),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- width reads the live desk
-    [drawer],
-  );
+  const frame = useRef(0);
+  const suppressClick = useRef(false);
+  const [settlement, setSettlement] = useState(0);
 
   const write = (offset: number, velocity: number) => {
     const desk = deskRef.current;
     const paper = paperRef.current;
     if (!desk || !paper) return;
-    desk.style.setProperty('--m-paper-x', `${offset}px`);
+    const side = offset < 0 ? 'right' : offset > 0 ? 'left' : desk.dataset.panning ?? 'left';
+    if (desk.dataset.panning !== side) desk.dataset.panning = side;
+    paper.style.setProperty('--m-paper-x', `${offset}px`);
     paper.style.setProperty('--flow', String(Math.abs(offset)));
     paper.style.setProperty('--flowa', String(Math.min(1, Math.abs(velocity) * 1.6)));
   };
-  const release = () => {
-    deskRef.current?.style.removeProperty('--m-paper-x');
-    paperRef.current?.style.setProperty('--flowa', '0');
-  };
+  useLayoutEffect(() => {
+    const desk = deskRef.current;
+    const paper = paperRef.current;
+    if (!settlement || !desk?.dataset.panning || !paper || panRef.current) return;
+    // Commit the last dragged position before transitioning to the drawer's
+    // new rest position. The browser must not animate via the old rest point.
+    paper.getBoundingClientRect();
+    delete desk.dataset.panning;
+    paper.style.removeProperty('--m-paper-x');
+    paper.style.setProperty('--flowa', '0');
+  }, [deskRef, paperRef, settlement]);
+  useLayoutEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   const start = (event: ReactPointerEvent, fromDesk: boolean) => {
     if (event.pointerType === 'mouse' || !event.isPrimary) return;
+    suppressClick.current = false;
     const target = event.target instanceof Element ? event.target : null;
     if (target && !event.currentTarget.contains(target)) return;
     if (target?.closest('.m-dock, .m-paper-scrollbar, .editor__scrollmap-tick, .m-kbar, .hover-card-surface, [data-desk-pan="off"]')) return;
@@ -82,10 +89,16 @@ export function useDeskPan({ deskRef, paperRef, drawer, writing, dispatch }: {
       if (event.clientX > WRITING_EDGE_PX && event.clientX < w - WRITING_EDGE_PX) return;
     }
     if (fromDesk && drawer === 'none') return;
+    const paper = paperRef.current;
+    if (!paper) return;
+    const width = Math.max(120, (deskRef.current?.clientWidth ?? window.innerWidth) - DESK_SLIVER_PX);
+    const base = drawer === 'left' ? width : drawer === 'right' ? -width : 0;
+    const transform = getComputedStyle(paper).transform;
+    const origin = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m41;
     const now = performance.now();
     panRef.current = {
       id: event.pointerId, x: event.clientX, y: event.clientY, t: now,
-      base: restingOffset(), decided: null, lastX: event.clientX, lastT: now, velocity: 0, offset: restingOffset(),
+      base, origin, width, decided: null, lastX: event.clientX, lastT: now, velocity: 0, offset: origin,
     };
   };
 
@@ -106,57 +119,72 @@ export function useDeskPan({ deskRef, paperRef, drawer, writing, dispatch }: {
       if (pan.base < 0 && dx < 0) { pan.decided = 'no'; return; }
       pan.decided = 'pan';
       (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
-      setPanning(true);
-      setSide(pan.base > 0 || (pan.base === 0 && dx > 0) ? 'left' : 'right');
+      const desk = deskRef.current;
+      if (desk) desk.dataset.panning = (pan.base || dx) < 0 ? 'right' : 'left';
+      // Freeze the live transform if this touch interrupted a transition.
+      write(pan.origin, 0);
     }
-    const w = width();
-    const raw = pan.base + dx;
-    // Past a desk's width the paper only gives a little, like a held weight.
-    const offset = raw > w ? w + (raw - w) * 0.18 : raw < -w ? -w + (raw + w) * 0.18 : raw;
+    const w = pan.width;
+    const raw = pan.origin + dx;
+    // An open desk closes onto the centre, even when the finger overshoots.
+    const min = pan.base > 0 ? 0 : -w;
+    const max = pan.base < 0 ? 0 : w;
+    const offset = Math.max(min, Math.min(max, raw));
     const now = performance.now();
     const dt = Math.max(1, now - pan.lastT);
     pan.velocity = pan.velocity * 0.6 + ((event.clientX - pan.lastX) / dt) * 0.4;
     pan.lastX = event.clientX;
     pan.lastT = now;
     pan.offset = offset;
-    if (pan.base === 0) setSide(offset >= 0 ? 'left' : 'right');
-    write(offset, pan.velocity);
+    if (!frame.current) {
+      frame.current = requestAnimationFrame(() => {
+        frame.current = 0;
+        if (panRef.current === pan) write(pan.offset, pan.velocity);
+      });
+    }
   };
 
-  const end = (event: ReactPointerEvent) => {
+  const finish = (event: ReactPointerEvent, cancelled = false) => {
     const pan = panRef.current;
     if (!pan || pan.id !== event.pointerId) return;
     panRef.current = null;
     if (pan.decided !== 'pan') return;
-    const next = settleDrawer(pan.base, pan.offset, pan.velocity, width());
-    release();
-    setPanning(false);
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+    write(pan.offset, 0);
+    suppressClick.current = true;
+    setSettlement((previous) => previous + 1);
+    if (cancelled) return;
+    const velocity = performance.now() - pan.lastT > 85 ? 0 : pan.velocity;
+    const next = settleDrawer(pan.base, pan.offset, velocity, pan.width);
     if (next === 'none') dispatch({ type: 'close-drawer' });
     else dispatch({ type: 'open-drawer', side: next });
   };
 
-  const cancel = () => {
-    if (panRef.current?.decided === 'pan') {
-      release();
-      setPanning(false);
-    }
-    panRef.current = null;
+  const stopDragClick = (event: MouseEvent) => {
+    if (!suppressClick.current || event.detail === 0) return;
+    suppressClick.current = false;
+    event.preventDefault();
+    event.stopPropagation();
   };
 
+  const handlers = {
+    onPointerMove: move,
+    onPointerUp: (event: ReactPointerEvent) => finish(event),
+    onPointerCancel: (event: ReactPointerEvent) => finish(event, true),
+    onLostPointerCapture: (event: ReactPointerEvent) => {
+      if (event.target === event.currentTarget) finish(event, true);
+    },
+    onClickCapture: stopDragClick,
+  };
   return {
-    panning,
-    side,
     paperHandlers: {
+      ...handlers,
       onPointerDown: (event: ReactPointerEvent) => start(event, false),
-      onPointerMove: move,
-      onPointerUp: end,
-      onPointerCancel: cancel,
     },
     drawerHandlers: {
+      ...handlers,
       onPointerDown: (event: ReactPointerEvent) => start(event, true),
-      onPointerMove: move,
-      onPointerUp: end,
-      onPointerCancel: cancel,
     },
   };
 }

@@ -54,7 +54,7 @@ describe('unified Review surface acceptance', () => {
     expect(desk).toContain('<MobileRightSidebar');
   });
 
-  it('keeps source navigation on the card header arrow', () => {
+  it('keeps direct source navigation on desktop and previews on touch', () => {
     const card = source('src/renderer/features/comments/ReviewItemCard.tsx');
     const css = source('src/styles/comments-review.css');
     const zh = source('src/renderer/locales/zh-CN.json');
@@ -62,7 +62,8 @@ describe('unified Review surface acceptance', () => {
 
     expect(card).toContain('{canJump && (');
     expect(card).toContain('className="review-card__text-link-button"');
-    expect(card).toContain('onClick={jumpToAnchor}');
+    expect(card).toMatch(/onClick=\{touchMenu \? \(\) => \{[\s\S]*?sourceHover\.open\(articleRef\.current\);\s*\} : jumpToAnchor\}/);
+    expect(card).toContain('onSelect: jumpToAnchor');
     expect(card).toContain('<BrushIcon name="arrow-back" size={10} />');
     expect(card).not.toContain('review-card__body--link');
     expect(css).toMatch(

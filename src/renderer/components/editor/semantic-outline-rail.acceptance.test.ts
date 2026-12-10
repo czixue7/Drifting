@@ -172,7 +172,8 @@ describe('semantic outline rail acceptance wiring', () => {
     expect(commentsReviewCss).toMatch(
       /\.editor__scrollmap-tick\s*\{[\s\S]*?pointer-events:\s*auto;/,
     );
-    expect(scrollMarkers).toContain('onClick={() => jump(tick)}');
+    expect(scrollMarkers).toContain('else jump(tick);');
+    expect(scrollMarkers).toContain('onLocate={() => jump(selection.tick)}');
     expect(scrollMarkers).toContain("scrollIntoView({ behavior: 'smooth', block: 'center' })");
     // Agent ticks flash their blocks; a comment tick draws its anchor in sand on every shell.
     expect(scrollMarkers).toContain('blocks.forEach(flashBlock)');

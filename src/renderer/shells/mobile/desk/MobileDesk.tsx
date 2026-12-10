@@ -316,7 +316,6 @@ export function MobileDesk({ projectId }: { projectId: string }) {
         className="m-root"
         data-debug-id="mobile-workspace"
         data-drawer={desk.drawer}
-        data-panning={pan.panning ? pan.side : undefined}
         data-writing={desk.writing ? 'true' : undefined}
         data-immersive={desk.immersive ? 'true' : undefined}
         data-bottom={desk.bottom ? desk.bottom.detent : undefined}
@@ -325,7 +324,7 @@ export function MobileDesk({ projectId }: { projectId: string }) {
         data-super-view={desk.superView ?? undefined}
         style={deskStyle}
       >
-        <div className="m-under" aria-hidden={desk.drawer === 'none' && !pan.panning ? 'true' : undefined}>
+        <div className="m-under" aria-hidden={desk.drawer === 'none' ? 'true' : undefined}>
           <div className="m-under__side m-under__side--left" inert={desk.drawer !== 'left' || undefined} {...pan.drawerHandlers}>
             <MobileLeftDesk
               panel={desk.left}
@@ -407,7 +406,7 @@ export function MobileDesk({ projectId }: { projectId: string }) {
         </div>
 
         {showPaper && (
-          <MobileProseNameCard paperRef={pageRef} writing={desk.writing} onOpen={(next) => navigator.open(next)} />
+          <MobileProseNameCard key={pageKey} paperRef={pageRef} writing={desk.writing} onOpen={(next) => navigator.open(next)} />
         )}
 
         {desk.writing && writing.editor && !writing.editor.isDestroyed && (

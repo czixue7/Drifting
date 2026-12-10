@@ -11,6 +11,14 @@ import { MANUAL_CHAPTER_WRITING_STATUSES, DRIFT_STATUSES, type WritingStatus } f
 import type { BrushIconName } from '../ui/BrushIcon';
 import type { HoverAction, HoverActionGroup } from '../ui/HoverCard';
 
+export function withPreviewOpen(
+  actions: HoverActionGroup[] | undefined,
+  label: string,
+  onSelect: () => void,
+): HoverActionGroup[] {
+  return [{ key: 'open', actions: [{ key: 'open', label, icon: { brush: 'arrow-out' }, onSelect }] }, ...(actions ?? [])];
+}
+
 /** Surface-specific actions shown after an entity's own ones (story graph edges…). */
 export interface EntityHoverExtraAction {
   action: string;

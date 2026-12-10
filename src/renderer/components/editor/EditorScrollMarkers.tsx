@@ -1,5 +1,7 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CommentTapPreview } from '../../features/comments/CommentTapPreview';
+import { getPlatformRuntime } from '../../platform/runtime';
 import type { CommentTargetKind } from '../../domain/comment';
 import { useDataStore } from '../../store/data-store';
 import { useSettingsStore } from '../../store/settings-store';
@@ -32,6 +34,8 @@ const LEAVE_MS = 300;
  * stays mounted. */
 export function EditorScrollMarkers({ scrollEl, projectId, targetKind, targetId }: EditorScrollMarkersProps) {
   const { t } = useTranslation();
+  const tapPreview = getPlatformRuntime().isMobileShell;
+  const [selection, setSelection] = useState<{ tick: ScrollMarkerTick; anchor: HTMLElement } | null>(null);
   const { isVisible, isPreparing } = useEditorSurfaceLifecycle();
   const commentMarksVisible = useSettingsStore((state) => state.commentMarksVisible);
   const selectComments = useMemo(() => createCommentMarkerSelector(projectId, targetKind, targetId, commentMarksVisible),
@@ -84,16 +88,30 @@ export function EditorScrollMarkers({ scrollEl, projectId, targetKind, targetId 
   const renderTick = (tick: ScrollMarkerTick, leaving: boolean) => {
     const seal = scrollMarkerSeal(tick.key);
     return (
-      <button key={tick.key} type="button" tabIndex={-1}
+      <button key={tick.key} type="button" tabIndex={tapPreview && !leaving ? 0 : -1}
         className={`editor__scrollmap-tick ${tick.cls} ${tick.laneCls} editor__scrollmap-tick--seal-${seal.shape}${leaving ? ' is-leaving' : ''}`}
         style={{ top: `${(tick.frac * 100).toFixed(3)}%`, '--seal-turn': `${seal.turn}deg` } as CSSProperties}
-        title={t(tick.titleKey)} onClick={() => jump(tick)} />
+        title={tapPreview && tick.key.startsWith('c:')
+          ? (tick.titleKey === 'editorScrollMarkers.jumpToTodo' ? 'TODO' : t('reviewPanel.comment'))
+          : t(tick.titleKey)}
+        data-touch-hold={tapPreview ? 'off' : undefined}
+        onClick={(event) => {
+          if (tapPreview && tick.key.startsWith('c:')) setSelection({ tick, anchor: event.currentTarget });
+          else jump(tick);
+        }} />
     );
   };
   return (
-    <div className="editor__scrollmap" aria-hidden="true">
-      {ticks.map(tick => renderTick(tick, false))}
-      {shown.leaving.map(tick => renderTick(tick, true))}
-    </div>
+    <>
+      <div className="editor__scrollmap" aria-hidden={tapPreview ? undefined : true}>
+        {ticks.map(tick => renderTick(tick, false))}
+        {shown.leaving.map(tick => renderTick(tick, true))}
+      </div>
+      {isVisible && selection?.anchor.isConnected && <CommentTapPreview
+        selection={{ ids: [selection.tick.key.slice(2)], anchor: selection.anchor }}
+        onDismiss={() => setSelection(null)}
+        onLocate={() => jump(selection.tick)}
+      />}
+    </>
   );
 }

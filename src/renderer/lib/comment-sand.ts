@@ -381,6 +381,10 @@ export class CommentSandPainter {
   private pointAt(): void {
     const pointer = this.pointer;
     if (!pointer) return;
+    this.pointIntent.propose(this.commentIdsAt(pointer.x, pointer.y));
+  }
+
+  commentIdsAt(x: number, y: number): string[] {
     const ids: string[] = [];
     const origins = new Map<HTMLElement, { left: number; top: number }>();
     for (const mark of this.marks.values()) {
@@ -394,9 +398,9 @@ export class CommentSandPainter {
         };
         origins.set(mark.host, origin);
       }
-      if (boxesContain(mark.boxes, pointer.x - origin.left, pointer.y - origin.top)) ids.push(mark.id);
+      if (boxesContain(mark.boxes, x - origin.left, y - origin.top)) ids.push(mark.id);
     }
-    this.pointIntent.propose(ids);
+    return ids;
   }
 
   private readonly onBeforeInput = () => {

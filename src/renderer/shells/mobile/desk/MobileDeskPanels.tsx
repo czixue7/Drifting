@@ -69,20 +69,34 @@ function DeskTabs<T extends string>({ panels, current, label, onChange, leading,
   leading?: ReactNode;
   trailing?: ReactNode;
 }) {
-  const swipe = useRef<{ id: number; x: number } | null>(null);
-  const onPointerDown = (event: ReactPointerEvent) => { swipe.current = { id: event.pointerId, x: event.clientX }; };
+  const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
+  const swiped = useRef(false);
+  const onPointerDown = (event: ReactPointerEvent) => {
+    swiped.current = false;
+    if (event.pointerType === 'touch' && event.isPrimary) {
+      swipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    }
+  };
   const onPointerUp = (event: ReactPointerEvent) => {
     const start = swipe.current;
     swipe.current = null;
     if (!start || start.id !== event.pointerId) return;
     const dx = event.clientX - start.x;
-    if (Math.abs(dx) < TAB_SWIPE_PX) return;
+    if (Math.abs(dx) < TAB_SWIPE_PX || Math.abs(dx) < Math.abs(event.clientY - start.y) * 1.2) return;
+    swiped.current = true;
     const index = panels.indexOf(current) + (dx < 0 ? 1 : -1);
     const next = panels[index];
     if (next) onChange(next);
   };
   return (
-    <header className="m-desk__tabs" onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => { swipe.current = null; }}>
+    <header className="m-desk__tabs" data-desk-pan="off"
+      onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => { swipe.current = null; }}
+      onClickCapture={(event) => {
+        if (!swiped.current || event.detail === 0) return;
+        swiped.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}>
       {leading}
       <PanelTabTray className="m-desk__tab-tray">
         {panels.map((panel) => (
@@ -153,7 +167,9 @@ export function MobileLeftDesk({ panel, target, onPanelChange, onLeaveBook, onSe
             <div className="m-desk__panel">
               <LeftSidebarSubHeader panel={candidate} />
               <div className="m-desk__panel-body">
-                {candidate === 'elements' ? <ElementPanel /> : candidate === 'drift' ? <DriftPanel /> : <ChapterPanel />}
+                {candidate === 'elements' ? <ElementPanel presentation="mobile" activeTarget={target} />
+                  : candidate === 'drift' ? <DriftPanel presentation="mobile" activeTarget={target} />
+                    : <ChapterPanel presentation="mobile" activeTarget={target} />}
               </div>
             </div>
           </SidebarEditorSelectionContext.Provider>

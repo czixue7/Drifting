@@ -245,6 +245,17 @@
       "height": 800,
       "hidesDock": true,
       "restoresDock": true
+    },
+    {
+      "screen": "workspace-touch",
+      "width": 360,
+      "height": 800,
+      "drawersSettleFromDrag": true,
+      "elementPreviewsBeforeOpen": true,
+      "reviewPreviewsBeforeLocate": true,
+      "proseLinkPreviewsBeforeOpen": true,
+      "commentMarkerPreviewsBeforeLocate": true,
+      "inlineCommentTapPreviews": true
     }
   ],
   "limitations": [

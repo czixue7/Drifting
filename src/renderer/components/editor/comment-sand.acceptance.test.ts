@@ -17,8 +17,9 @@ describe('sand in prose', () => {
   it('draws comment anchors in sand on every shell', () => {
     const mount = source('src/renderer/components/editor/CommentAnchorHighlights.tsx');
     expect(mount).toContain('const painter = useMemo(() => (scrollEl ? new CommentSandPainter(scrollEl) : null), [scrollEl]);');
-    // The mobile wash painter is gone: no shell switch, no second painter.
-    expect(mount).not.toContain('isMobileShell');
+    // The same painter attaches on every shell. Mobile only adds tap hit-testing.
+    expect(mount).toContain('presented ? painter?.attach() : undefined');
+    expect(mount).toContain('painter.commentIdsAt(touch.clientX, touch.clientY)');
     expect(mount).not.toContain('CommentHighlightPainter');
     expect(source('src/renderer/lib/comment-highlight.ts')).not.toContain('class CommentHighlightPainter');
     expect(mount).toContain('painter?.update(comments, activeId, selected, pointed)');
@@ -90,7 +91,7 @@ describe('sand in prose', () => {
     }
     const markers = source('src/renderer/components/editor/EditorScrollMarkers.tsx');
     expect(markers).toContain("if (tick.key.startsWith('c:')) selectCommentHighlight(tick.key.slice(2));");
-    expect(markers).not.toContain('isMobileShell');
+    expect(markers).toContain('onLocate={() => jump(selection.tick)}');
     const composer = source('src/renderer/components/editor/EditorCommentComposer.tsx');
     expect(composer).toMatch(/^\s*selectCommentHighlight\(created\.id\);$/m);
     expect(composer).not.toContain('isMobileShell');

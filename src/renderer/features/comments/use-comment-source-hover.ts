@@ -7,9 +7,9 @@ import { useHoverPreview } from '../entities/hover/entity-hover-card-model';
  * pressing, typing or editing puts it away at once (`dismiss`); the card's
  * ⋯ button shows it at once (`open`).
  */
-export function useCommentSourceHover(enabled: boolean) {
+export function useCommentSourceHover(enabled: boolean, hoverEnabled = true) {
   const id = useId();
-  const { preview, onEnter, onLeave, dismiss, open, card } = useHoverPreview<null>();
+  const { preview, onEnter, onLeave, dismiss, open, card } = useHoverPreview<null>(undefined, hoverEnabled);
   useEffect(() => { if (!enabled) dismiss(); }, [enabled, dismiss]);
   useEffect(() => {
     if (!preview) return;

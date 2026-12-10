@@ -21,6 +21,13 @@ import { useProjectStore } from '../src/renderer/store/project-store';
 import { useDataStore } from '../src/renderer/store/data-store';
 import { ChapterEndMenu } from '../src/renderer/components/editor/ChapterEndOrnament';
 import { ImmersiveWritingToggle } from '../src/renderer/components/workspaceChrome/ImmersiveWriting';
+import { CommentAnchorHighlights } from '../src/renderer/components/editor/CommentAnchorHighlights';
+import { EditorScrollMarkers } from '../src/renderer/components/editor/EditorScrollMarkers';
+import { ReviewItemCard } from '../src/renderer/features/comments/ReviewItemCard';
+import { ElementPanel } from '../src/renderer/components/leftBars/ElementPanel';
+import { createPlainCommentDoc, type Comment } from '../src/renderer/domain/comment';
+import { MobileProseNameCard } from '../src/renderer/shells/mobile/desk/MobileProseNameCard';
+import { DESK_SLIVER_PX, useDeskPan } from '../src/renderer/shells/mobile/desk/useDeskPan';
 import { createMobileDeskState, mobileDeskReducer } from '../src/renderer/shells/mobile/desk/mobile-desk-controller';
 import { ProjectDashboard } from '../src/renderer/views/ProjectDashboard';
 import { WorkspaceNavigationProvider } from '../src/renderer/features/workspace/navigation/WorkspaceNavigationContext';
@@ -28,6 +35,20 @@ import type { MobilePaper } from '../src/renderer/shells/mobile/workspace/mobile
 
 const params = new URLSearchParams(location.search);
 const compact = !params.has('desktop');
+const touchProject = 'synthetic-touch';
+const touchComment: Comment = {
+  id: 'touch-note', projectId: touchProject, kind: 'note', targetKind: 'node', targetId: 'touch-chapter',
+  targetBlockId: 'touch-block', targetBlockIdsJson: '[]', anchorJson: '{}', authorKind: 'user', authorId: null, authorName: null,
+  bodyJson: createPlainCommentDoc('合成批注正文'), status: 'open', priority: null, source: 'manual',
+  metadataJson: null, resolvedAt: null, createdAt: '', updatedAt: '',
+};
+if (params.has('workspace-touch')) {
+  useDataStore.setState({ comments: [touchComment], bookElements: [{
+    id: 'touch-element', projectId: touchProject, categoryId: null, name: '合成要素',
+    summary: '用来验收轻点预览的要素简介', contentJson: '{}', kvJson: '[]', aliases: [],
+    groupName: null, portraitAssetId: null, createdAt: '', updatedAt: '',
+  }] });
+}
 document.documentElement.dataset.shellMode = compact ? 'mobile' : 'desktop';
 document.documentElement.classList.toggle('dark', params.has('dark'));
 setI18nLocale(params.has('german') ? 'de' : 'zh-CN');
@@ -172,10 +193,57 @@ function PaperScrollbarFixture() {
   );
 }
 
+function WorkspaceTouchFixture() {
+  const [desk, dispatch] = useReducer(mobileDeskReducer, undefined, () => createMobileDeskState());
+  const [opened, setOpened] = useState('');
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const paper = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const pan = useDeskPan({ deskRef: root, paperRef: paper, drawer: desk.drawer, writing: false, dispatch });
+  return (
+    <WorkspaceNavigationProvider navigator={{
+      projectId: touchProject, open: ({ id }) => setOpened(id), activate: () => {},
+      showProjectHome: () => {}, leaveDeletedTarget: () => {},
+    }}>
+      <div ref={root} className="m-root" data-drawer={desk.drawer} data-opened={opened}
+        style={{ '--m-sliver': `${DESK_SLIVER_PX}px`, '--m-bottom-h': '0px' } as React.CSSProperties}>
+        <div className="m-under">
+          <div className="m-under__side m-under__side--left" inert={desk.drawer !== 'left'} {...pan.drawerHandlers}>
+            <ElementPanel presentation="mobile" />
+          </div>
+          <div className="m-under__side m-under__side--right" inert={desk.drawer !== 'right'} {...pan.drawerHandlers}>
+            <ReviewItemCard comment={touchComment} projectId={touchProject} />
+          </div>
+        </div>
+        <div ref={paper} className="m-paper" {...pan.paperHandlers}>
+          <div ref={page} className="m-paper__page">
+            <div ref={setScrollEl} className="editor-scroll" style={{ flex: 1, overflowY: 'auto' }}>
+              <div className="editor__spread"><article className="page">
+                <div className="ProseMirror">
+                  <p><span className="entity-link" data-target-kind="element" data-target-id="touch-element">正文要素链接</span></p>
+                  {Array.from({ length: 35 }, (_, i) => <p key={i}>第 {i + 1} 段合成正文</p>)}
+                  <p data-block-id="touch-block">在这里查看批注关联正文。</p>
+                  {Array.from({ length: 20 }, (_, i) => <p key={i}>继续阅读第 {i + 1} 段</p>)}
+                </div>
+              </article></div>
+            </div>
+            <EditorScrollMarkers scrollEl={scrollEl} projectId={touchProject} targetKind="node" targetId="touch-chapter" />
+            <CommentAnchorHighlights scrollEl={scrollEl} projectId={touchProject} targetKind="node" targetId="touch-chapter" />
+          </div>
+          {desk.drawer !== 'none' && <button type="button" className="m-paper__shield" onClick={() => dispatch({ type: 'close-drawer' })} />}
+        </div>
+        <MobileProseNameCard paperRef={page} writing={false} onOpen={({ id }) => setOpened(id)} />
+      </div>
+    </WorkspaceNavigationProvider>
+  );
+}
+
 createRoot(document.getElementById('root')!).render(
   <MemoryRouter initialEntries={[params.has('settings') ? '/settings' : '/']}>
     <Routes>
       <Route path="/" element={params.has('paper-scroll') ? <PaperScrollbarFixture />
+        : params.has('workspace-touch') ? <WorkspaceTouchFixture />
         : params.has('project-home') ? <ProjectHomeFixture />
         : params.has('dock') ? <DockFixture /> : <ProjectPickerView compact={compact} />} />
       <Route path="/settings" element={<MobileSettingsView />} />

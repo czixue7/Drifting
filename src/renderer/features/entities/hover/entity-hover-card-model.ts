@@ -245,7 +245,7 @@ export function openHoverCardsNow(run: () => void): void {
   }
 }
 
-export function useHoverPreview<T>(delayMs = HOVER_PREVIEW_DELAY_MS) {
+export function useHoverPreview<T>(delayMs = HOVER_PREVIEW_DELAY_MS, hoverEnabled = true) {
   const [preview, setPreview] = useState<EntityHoverPreview<T> | null>(null);
   const showTimerRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
@@ -260,6 +260,7 @@ export function useHoverPreview<T>(delayMs = HOVER_PREVIEW_DELAY_MS) {
 
   const onEnter = useCallback(
     (data: T, anchor: HTMLElement) => {
+      if (!hoverEnabled) return;
       clearTimers();
       if (openingNow > 0) {
         if (anchor.isConnected) setPreview({ data, anchor });
@@ -273,16 +274,17 @@ export function useHoverPreview<T>(delayMs = HOVER_PREVIEW_DELAY_MS) {
         if (anchor.isConnected) setPreview({ data, anchor });
       }, delayMs);
     },
-    [clearTimers, delayMs],
+    [clearTimers, delayMs, hoverEnabled],
   );
 
   const onLeave = useCallback(() => {
+    if (!hoverEnabled) return;
     clearTimers();
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null;
       setPreview(null);
     }, HOVER_CARD_GRACE_MS);
-  }, [clearTimers]);
+  }, [clearTimers, hoverEnabled]);
 
   const dismiss = useCallback(() => {
     clearTimers();

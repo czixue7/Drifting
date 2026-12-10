@@ -9,7 +9,7 @@ import loglevel from 'loglevel';
 
 import type { BookNode } from '../../domain/book-node';
 import { canonicalWordCount, CHAPTER_ORDER_STRIDE, isChapter } from '../../domain/book-node';
-import { entityHoverActions } from './entity-hover-actions';
+import { entityHoverActions, withPreviewOpen } from './entity-hover-actions';
 import { withChapterStorylineChoices } from '../../features/entities/hover/hover-choices';
 import { chapterStorylineIds, useChapterStorylineToggle } from '../../features/entities/hover/use-hover-choice-writes';
 import { GroupHeaderCell } from './GroupHeaderCell';
@@ -71,6 +71,7 @@ interface ChapterRowActions {
   enter(target: EntityHoverTarget, anchor: HTMLElement): void;
   leave(): void;
   activate(nodeId: string, agentChanged: boolean): void;
+  preview(target: EntityHoverTarget, anchor: HTMLElement): void;
   promote(): void;
 }
 
@@ -129,7 +130,11 @@ const ChapterRow = memo(function ChapterRow({
       onMouseLeave={() => {
         actions.leave();
       }}
-      onClick={() => actions.activate(node.id, agentChanged)}
+      data-touch-hold={presentation === 'mobile' ? 'off' : undefined}
+      onClick={(event) => {
+        if (presentation === 'mobile') actions.preview({ kind: 'node', id: node.id }, event.currentTarget);
+        else actions.activate(node.id, agentChanged);
+      }}
       onDoubleClick={presentation === 'desktop' ? () => actions.promote() : undefined}
     >
       {agentAdded || agentChanged ? (
@@ -369,8 +374,9 @@ export function ChapterPanel({
     onEnter: hoverEnter,
     onLeave: hoverLeave,
     dismiss: hoverDismiss,
+    open: previewAt,
     card: hoverCard,
-  } = useHoverPreview<EntityHoverTarget>();
+  } = useHoverPreview<EntityHoverTarget>(undefined, presentation === 'desktop');
   const toggleChapterStoryline = useChapterStorylineToggle(projectId);
   const hoverActionsFor = (target: EntityHoverTarget) => {
     if (target.kind === 'storyline') {
@@ -468,13 +474,14 @@ export function ChapterPanel({
   const rowActions = useMemo<ChapterRowActions>(() => ({
     enter: hoverEnter,
     leave: hoverLeave,
+    preview: previewAt,
     activate: (nodeId, agentChanged) => {
       hoverDismiss();
       if (agentChanged) useAgentActivityStore.getState().clearTouched('node', nodeId);
       activateRef.current({ entityType: 'node', id: nodeId });
     },
     promote: () => promoteRef.current(),
-  }), [hoverEnter, hoverLeave, hoverDismiss]);
+  }), [hoverEnter, hoverLeave, hoverDismiss, previewAt]);
 
   const renderNodeCard = (node: BookNode) => {
     const agentBusy = `node:${node.id}` in agentActive;
@@ -590,6 +597,7 @@ export function ChapterPanel({
                     }
                     onPreviewEnter={(anchor) => hoverEnter({ kind: 'storyline', id: storyline.id }, anchor)}
                     onPreviewLeave={hoverLeave}
+                    onPreviewPress={presentation === 'mobile' ? (anchor) => previewAt({ kind: 'storyline', id: storyline.id }, anchor) : undefined}
                     addButtonTitle={t('leftSidebar.groups.newChapterInStoryline')}
                     onAdd={() => void handleCreateNode(storyline.id)}
                     agentBusy={activity.busy || agentSelfBusy}
@@ -643,10 +651,15 @@ export function ChapterPanel({
         <EntityHoverCard
           target={hoverPreview.data}
           anchor={hoverPreview.anchor}
-          placement="right-start"
+          placement={presentation === 'mobile' ? 'bottom-start' : 'right-start'}
           pointer={hoverCard}
           onDismiss={hoverDismiss}
-          actions={hoverActionsFor(hoverPreview.data)}
+          actions={presentation === 'mobile' ? withPreviewOpen(hoverActionsFor(hoverPreview.data), t('mobileDesk.paper.openName'), () => {
+            const { kind, id } = hoverPreview.data;
+            if (kind !== 'node' && kind !== 'storyline') return;
+            if (`${kind}:${id}` in agentTouched) useAgentActivityStore.getState().clearTouched(kind, id);
+            activateTarget({ entityType: kind, id });
+          }) : hoverActionsFor(hoverPreview.data)}
         />
       )}
     </div>

@@ -103,7 +103,7 @@ export function HoverCardShell({
   const bodyRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<EntityHoverCardPosition | null>(null);
   const groups = (actions ?? []).filter((group) => group.actions.length > 0);
-  const interactive = Boolean(pointer);
+  const interactive = Boolean(pointer || groups.length);
 
   const updatePosition = useCallback(() => {
     const card = cardRef.current;
@@ -196,6 +196,14 @@ export function HoverCardShell({
   // Escape, or pressing anywhere but the card and its anchor, closes it.
   useEffect(() => {
     if (!interactive || !onDismiss) return undefined;
+    const drawerLayers = [
+      anchor.closest('.m-under__side'),
+      anchor.closest('.m-desk-band__panel'),
+    ].filter((layer): layer is Element => layer !== null);
+    const observer = drawerLayers.length && typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(() => { if (anchor.closest('[inert]')) onDismiss(); })
+      : null;
+    drawerLayers.forEach((layer) => observer?.observe(layer, { attributes: true, attributeFilter: ['inert'] }));
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       // Claimed, so a layer behind the card (a super view's escape stack)
@@ -211,6 +219,7 @@ export function HoverCardShell({
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => {
+      observer?.disconnect();
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown, true);
     };
