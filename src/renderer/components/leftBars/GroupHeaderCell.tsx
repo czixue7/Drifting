@@ -48,7 +48,7 @@ export interface GroupHeaderCellProps {
   onClick?: () => void;
   onDoubleClick?: () => void;
   onPreviewEnter?: (anchor: HTMLElement) => void;
-  onPreviewPress?: (anchor: HTMLElement) => void;
+  previewOnHold?: boolean;
   onPreviewLeave?: () => void;
   // Title shown as the + button tooltip. When omitted, the + button is
   // skipped entirely (useful for read-only group headers).
@@ -99,7 +99,7 @@ export function GroupHeaderCell({
   onClick,
   onDoubleClick,
   onPreviewEnter,
-  onPreviewPress,
+  previewOnHold,
   onPreviewLeave,
   addButtonTitle,
   onAdd,
@@ -182,8 +182,8 @@ export function GroupHeaderCell({
         selected={selected}
         color={color}
         className="left-sb-group-header left-sb-group-header--cell"
-        data-touch-hold={onPreviewPress ? 'off' : undefined}
-        onClick={onPreviewPress ? (event) => onPreviewPress(event.currentTarget) : onClick ?? (collapseDisabled ? undefined : onToggleCollapsed)}
+        data-touch-preview={previewOnHold ? '' : undefined}
+        onClick={onClick ?? (collapseDisabled ? undefined : onToggleCollapsed)}
         onDoubleClick={onDoubleClick}
         // The whole row anchors its hover card, whose actions the pointer can reach.
         onMouseEnter={(event) => onPreviewEnter?.(event.currentTarget)}
@@ -253,8 +253,8 @@ export function GroupHeaderCell({
           ? ` left-sb-group-header--frame ${collapsed ? 'is-collapsed' : 'is-expanded'}`
           : ''
       }`}
-      data-touch-hold={onPreviewPress ? 'off' : undefined}
-      onClick={onPreviewPress ? (event) => onPreviewPress(event.currentTarget) : onClick}
+      data-touch-preview={previewOnHold ? '' : undefined}
+      onClick={onClick}
       onDoubleClick={onDoubleClick}
       style={{
         display: 'flex',
@@ -373,8 +373,7 @@ export function GroupHeaderCell({
               onBlur={onPreviewLeave}
               onClick={(event) => {
                 event.stopPropagation();
-                if (onPreviewPress) onPreviewPress(event.currentTarget);
-                else onClick?.();
+                onClick?.();
               }}
               style={{
                 display: 'flex',

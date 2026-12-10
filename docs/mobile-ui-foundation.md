@@ -131,11 +131,13 @@ two rows: back and the view switcher, then the view's own controls.
 - **A name is a door** (`desk/MobileProseNameCard.tsx`). Reading, a tap on a
   linked name brings up that element's card with a row that opens it, without
   placing the caret. Writing, a tap on a name places the caret.
-- **Tap previews.** Chapter, storyline, element, category and drift rows in
-  the left desk open the same previews as desktop. Open the editor from the
-  card. In Review, tap a comment to see its source and actions, then choose
+- **Previews.** Tap a chapter, storyline, element, category or drift in the
+  left desk to open it. Hold the row to read its preview and show its actions.
+  In Review, tap a comment to see its source and actions, then choose
   the text link to jump. In the paper, tap a mark in the prose or a comment
   marker by the scrollbar to read the note before locating its text.
+  Mobile previews use compact type and scroll when their contents exceed the
+  viewport. Chapter titles use a smaller type scale and wrap if needed.
 - **Desk gestures.** A horizontal drag moves the paper on the next animation
   frame and settles from its last position. Vertical gestures keep scrolling
   the contents. A swipe on the desk's tab row switches panels.

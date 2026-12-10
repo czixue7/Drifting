@@ -64,6 +64,7 @@ export function installTouchHold(root: HTMLElement, onHold?: (target: Element) =
 
   const onPointerDown = (event: PointerEvent) => {
     cancel();
+    swallowUntil = 0;
     if (event.pointerType !== 'touch' || !event.isPrimary) return;
     const target = event.target instanceof Element ? event.target : null;
     if (!target || target.closest(SYSTEM_HOLD_SELECTOR) || target.closest(CARD_SELECTOR)) return;
@@ -87,7 +88,7 @@ export function installTouchHold(root: HTMLElement, onHold?: (target: Element) =
   const onPointerMove = (event: PointerEvent) => {
     if (!hold || event.pointerId !== hold.pointerId) return;
     if (hold.fired) {
-      arm(hold, event.clientX, event.clientY);
+      if (!hold.target.closest('[data-touch-preview]')) arm(hold, event.clientX, event.clientY);
       return;
     }
     if (Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > TOUCH_SLOP_PX) cancel();

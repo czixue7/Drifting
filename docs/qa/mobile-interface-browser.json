@@ -251,11 +251,20 @@
       "width": 360,
       "height": 800,
       "drawersSettleFromDrag": true,
-      "elementPreviewsBeforeOpen": true,
+      "directoryHoldPreviews": true,
+      "directoryTapOpens": true,
       "reviewPreviewsBeforeLocate": true,
       "proseLinkPreviewsBeforeOpen": true,
       "commentMarkerPreviewsBeforeLocate": true,
       "inlineCommentTapPreviews": true
+    },
+    {
+      "screen": "workspace-compact-type",
+      "width": 320,
+      "height": 620,
+      "titleFits": true,
+      "compactCardFits": true,
+      "cardActionsReachable": true
     }
   ],
   "limitations": [

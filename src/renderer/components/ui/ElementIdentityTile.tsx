@@ -18,7 +18,7 @@ interface ElementIdentityTileProps {
   onActivate: () => void;
   onPromote: () => void;
   onPreviewEnter: (anchor: HTMLElement) => void;
-  onPreviewPress?: (anchor: HTMLElement) => void;
+  previewOnHold?: boolean;
   onPreviewLeave: () => void;
 }
 
@@ -52,7 +52,7 @@ export function ElementIdentityTile({
   onActivate,
   onPromote,
   onPreviewEnter,
-  onPreviewPress,
+  previewOnHold,
   onPreviewLeave,
 }: ElementIdentityTileProps) {
   const label = element.name.trim() || '?';
@@ -67,8 +67,8 @@ export function ElementIdentityTile({
       color={color}
       className="element-identity-tile"
       style={style}
-      data-touch-hold={onPreviewPress ? 'off' : undefined}
-      onClick={(event) => onPreviewPress ? onPreviewPress(event.currentTarget) : onActivate()}
+      data-touch-preview={previewOnHold ? '' : undefined}
+      onClick={onActivate}
       onDoubleClick={onPromote}
       onMouseEnter={(event) => onPreviewEnter(event.currentTarget)}
       onMouseLeave={onPreviewLeave}
@@ -80,11 +80,7 @@ export function ElementIdentityTile({
         className="element-identity-tile__open"
         aria-label={label}
         aria-current={selected ? 'page' : undefined}
-        onClick={(event) => {
-          event.stopPropagation();
-          if (onPreviewPress) onPreviewPress(event.currentTarget);
-          else onActivate();
-        }}
+        onClick={(event) => { event.stopPropagation(); onActivate(); }}
         onDoubleClick={(event) => { event.stopPropagation(); onPromote(); }}
       >
         <KindMark kind="element" color={color} busy={agentState === 'busy'} />

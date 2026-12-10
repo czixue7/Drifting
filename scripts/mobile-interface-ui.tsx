@@ -1,4 +1,4 @@
-import { useReducer, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { setI18nLocale } from '../src/renderer/lib/i18n';
@@ -28,6 +28,7 @@ import { ElementPanel } from '../src/renderer/components/leftBars/ElementPanel';
 import { createPlainCommentDoc, type Comment } from '../src/renderer/domain/comment';
 import { MobileProseNameCard } from '../src/renderer/shells/mobile/desk/MobileProseNameCard';
 import { DESK_SLIVER_PX, useDeskPan } from '../src/renderer/shells/mobile/desk/useDeskPan';
+import { installTouchHold } from '../src/renderer/shells/mobile/desk/mobile-touch-hold';
 import { createMobileDeskState, mobileDeskReducer } from '../src/renderer/shells/mobile/desk/mobile-desk-controller';
 import { ProjectDashboard } from '../src/renderer/views/ProjectDashboard';
 import { WorkspaceNavigationProvider } from '../src/renderer/features/workspace/navigation/WorkspaceNavigationContext';
@@ -45,7 +46,8 @@ const touchComment: Comment = {
 if (params.has('workspace-touch')) {
   useDataStore.setState({ comments: [touchComment], bookElements: [{
     id: 'touch-element', projectId: touchProject, categoryId: null, name: '合成要素',
-    summary: '用来验收轻点预览的要素简介', contentJson: '{}', kvJson: '[]', aliases: [],
+    summary: params.has('compact-card') ? '窄屏上的预览简介仍可滚动到底部。\n'.repeat(30) : '用来验收预览的要素简介',
+    contentJson: '{}', kvJson: '[]', aliases: [],
     groupName: null, portraitAssetId: null, createdAt: '', updatedAt: '',
   }] });
 }
@@ -201,6 +203,7 @@ function WorkspaceTouchFixture() {
   const paper = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const pan = useDeskPan({ deskRef: root, paperRef: paper, drawer: desk.drawer, writing: false, dispatch });
+  useEffect(() => root.current ? installTouchHold(root.current) : undefined, []);
   return (
     <WorkspaceNavigationProvider navigator={{
       projectId: touchProject, open: ({ id }) => setOpened(id), activate: () => {},
@@ -220,6 +223,7 @@ function WorkspaceTouchFixture() {
           <div ref={page} className="m-paper__page">
             <div ref={setScrollEl} className="editor-scroll" style={{ flex: 1, overflowY: 'auto' }}>
               <div className="editor__spread"><article className="page">
+                <h1 className="page__title">第十二章 雨夜归来的陌生人</h1>
                 <div className="ProseMirror">
                   <p><span className="entity-link" data-target-kind="element" data-target-id="touch-element">正文要素链接</span></p>
                   {Array.from({ length: 35 }, (_, i) => <p key={i}>第 {i + 1} 段合成正文</p>)}

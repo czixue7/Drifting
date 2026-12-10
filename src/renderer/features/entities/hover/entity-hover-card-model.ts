@@ -260,12 +260,12 @@ export function useHoverPreview<T>(delayMs = HOVER_PREVIEW_DELAY_MS, hoverEnable
 
   const onEnter = useCallback(
     (data: T, anchor: HTMLElement) => {
-      if (!hoverEnabled) return;
       clearTimers();
       if (openingNow > 0) {
         if (anchor.isConnected) setPreview({ data, anchor });
         return;
       }
+      if (!hoverEnabled) return;
       watchScroll();
       const enteredAt = performance.now();
       showTimerRef.current = window.setTimeout(() => {

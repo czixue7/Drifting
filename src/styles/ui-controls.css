@@ -3082,10 +3082,33 @@ html[data-shell-mode] .hover-card__row--danger::before {
   --hover-card-line: hsl(var(--destructive));
 }
 
-/* No hover on touch: a ⋯ button opens the card, so its rows are taps. */
+html[data-shell-mode='mobile'] .hover-card {
+  --hover-card-pad: 12px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+html[data-shell-mode='mobile'] .hover-card__body {
+  flex: none;
+  overflow: visible;
+  padding: 10px 12px;
+  mask-image: none;
+}
+
+html[data-shell-mode='mobile'] :is(.hover-card__text, .hover-card__kv-row) {
+  line-height: 1.45;
+}
+
+/* Preserve the touch area while letting longer actions use another line. */
 html[data-shell-mode='mobile'] .hover-card__row {
+  height: auto;
   min-height: 44px;
   touch-action: manipulation;
+}
+
+html[data-shell-mode='mobile'] .hover-card__row-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* A count or a note at the row's far end (× 8 with someone, 3 处). */

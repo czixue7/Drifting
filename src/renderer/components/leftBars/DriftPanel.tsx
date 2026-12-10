@@ -231,7 +231,6 @@ export function DriftPanel({
     onEnter: hoverEnter,
     onLeave: hoverLeave,
     dismiss: hoverDismiss,
-    open: previewAt,
     card: hoverCard,
   } = useHoverPreview<DriftHoverTarget>(undefined, presentation === 'desktop');
 
@@ -311,12 +310,8 @@ export function DriftPanel({
         onMouseLeave={() => {
           hoverLeave();
         }}
-        data-touch-hold={presentation === 'mobile' ? 'off' : undefined}
-        onClick={(event) => {
-          if (presentation === 'mobile') {
-            previewAt({ kind: 'node', id: node.id }, event.currentTarget);
-            return;
-          }
+        data-touch-preview={presentation === 'mobile' ? '' : undefined}
+        onClick={() => {
           hoverDismiss();
           if (agentChanged) useAgentActivityStore.getState().clearTouched('node', node.id);
           activateTarget({ entityType: 'node', id: node.id });
@@ -420,7 +415,7 @@ export function DriftPanel({
         descIds.map((id) => entityKey('node', id)),
       );
       header = (
-        <div style={{ paddingLeft: indentPad }} {...groupHover}>
+        <div style={{ paddingLeft: indentPad }} data-touch-preview={presentation === 'mobile' ? '' : undefined} {...groupHover}>
           <GroupHeaderCell
             name={group.name}
             count={descIds.length}

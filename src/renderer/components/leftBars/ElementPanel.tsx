@@ -134,7 +134,6 @@ export function ElementPanel({
     onEnter: hoverEnter,
     onLeave: hoverLeave,
     dismiss: hoverDismiss,
-    open: previewAt,
     card: hoverCard,
   } = useHoverPreview<EntityHoverTarget>(undefined, presentation === 'desktop');
   const hoverActionsFor = (target: EntityHoverTarget, anchor: HTMLElement) => {
@@ -425,12 +424,8 @@ export function ElementPanel({
         onMouseLeave={() => {
           hoverLeave();
         }}
-        data-touch-hold={presentation === 'mobile' ? 'off' : undefined}
-        onClick={(event) => {
-          if (presentation === 'mobile') {
-            previewAt({ kind: 'element', id: element.id }, event.currentTarget);
-            return;
-          }
+        data-touch-preview={presentation === 'mobile' ? '' : undefined}
+        onClick={() => {
           hoverDismiss();
           if (agentChanged) useAgentActivityStore.getState().clearTouched('element', element.id);
           activateTarget({ entityType: 'element', id: element.id });
@@ -534,7 +529,7 @@ export function ElementPanel({
           activateTarget({ entityType: 'element', id: element.id });
         }}
         onPromote={presentation === 'desktop' ? promoteCurrentTab : () => undefined}
-        onPreviewPress={presentation === 'mobile' ? (anchor) => previewAt({ kind: 'element', id: element.id }, anchor) : undefined}
+        previewOnHold={presentation === 'mobile'}
         onPreviewEnter={(anchor) => hoverEnter({ kind: 'element', id: element.id }, anchor)}
         onPreviewLeave={hoverLeave}
       />
@@ -640,7 +635,7 @@ export function ElementPanel({
                     isUncategorized ? undefined : t('elementCategoryCreateMenu.openCreateMenu')
                   }
                   onPreviewEnter={isUncategorized ? undefined : (anchor) => hoverEnter({ kind: 'category', id: categoryId }, anchor)}
-                  onPreviewPress={!isUncategorized && presentation === 'mobile' ? (anchor) => previewAt({ kind: 'category', id: categoryId }, anchor) : undefined}
+                  previewOnHold={!isUncategorized && presentation === 'mobile'}
                   onPreviewLeave={hoverLeave}
                   // "未分类" has no real category, so it cannot own a creation
                   // menu. A real category's single + branches to element/group

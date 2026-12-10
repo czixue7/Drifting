@@ -71,7 +71,6 @@ interface ChapterRowActions {
   enter(target: EntityHoverTarget, anchor: HTMLElement): void;
   leave(): void;
   activate(nodeId: string, agentChanged: boolean): void;
-  preview(target: EntityHoverTarget, anchor: HTMLElement): void;
   promote(): void;
 }
 
@@ -130,11 +129,8 @@ const ChapterRow = memo(function ChapterRow({
       onMouseLeave={() => {
         actions.leave();
       }}
-      data-touch-hold={presentation === 'mobile' ? 'off' : undefined}
-      onClick={(event) => {
-        if (presentation === 'mobile') actions.preview({ kind: 'node', id: node.id }, event.currentTarget);
-        else actions.activate(node.id, agentChanged);
-      }}
+      data-touch-preview={presentation === 'mobile' ? '' : undefined}
+      onClick={() => actions.activate(node.id, agentChanged)}
       onDoubleClick={presentation === 'desktop' ? () => actions.promote() : undefined}
     >
       {agentAdded || agentChanged ? (
@@ -374,7 +370,6 @@ export function ChapterPanel({
     onEnter: hoverEnter,
     onLeave: hoverLeave,
     dismiss: hoverDismiss,
-    open: previewAt,
     card: hoverCard,
   } = useHoverPreview<EntityHoverTarget>(undefined, presentation === 'desktop');
   const toggleChapterStoryline = useChapterStorylineToggle(projectId);
@@ -474,14 +469,13 @@ export function ChapterPanel({
   const rowActions = useMemo<ChapterRowActions>(() => ({
     enter: hoverEnter,
     leave: hoverLeave,
-    preview: previewAt,
     activate: (nodeId, agentChanged) => {
       hoverDismiss();
       if (agentChanged) useAgentActivityStore.getState().clearTouched('node', nodeId);
       activateRef.current({ entityType: 'node', id: nodeId });
     },
     promote: () => promoteRef.current(),
-  }), [hoverEnter, hoverLeave, hoverDismiss, previewAt]);
+  }), [hoverEnter, hoverLeave, hoverDismiss]);
 
   const renderNodeCard = (node: BookNode) => {
     const agentBusy = `node:${node.id}` in agentActive;
@@ -597,7 +591,7 @@ export function ChapterPanel({
                     }
                     onPreviewEnter={(anchor) => hoverEnter({ kind: 'storyline', id: storyline.id }, anchor)}
                     onPreviewLeave={hoverLeave}
-                    onPreviewPress={presentation === 'mobile' ? (anchor) => previewAt({ kind: 'storyline', id: storyline.id }, anchor) : undefined}
+                    previewOnHold={presentation === 'mobile'}
                     addButtonTitle={t('leftSidebar.groups.newChapterInStoryline')}
                     onAdd={() => void handleCreateNode(storyline.id)}
                     agentBusy={activity.busy || agentSelfBusy}

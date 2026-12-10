@@ -540,8 +540,15 @@ try {
     })`);
   };
   await swipe([100, 140, 180, 225, 285], 430, 'left', 1);
-  await tap('.m-under__side--left [data-touch-hold="off"]', '合成要素');
+  const elementRow = '.m-under__side--left [data-touch-preview]';
+  const holdPoint = await evaluate(`(() => {
+    const row = document.querySelector('${elementRow}').getBoundingClientRect();
+    return { x: row.x + row.width / 2, y: row.y + row.height / 2 };
+  })()`);
+  await client.Input.dispatchTouchEvent({ type: 'touchStart', touchPoints: [holdPoint] });
   await waitFor('.hover-card--interactive');
+  await client.Input.dispatchTouchEvent({ type: 'touchEnd', touchPoints: [] });
+  await settle();
   assert(await evaluate("!document.querySelector('.m-root').dataset.opened"));
   await tap('.hover-card button', '打开');
   await waitFor('.m-root[data-opened="touch-element"]');
@@ -553,6 +560,11 @@ try {
   await tap('.hover-card button', '跳转到关联文字');
   await waitFor('.m-root[data-opened="touch-chapter"]');
   await swipe([82, 126, 170, 217, 275], 430, 'none', 1);
+
+  await swipe([100, 140, 180, 225, 285], 430, 'left', 1);
+  await tap(elementRow, '合成要素');
+  await waitFor('.m-root[data-opened="touch-element"]');
+  assert(await evaluate("!document.querySelector('.hover-card--interactive')"));
 
   await open(360, '?workspace-touch', '.editor__scrollmap-tick', 800);
   await tap('.entity-link');
@@ -599,8 +611,36 @@ try {
   })()`);
   assert(inlineResult.preview, JSON.stringify(inlineResult));
   samples.push({ screen: 'workspace-touch', width: 360, height: 800,
-    drawersSettleFromDrag: true, elementPreviewsBeforeOpen: true, reviewPreviewsBeforeLocate: true,
+    drawersSettleFromDrag: true, directoryHoldPreviews: true, directoryTapOpens: true, reviewPreviewsBeforeLocate: true,
     proseLinkPreviewsBeforeOpen: true, commentMarkerPreviewsBeforeLocate: true, inlineCommentTapPreviews: true });
+
+  await open(320, '?workspace-touch&compact-card', '.page__title', 620);
+  const titleFits = await evaluate(`(() => {
+    const title = document.querySelector('.page__title');
+    const computed = getComputedStyle(title);
+    return title.offsetHeight <= Math.ceil(parseFloat(computed.lineHeight)) + 1 &&
+      parseFloat(computed.fontSize) <= 22;
+  })()`);
+  assert(titleFits);
+  await screenshot('workspace-compact-title');
+  await tap('.entity-link');
+  await waitFor('.hover-card--interactive');
+  const compactCardFits = await evaluate(`(() => {
+    const card = document.querySelector('.hover-card--interactive');
+    const bounds = card.getBoundingClientRect();
+    return parseFloat(getComputedStyle(card).fontSize) <= 13 && bounds.left >= 0 &&
+      bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight;
+  })()`);
+  assert(compactCardFits);
+  await screenshot('workspace-compact-card');
+  const cardActionsReachable = await evaluate(`(() => {
+    const card = document.querySelector('.hover-card--interactive');
+    card.scrollTop = card.scrollHeight;
+    const action = card.querySelector('button').getBoundingClientRect();
+    return card.scrollTop > 0 && action.bottom <= card.getBoundingClientRect().bottom;
+  })()`);
+  assert(cardActionsReachable);
+  samples.push({ screen: 'workspace-compact-type', width: 320, height: 620, titleFits, compactCardFits, cardActionsReachable });
 
   assert.deepEqual(errors, []);
   writeFileSync('docs/qa/mobile-interface-browser.json', JSON.stringify({

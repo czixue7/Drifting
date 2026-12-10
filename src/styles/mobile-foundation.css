@@ -81,7 +81,7 @@ html[data-shell-mode='mobile'] .menu-surface__item {
 }
 
 html[data-shell-mode='mobile'] .hover-card-surface {
-  font-size: var(--ui-font-secondary);
+  font-size: var(--ui-font-caption);
 }
 
 @media (prefers-reduced-motion: reduce) {
