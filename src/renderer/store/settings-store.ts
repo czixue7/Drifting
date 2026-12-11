@@ -326,6 +326,10 @@ interface SettingsState {
   setAgentProvider: (provider: AgentProviderId) => void;
   agentModel: AgentModel;
   setAgentModel: (m: AgentModel) => void;
+  customApiModel: string;
+  setCustomApiModel: (model: string) => void;
+  customApiConnectionId: string;
+  setCustomApiConnectionId: (id: string) => void;
   agentEffort: AgentEffort;
   setAgentEffort: (e: AgentEffort) => void;
   agentThinking: AgentThinking;
@@ -490,6 +494,10 @@ export const useSettingsStore = create<SettingsState>()(
           };
         }),
       agentModel: DEFAULT_AGENT_MODEL,
+      customApiModel: '',
+      setCustomApiModel: (model) => set({ customApiModel: model }),
+      customApiConnectionId: '',
+      setCustomApiConnectionId: (id) => set({ customApiConnectionId: id }),
       setAgentModel: (m) =>
         set((state) => {
           const agentModel = normalizeAgentProviderModel(state.agentProvider, m);

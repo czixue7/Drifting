@@ -24,6 +24,7 @@ import {
 } from '../../../lib/agent/connect-agent-provider';
 import { agentProviderModelOption } from '../../../lib/agent/runtime/agent-provider-contract';
 import { platform } from '../../../platform';
+import { getPlatformRuntime } from '../../../platform/runtime';
 import { useDataStore } from '../../../store/data-store';
 import { useProjectStore } from '../../../store/project-store';
 import { useRecentEntitiesStore } from '../../../store/recent-entities-store';
@@ -65,6 +66,7 @@ export function AgentOnboarding({
 }
 
 function ConnectSection({ onConnected }: { onConnected: () => void }) {
+  const mobile = getPlatformRuntime().isMobile;
   const { t } = useTranslation();
   const [sources, setSources] = useState<Partial<Record<BYOKProvider, AgentProviderKeySource | null>>>({});
   const [codex, setCodex] = useState<CodexSubscriptionStatus | null>(null);
@@ -81,12 +83,12 @@ function ConnectSection({ onConnected }: { onConnected: () => void }) {
         if (!cancelled) setSources((current) => ({ ...current, [id]: source }));
       });
     }
-    void codexSubscription.status().then(
+    if (!mobile) void codexSubscription.status().then(
       (status) => { if (!cancelled) setCodex(status); },
       () => undefined,
     );
     return () => { cancelled = true; };
-  }, []);
+  }, [mobile]);
 
   const loginActive = isCodexLoginActive(codex);
   useEffect(() => {
@@ -170,7 +172,7 @@ function ConnectSection({ onConnected }: { onConnected: () => void }) {
   return (
     <>
       <div className="agt-onboard__sec">{t('agentPanel.onboarding.connect')}</div>
-      <ProviderCell
+      {!mobile && <ProviderCell
         id="openai-codex"
         name={t('settings.codexSubscription.name')}
         source={signedIn ? codex?.account?.email ?? t('settings.codexSubscription.signedInAs') : ''}
@@ -203,7 +205,7 @@ function ConnectSection({ onConnected }: { onConnected: () => void }) {
             )}
           </div>
         )}
-      </ProviderCell>
+      </ProviderCell>}
       {KEY_PROVIDERS.map(({ id, name }) => {
         const source = sources[id] ?? null;
         const live = source !== null;

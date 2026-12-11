@@ -3,6 +3,8 @@ import { BYOKCredentialsProvider } from '../ai/credentials/byok';
 import { ChainCredentialsProvider } from '../ai/credentials/chain';
 import { EnvCredentialsProvider } from '../ai/credentials/env';
 import { platform } from '../../platform';
+import { getPlatformRuntime } from '../../platform/runtime';
+import { customApi } from '../ai/custom-api';
 import type { GeneralAgentAuthStatus } from './protocol';
 import { createDriftingAgentProductComposition } from './runtime';
 import { installGeneralAgentTransport } from './transport';
@@ -49,8 +51,10 @@ async function readLocalAgentAuthStatus(): Promise<GeneralAgentAuthStatus> {
   const [selectedProviderConnected, chatgptConnected] = await Promise.all([
     provider === 'openai-codex'
       ? Promise.resolve(false)
-      : credentials.getApiKey(provider).then(Boolean).catch(() => false),
-    platform.codexSubscription
+      : provider === 'custom'
+        ? customApi.has().catch(() => false)
+        : credentials.getApiKey(provider).then(Boolean).catch(() => false),
+    getPlatformRuntime().isMobile ? Promise.resolve(false) : platform.codexSubscription
       .status()
       .then((status) => status.signedIn)
       .catch(() => false),

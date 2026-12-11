@@ -89,6 +89,20 @@ const DEEPSEEK_CURRENT_REASONING = reasoningProfile(
 );
 const NO_REASONING = reasoningProfile(['off'], []);
 
+const customModel = (value: string): AgentProviderModelOption => ({
+  value, label: value, short: value,
+  context: profile('custom:chat-completions', 16_384, 2_048, 640),
+  reasoning: NO_REASONING,
+});
+const CUSTOM_PROVIDER: AgentProviderOption = { value: 'custom', label: 'Custom API', models: [customModel('default')] };
+let customApiModels: readonly AgentProviderModelOption[] = [];
+export function isCustomApiModel(value: unknown): value is string {
+  return typeof value === 'string' && /^[^\s\u0000-\u001f\u007f]{1,200}$/u.test(value);
+}
+export function setCustomApiModels(models: readonly string[]): void {
+  customApiModels = models.filter(isCustomApiModel).map(customModel);
+}
+
 const OPENAI_MODELS = [
   ['gpt-6-astra', 'GPT-6 Astra · frontier', '6 Astra', ALWAYS_REASONING],
   ['gpt-6.1-sol', 'GPT-6.1 Sol · strong', '6.1 Sol', ALWAYS_REASONING],
@@ -232,6 +246,7 @@ export const DEFAULT_AGENT_PROVIDER: AgentProviderId = 'deepseek';
 
 /** A provider's bundled default model: the first one its menu offers offline. */
 export function defaultAgentProviderModel(provider: AgentProviderId): string {
+  if (provider === 'custom') return agentProviderOption(provider).models[0]!.value;
   return (AGENT_PROVIDER_OPTIONS.find((candidate) => candidate.value === provider)
     ?? AGENT_PROVIDER_OPTIONS[0]!).models[0]!.value;
 }
@@ -458,6 +473,7 @@ export function isAgentProviderModelSelection(
   provider: AgentProviderId,
   value: unknown,
 ): value is string {
+  if (provider === 'custom') return isCustomApiModel(value);
   if (provider === 'openai-codex') return isCodexModelSelection(value);
   return typeof value === 'string'
     && (isAgentModelForProvider(provider, value) || knownByokModel(provider, value) !== undefined);
@@ -467,6 +483,7 @@ export function agentProviderModelOption(
   provider: AgentProviderId,
   model: string,
 ): AgentProviderModelOption {
+  if (provider === 'custom') return customModel(model);
   const option = agentProviderOption(provider);
   const listed = option.models.find((candidate) => candidate.value === model);
   if (listed) return listed;
@@ -482,12 +499,11 @@ export function agentProviderModelOption(
 }
 
 export function normalizeAgentProvider(value: unknown): AgentProviderId {
-  return AGENT_PROVIDER_OPTIONS.some((candidate) => candidate.value === value)
-    ? (value as AgentProviderId)
-    : DEFAULT_AGENT_PROVIDER;
+  return isAgentProviderId(value) ? value : DEFAULT_AGENT_PROVIDER;
 }
 
 export function agentProviderOption(provider: AgentProviderId): AgentProviderOption {
+  if (provider === 'custom') return customApiModels.length ? { ...CUSTOM_PROVIDER, models: customApiModels } : CUSTOM_PROVIDER;
   if (provider === 'openai-codex' && codexModels?.length) {
     return { value: provider, label: 'OpenAI · ChatGPT subscription', models: codexModels };
   }
@@ -553,5 +569,5 @@ export function agentProviderAcceptsImages(provider: unknown): boolean {
 }
 
 export function isAgentProviderId(value: unknown): value is AgentProviderId {
-  return AGENT_PROVIDER_OPTIONS.some((candidate) => candidate.value === value);
+  return value === 'custom' || AGENT_PROVIDER_OPTIONS.some((candidate) => candidate.value === value);
 }

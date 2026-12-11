@@ -243,3 +243,20 @@ answers glass hover only on a pointer that can hover.
 helpers and `mobile-workspace.css` are no longer mounted by the app. They stay because the renderer performance
 harness and the transcript scripts read them; retiring them
 means updating those scripts and their evidence.
+
+## Mobile heatmap and model connections
+
+On the phone shelf, tap a day in the writing heatmap to keep its date, words,
+and per-book totals visible while scrolling. Tap another day to change the
+selection, or tap the selected day again to dismiss it. Desktop uses hover.
+
+Under **Settings → Models & API**, the phone offers DeepSeek, Anthropic, and
+OpenAI with fixed service addresses and a device-stored API key. The mobile
+settings and Agent menus omit ChatGPT subscription sign-in. A custom API takes
+an HTTPS base URL (including any version path, such as `/v1`) and a key.
+If the service exposes `GET /models`, the app can populate a model list.
+Otherwise, enter the model ID supplied by the service and test the connection.
+The writing Agent needs an OpenAI-compatible `POST /chat/completions` with
+streaming, tool calling, and final token usage. Custom requests use the native
+HTTP transport, and the device credential store holds the address and key
+together.

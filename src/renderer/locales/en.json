@@ -565,6 +565,18 @@
         "openaiCodex": "Sign in through OpenAI's Codex device flow to run General Agent on your own ChatGPT subscription, with whichever models your account offers; element art generation uses it too. OpenAI offers no third-party contract for this path, so it may stop working without notice; usage counts against your ChatGPT plan."
       }
     },
+    "customApi": {
+      "name": "Custom API",
+      "description": "Connect an OpenAI-compatible Chat Completions service.",
+      "address": "HTTPS API base URL",
+      "model": "Model ID",
+      "edit": "Replace connection",
+      "refresh": "Load models",
+      "saved": "Connection saved and model selected.",
+      "tested": "The model responded and is ready to use.",
+      "listUnavailable": "The model list is unavailable. Enter a model ID to test the connection.",
+      "failed": "Connection failed. Check the address, key and model ID."
+    },
     "byokProvider": {
       "ownKey": "Own key",
       "notConnected": "Not connected",

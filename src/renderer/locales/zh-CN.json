@@ -564,6 +564,18 @@
         "openaiCodex": "通过 OpenAI 的 Codex 设备登录，用你的 ChatGPT 订阅运行 General Agent，可用模型以你的账号为准；生成设定图也用它。OpenAI 没有向第三方应用开放这条路径，可能随时失效；用量计入你的 ChatGPT 套餐。"
       }
     },
+    "customApi": {
+      "name": "自定义 API",
+      "description": "连接兼容 OpenAI Chat Completions 的服务。",
+      "address": "HTTPS API 基础地址",
+      "model": "模型 ID",
+      "edit": "更换连接",
+      "refresh": "获取模型",
+      "saved": "已保存连接并选中模型。",
+      "tested": "模型已响应，可以开始使用。",
+      "listUnavailable": "无法读取模型列表。请手动填写模型 ID，再测试连接。",
+      "failed": "连接失败。请检查地址、密钥和模型 ID。"
+    },
     "byokProvider": {
       "ownKey": "自带密钥",
       "notConnected": "未连接",

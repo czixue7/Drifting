@@ -3,8 +3,9 @@ import {
   readAgentProviderReadiness,
   type AgentProviderReadiness,
 } from '../../lib/agent/agent-provider-readiness';
-import { AGENT_PROVIDER_OPTIONS } from '../../lib/agent/runtime/agent-provider-contract';
+import { AGENT_PROVIDER_OPTIONS, type AgentProviderId } from '../../lib/agent/runtime/agent-provider-contract';
 import { events } from '../../lib/events';
+import { getPlatformRuntime } from '../../platform/runtime';
 
 const PROVIDERS = AGENT_PROVIDER_OPTIONS.map((provider) => provider.value);
 
@@ -19,9 +20,12 @@ export function useAgentProviderReadiness(modelMenuOpen: boolean): AgentProvider
     if (!modelMenuOpen) return;
     let active = true;
     let latest = 0;
+    const providers: readonly AgentProviderId[] = getPlatformRuntime().isMobile
+      ? [...PROVIDERS.filter((provider) => provider !== 'openai-codex'), 'custom']
+      : PROVIDERS;
     const refresh = () => {
       const request = ++latest;
-      void readAgentProviderReadiness(PROVIDERS).then((next) => {
+      void readAgentProviderReadiness(providers).then((next) => {
         if (active && request === latest) setReadiness(next);
       });
     };

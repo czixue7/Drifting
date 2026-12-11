@@ -407,9 +407,11 @@ export interface McpHttpResponseResult {
 }
 
 /** Native credential that authorizes a Responses request. */
-export type OpenAIResponsesCredentialSource = 'api_key' | 'chatgpt_subscription';
+export type OpenAIResponsesCredentialSource = 'api_key' | 'chatgpt_subscription' | 'custom_chat' | 'custom_models';
 
 export interface OpenAIResponsesRequestInput {
+  /** Pins a custom request to the connection selected when its turn began. */
+  customConnectionId?: string;
   /** Transport-only cancellation identity; never an OpenAI response id. */
   requestId: string;
   /** Responses API JSON body. Authorization is injected by native code. */

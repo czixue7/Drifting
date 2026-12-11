@@ -285,10 +285,11 @@ function abortException(): DOMException {
   return new DOMException('OpenAI request was cancelled.', 'AbortError');
 }
 
-function nativeOpenAIResponse(
+export function nativeOpenAIResponse(
   body: string,
   signal: AbortSignal,
   credentialSource: OpenAIResponsesCredentialSource,
+  customConnectionId?: string,
 ): Promise<Response> {
   requireTauriRuntime('openai_responses_stream');
   if (signal.aborted) return Promise.reject(abortException());
@@ -342,12 +343,15 @@ function nativeOpenAIResponse(
         return;
       }
       started = true;
-      const headers = new Headers({ 'content-type': 'text/event-stream' });
+      const json = credentialSource === 'custom_models' ||
+        (credentialSource === 'custom_chat' && JSON.parse(body).stream !== true);
+      const headers = new Headers({ 'content-type': json ? 'application/json' : 'text/event-stream' });
       if (event.requestId) headers.set('x-request-id', event.requestId);
       if (event.errorCode) headers.set('x-drifting-openai-error-code', event.errorCode);
       if (event.errorMessage) headers.set('x-drifting-openai-error-message', event.errorMessage);
       settled = true;
-      resolveStart(new Response(stream, { status: event.status, headers }));
+      const bodyAllowed = ![204, 205, 304].includes(event.status);
+      resolveStart(new Response(bodyAllowed ? stream : null, { status: event.status, headers }));
       return;
     }
     if (!started) {
@@ -367,7 +371,7 @@ function nativeOpenAIResponse(
 
   signal.addEventListener('abort', onAbort, { once: true });
   void invokeContract('openai_responses_stream', {
-    input: { requestId, body, timeoutMs: 600_000, credentialSource },
+    input: { requestId, body, timeoutMs: 600_000, credentialSource, customConnectionId },
     onEvent,
   }).catch(fail);
   return response;

@@ -71,6 +71,18 @@
       "overflow": false
     },
     {
+      "screen": "shelfHeatmap",
+      "width": 320,
+      "persistsAfterTap": true,
+      "canSwitchAndDismiss": true
+    },
+    {
+      "screen": "mobileApiSettings",
+      "width": 320,
+      "presets": 3,
+      "customAddressAndMaskedKey": true
+    },
+    {
       "screen": "shelfControls",
       "width": 320,
       "populated": true,

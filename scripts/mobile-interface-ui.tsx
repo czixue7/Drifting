@@ -10,6 +10,7 @@ import '../src/styles/settings.css';
 import '../src/styles/desktop-typography.css';
 import '../src/styles/interface-fonts.css';
 import '../src/styles/mobile-project-shelf.css';
+import '../src/styles/mobile-settings.css';
 import '../src/styles/mobile-desk.css';
 import { ProjectPickerView } from '../src/renderer/views/ProjectPickerView';
 import { MobileDock } from '../src/renderer/shells/mobile/desk/MobileDock';

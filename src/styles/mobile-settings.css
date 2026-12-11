@@ -338,3 +338,20 @@ html[data-shell-mode='mobile'] .m-settings__index.set-rail,
     justify-content: flex-end;
   }
 }
+.set-custom-api {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.set-custom-api select {
+  width: 100%;
+  min-width: 0;
+}
+
+.set-custom-api__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

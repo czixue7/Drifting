@@ -18,6 +18,7 @@ export interface OpenAIProviderConfig {
   apiKey: string;
   defaultModel?: string;
   baseURL?: string;
+  transport?: (body: string, signal: AbortSignal) => Promise<Response>;
 }
 
 /** OpenAI Chat Completions adapter with strict Agent terminal accounting. */
@@ -28,12 +29,19 @@ export class OpenAIProvider implements LLMProvider {
 
   private readonly client: OpenAI;
   private readonly defaultModel: string;
+  private readonly compatible: boolean;
 
   constructor(config: OpenAIProviderConfig) {
+    const transport = config.transport;
+    this.compatible = Boolean(transport);
     this.client = new OpenAI({
       apiKey: config.apiKey,
       ...(config.baseURL ? { baseURL: config.baseURL } : {}),
       dangerouslyAllowBrowser: true,
+      ...(transport ? {
+        maxRetries: 0,
+        fetch: async (_input, init) => transport(String(init?.body), init?.signal ?? new AbortController().signal),
+      } : {}),
     });
     this.defaultModel = config.defaultModel ?? defaultAgentProviderModel('openai');
   }
@@ -48,8 +56,8 @@ export class OpenAIProvider implements LLMProvider {
           messages: buildMessages(request),
           tools: buildTools(request),
           tool_choice: buildToolChoice(request),
-          max_completion_tokens: request.maxOutputTokens,
-          ...(allowsReasoningOff(model)
+          ...(this.compatible ? { max_tokens: request.maxOutputTokens } : { max_completion_tokens: request.maxOutputTokens }),
+          ...(!this.compatible && allowsReasoningOff(model)
             ? { reasoning_effort: 'none' as const }
             : {}),
           ...(typeof request.temperature === 'number'
@@ -93,8 +101,8 @@ export class OpenAIProvider implements LLMProvider {
           messages: buildMessages(request),
           tools: buildTools(request),
           tool_choice: buildToolChoice(request),
-          max_completion_tokens: request.maxOutputTokens,
-          ...(allowsReasoningOff(model)
+          ...(this.compatible ? { max_tokens: request.maxOutputTokens } : { max_completion_tokens: request.maxOutputTokens }),
+          ...(!this.compatible && allowsReasoningOff(model)
             ? { reasoning_effort: 'none' as const }
             : {}),
           stream: true,

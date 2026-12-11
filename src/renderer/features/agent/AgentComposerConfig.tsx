@@ -19,6 +19,7 @@ import { useByokModelLists } from './useByokModelLists';
 import { useAgentProviderReadiness } from './useAgentProviderReadiness';
 import { isAgentProviderSelectable } from '../../lib/agent/agent-provider-readiness';
 import { BrushIcon } from '../../components/ui/BrushIcon';
+import { getPlatformRuntime } from '../../platform/runtime';
 
 /**
  * The single composer config control: a quiet summary button that opens an
@@ -44,6 +45,7 @@ export function AgentComposerConfig({
   const setAgentProvider = useSettingsStore((s) => s.setAgentProvider);
   const agentModel = useSettingsStore((s) => s.agentModel);
   const setAgentModel = useSettingsStore((s) => s.setAgentModel);
+  const customApiModel = useSettingsStore((s) => s.customApiModel);
   const agentThinking = useSettingsStore((s) => s.agentThinking);
   const setAgentThinking = useSettingsStore((s) => s.setAgentThinking);
   const agentEffort = useSettingsStore((s) => s.agentEffort);
@@ -56,9 +58,21 @@ export function AgentComposerConfig({
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'main' | 'model' | 'memory'>('main');
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const catalog = useCodexModelCatalog(open && view === 'model');
+  const mobile = getPlatformRuntime().isMobile;
+  const catalog = useCodexModelCatalog(!mobile && open && view === 'model');
   useByokModelLists(open && view === 'model');
   const providerReadiness = useAgentProviderReadiness(open && view === 'model');
+  const providerOptions = AGENT_PROVIDER_OPTIONS
+    .filter(({ value }) => !mobile || value !== 'openai-codex')
+    .map(({ value }) => agentProviderOption(value));
+  if (mobile && customApiModel) {
+    const custom = agentProviderOption('custom');
+    providerOptions.push({
+      ...custom,
+      label: t('settings.customApi.name'),
+      models: [agentProviderModelOption('custom', customApiModel)],
+    });
+  }
 
   const modelOption = agentProviderModelOption(agentProvider, agentModel);
   const reasoningProfile = resolveAgentProviderReasoningProfile(agentProvider, agentModel);
@@ -191,7 +205,7 @@ export function AgentComposerConfig({
             <button type="button" className={backClass} onClick={() => setView('main')}>
               <BrushIcon name="chevron-left" size={9} /> {t('agentPanel.config.model')}
             </button>
-            {AGENT_PROVIDER_OPTIONS.map(({ value }) => agentProviderOption(value)).map((provider) => (
+            {providerOptions.map((provider) => (
               <div key={provider.value}>
                 <div className={sectionClass}>{provider.label}</div>
                 {provider.value === 'openai-codex' && catalog.state === 'ready'

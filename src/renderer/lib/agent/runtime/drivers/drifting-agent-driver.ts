@@ -31,6 +31,8 @@ import { isTauriRuntime, platform } from '../../../../platform';
 import { canUseByokProvider } from '../../../config';
 import { codexModelCatalog } from '../../codex-model-catalog';
 import { byokModelLists } from '../../byok-model-catalog';
+import { customApi } from '../../../ai/custom-api';
+import { loadOpenAIProviders } from '../../../ai/client/providers/provider-code';
 
 export interface DriftingAgentModelDriverOptions {
   createClient?: () => Promise<AgentCompletionClient | LLMClient>;
@@ -155,6 +157,16 @@ export class DriftingAgentModelDriver implements AgentModelDriver {
     try {
       if (this.createProviderDriver) {
         return await this.createProviderDriver(provider, model);
+      }
+      if (provider === 'custom') {
+        const { OpenAIProvider } = await loadOpenAIProviders();
+        return new OpenAICompatibleCompletionDriver({
+          client: new OpenAIProvider({ apiKey: 'native-keychain', defaultModel: model, transport: customApi.transport() }),
+          defaultModel: model,
+          id: `${this.id}:custom`,
+          feature: this.feature,
+          reasoningMode: 'disabled',
+        });
       }
       if (
         isByokAgentProvider(provider)

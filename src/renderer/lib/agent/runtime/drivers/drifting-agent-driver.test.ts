@@ -14,6 +14,7 @@ vi.mock('../../../../platform', () => ({
   },
 }));
 import { AIError } from '../../../ai/types';
+import { customApi, customApiBase } from '../../../ai/custom-api';
 import { publicModelDriverErrorMessage } from '../errors';
 import type { AgentModelRequest, AgentModelStreamEvent } from '../types';
 import { DriftingAgentModelDriver } from './drifting-agent-driver';
@@ -47,6 +48,39 @@ async function collect(driver: DriftingAgentModelDriver): Promise<AgentModelStre
 }
 
 describe('DriftingAgentModelDriver', () => {
+  it('streams a synthetic custom model using Chat Completions through the native transport', async () => {
+    expect(customApiBase('https://models.example.test/service/v1/')).toBe('https://models.example.test/service/v1');
+    expect(() => customApiBase('http://models.example.test/v1')).toThrow();
+    const reply = vi.fn(async (body: string) => {
+      expect(JSON.parse(body)).toMatchObject({
+        model: 'example/writing-model',
+        stream: true,
+        max_tokens: 256,
+        messages: [{ role: 'system', content: 'system' }, { role: 'user', content: 'hello' }],
+      });
+      const chunks = [
+        { choices: [{ index: 0, delta: { content: 'Here is the draft.' }, finish_reason: null }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+        { choices: [], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } },
+      ];
+      return new Response(chunks.map((chunk) => 'data: ' + JSON.stringify(chunk) + '\n\n').join('') + 'data: [DONE]\n\n',
+        { headers: { 'content-type': 'text/event-stream' } });
+    });
+    const transport = vi.spyOn(customApi, 'transport').mockReturnValue(reply);
+    try {
+      const driver = new DriftingAgentModelDriver();
+      const events = [];
+      for await (const event of driver.stream({ ...request(), provider: 'custom', model: 'example/writing-model' })) {
+        events.push(event);
+      }
+      expect(reply).toHaveBeenCalledOnce();
+      expect(events).toContainEqual({ type: 'text_delta', text: 'Here is the draft.' });
+      expect(events[events.length - 1]).toMatchObject({ type: 'finish' });
+    } finally {
+      transport.mockRestore();
+    }
+  });
+
   beforeEach(() => {
     nativeMocks.isTauriRuntime.mockReturnValue(false);
     nativeMocks.request.mockReset();

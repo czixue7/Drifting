@@ -8,6 +8,7 @@ import { byokKeychain, type BYOKProvider } from '../byok-keychain';
 import { readEnvApiKey } from '../ai/credentials/env';
 import { codexSubscription } from '../codex-subscription';
 import type { AgentProviderId } from './runtime/agent-provider-contract';
+import { customApi } from '../ai/custom-api';
 
 export type AgentProviderKeySource = 'env' | 'keychain';
 
@@ -40,6 +41,7 @@ export async function canAgentProviderRun(
   provider: AgentProviderId,
   dependencies: AgentProviderReadinessDependencies = DEFAULT_DEPENDENCIES,
 ): Promise<boolean> {
+  if (provider === 'custom') return customApi.has().catch(() => false);
   if (provider === 'openai-codex') {
     return Promise.resolve()
       .then(() => dependencies.chatgptSignedIn())

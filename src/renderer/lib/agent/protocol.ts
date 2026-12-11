@@ -108,7 +108,7 @@ export interface AgentCancelPendingControlInput {
 }
 
 export type AgentMode = 'oauth' | 'apikey' | 'hosted';
-export type AgentProviderChoice = 'deepseek' | 'anthropic' | 'openai' | 'openai-codex';
+export type AgentProviderChoice = 'deepseek' | 'anthropic' | 'openai' | 'openai-codex' | 'custom';
 export type AgentModelChoice = string;
 export type AgentEffortChoice = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
 export type AgentThinkingChoice = 'adaptive' | 'off';

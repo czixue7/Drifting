@@ -25,6 +25,7 @@ import { i18next } from './lib/i18n';
 import { uiTranslator } from './lib/locale-resources';
 import { applyPlatformCopy } from './lib/platform-copy';
 import { hydratePlatformRuntime } from './platform/runtime';
+import { useSettingsStore } from './store/settings-store';
 import { applyInitialThemeBeforeRender } from './lib/initial-theme';
 import { installCrashReporting } from './services/diagnostics/crash-reporter';
 import { installGlassAwake } from './lib/glass-awake';
@@ -68,6 +69,10 @@ const queryClient = new QueryClient({
 async function bootstrap() {
   applyInitialThemeBeforeRender();
   const runtime = await hydratePlatformRuntime();
+  const settings = useSettingsStore.getState();
+  if (runtime.isMobile && settings.agentProvider === 'openai-codex') {
+    settings.setAgentProvider('deepseek');
+  }
   applyPlatformCopy([i18next, uiTranslator], runtime.nativePlatform);
   // Development-only: the native side logs renderer stalls over one second.
   if (import.meta.env.DEV && runtime.target === 'desktop') {

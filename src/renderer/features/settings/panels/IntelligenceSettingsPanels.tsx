@@ -9,6 +9,10 @@ import {
 import { testByokProviderConnection } from '../../../lib/ai/test-provider-connection';
 import { readEnvApiKey } from '../../../lib/ai/credentials/env';
 import { events } from '../../../lib/events';
+import { customApi } from '../../../lib/ai/custom-api';
+import { loadOpenAIProviders } from '../../../lib/ai/client/providers/provider-code';
+import { isCustomApiModel } from '../../../lib/agent/runtime/agent-provider-contract';
+import { getPlatformRuntime } from '../../../platform/runtime';
 import { useSettingsStore } from '../../../store/settings-store';
 import {
   SettingsButton,
@@ -79,6 +83,8 @@ function KeyField({ name, value, onChange }: { name: string; value: string; onCh
       small
       style={{ width: 250 }}
       placeholder={t('settings.byokProvider.keyPlaceholder')}
+      type="password"
+      autoComplete="off"
       aria-label={`${name} API Key`}
       value={value}
       onChange={(event) => onChange(event.target.value)}
@@ -162,8 +168,13 @@ function ProviderRow({
       await byokKeychain.clear(provider);
       setConnected(false);
     } else {
-      await byokKeychain.set(provider, value);
+      if (!(await byokKeychain.set(provider, value))) {
+        setTestState('fail');
+        setTestMsg(t('settings.byokProvider.requestFailed'));
+        return;
+      }
       setConnected(true);
+      if (getPlatformRuntime().isMobile) useSettingsStore.getState().setAgentProvider(provider);
     }
     setDraft('');
     setEditing(false);
@@ -216,7 +227,6 @@ function ProviderRow({
               {t('settings.byokProvider.editKey')}
             </SettingsButton>
             {testState === 'ok' && <ProviderResult tone="ok">{t('settings.byokProvider.available')}</ProviderResult>}
-            {testState === 'fail' && <ProviderResult tone="error">{testMsg}</ProviderResult>}
             <span style={{ flex: 1 }} />
             {/* An .env key is the dev server's: there is nothing here to disconnect. */}
             {connected && (
@@ -231,8 +241,134 @@ function ProviderRow({
           </SettingsButton>
         )
       }
+      detail={testState === 'fail' ? <ProviderResult tone="error">{testMsg}</ProviderResult> : undefined}
     />
   );
+}
+
+function CustomApiRow({ credentialsActive }: { credentialsActive: boolean }) {
+  const { t } = useTranslation();
+  const [stored, setStored] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [address, setAddress] = useState('');
+  const [key, setKey] = useState('');
+  const [manual, setManual] = useState('');
+  const [models, setModels] = useState<string[]>([]);
+  const [chosen, setChosen] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<'saved' | 'tested' | 'failed' | 'listUnavailable' | null>(null);
+  const provider = useSettingsStore((state) => state.agentProvider);
+  const savedModel = useSettingsStore((state) => state.customApiModel);
+  useEffect(() => {
+    if (!credentialsActive) return;
+    let active = true;
+    void customApi.has().then((value) => { if (active) setStored(value); }, () => {});
+    return () => { active = false; };
+  }, [credentialsActive]);
+
+  const model = manual.trim() || chosen || savedModel;
+  const activate = (value: string) => {
+    if (!isCustomApiModel(value)) return;
+    const settings = useSettingsStore.getState();
+    settings.setAgentProvider('custom');
+    settings.setAgentModel(value);
+    settings.setCustomApiModel(value);
+    events.emit('byok:keys-changed');
+  };
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setStatus(null);
+    try { await work(); } catch { setStatus('failed'); } finally { setBusy(false); }
+  };
+  const discover = async () => {
+    const available = await customApi.models(AbortSignal.timeout(20_000)).catch(() => []);
+    setModels(available);
+    const first = available.find((id) => !/embed|rerank|audio|speech|image|moderat/i.test(id)) ?? available[0] ?? '';
+    setChosen(first);
+    return first;
+  };
+  const save = () => run(async () => {
+    if (manual.trim() && !isCustomApiModel(manual.trim())) throw new Error('Invalid model');
+    await customApi.save(address, key);
+    useSettingsStore.getState().setCustomApiModel('');
+    if (provider === 'custom') useSettingsStore.getState().setAgentProvider('deepseek');
+    setChosen('');
+    setModels([]);
+    setKey('');
+    setStored(true);
+    setEditing(false);
+    events.emit('byok:keys-changed');
+    const next = manual.trim() || await discover();
+    if (next) { activate(next); setStatus('saved'); }
+    else setStatus('listUnavailable');
+  });
+  const test = () => run(async () => {
+    if (!isCustomApiModel(model)) throw new Error('Missing model');
+    const { OpenAIProvider } = await loadOpenAIProviders();
+    const client = new OpenAIProvider({ apiKey: 'native-keychain', transport: customApi.transport() });
+    const result = await client.complete({
+      model, messages: [{ role: 'user', content: 'Return exactly OK.' }],
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!result.text?.trim()) throw new Error('Empty response');
+    activate(model);
+    setStatus('tested');
+  });
+  return <ProviderShell
+    name={t('settings.customApi.name')}
+    desc={t('settings.customApi.description')}
+    live={stored}
+    source={stored ? 'Keychain' : t('settings.byokProvider.notConnected')}
+    detail={status && <ProviderResult tone={status === 'failed' || status === 'listUnavailable' ? 'error' : 'ok'}>
+      {t(`settings.customApi.${status}`)}
+    </ProviderResult>}
+    actions={<form className="set-custom-api" onSubmit={(event) => {
+      event.preventDefault();
+      if (editing) void save();
+      else void test();
+    }}>
+      {editing ? <>
+        <SettingsField wide mono type="url" aria-label={t('settings.customApi.address')} placeholder="https://example.com/v1"
+          value={address} onChange={(event) => setAddress(event.target.value)} required />
+        <KeyField name={t('settings.customApi.name')} value={key} onChange={setKey} />
+      </> : null}
+      {stored || editing ? <>
+        {models.length > 0 && !editing && <select aria-label={t('agentPanel.config.model')} value={chosen}
+          onChange={(event) => { setChosen(event.target.value); setManual(''); }}>
+          {models.map((id) => <option key={id} value={id}>{id}</option>)}
+        </select>}
+        <SettingsField wide mono aria-label={t('settings.customApi.model')} placeholder={t('settings.customApi.model')}
+          value={manual} onChange={(event) => setManual(event.target.value)} />
+      </> : null}
+      <div className="set-custom-api__actions">
+        {editing ? <>
+          <SettingsButton type="submit" disabled={busy || !key.trim()}>{t('settings.common.save')}</SettingsButton>
+          <SettingsButton type="button" onClick={() => { setEditing(false); setKey(''); }}>{t('settings.common.cancel')}</SettingsButton>
+        </> : <>
+          <SettingsButton type="button" disabled={busy} onClick={() => setEditing(true)}>
+            {t(stored ? 'settings.customApi.edit' : 'settings.common.connect')}
+          </SettingsButton>
+          {stored && <>
+            <SettingsButton type="submit" disabled={busy || !model}>{t('settings.common.test_connection')}</SettingsButton>
+            <SettingsButton type="button" disabled={busy} onClick={() => void run(async () => {
+              const first = await discover();
+              if (!first) setStatus('listUnavailable');
+            })}>{t('settings.customApi.refresh')}</SettingsButton>
+            <SettingsButton type="button" disabled={busy} onClick={() => void run(async () => {
+              await customApi.clear();
+              setStored(false);
+              setModels([]);
+              setChosen('');
+              setManual('');
+              useSettingsStore.getState().setCustomApiModel('');
+              if (provider === 'custom') useSettingsStore.getState().setAgentProvider('deepseek');
+              events.emit('byok:keys-changed');
+            })}>{t('settings.common.disconnect')}</SettingsButton>
+          </>}
+        </>}
+      </div>
+    </form>}
+  />;
 }
 
 /**
@@ -391,6 +527,7 @@ export function ModelsPanel({
   registerRef: SettingsRegisterRef;
 }) {
   const { t } = useTranslation();
+  const mobile = getPlatformRuntime().isMobile;
   return (
     <section className="set-panel" ref={registerRef} id="models">
       <SettingsPanelHeader
@@ -405,21 +542,21 @@ export function ModelsPanel({
           credentialsActive={credentialsActive}
           provider="deepseek"
           name="DeepSeek"
-          desc={t('settings.models.providers.deepseek')}
+          desc={mobile ? 'https://api.deepseek.com' : t('settings.models.providers.deepseek')}
         />
         <ProviderRow
           credentialsActive={credentialsActive}
           provider="anthropic"
           name="Anthropic"
-          desc={t('settings.models.providers.anthropic')}
+          desc={mobile ? 'https://api.anthropic.com' : t('settings.models.providers.anthropic')}
         />
         <ProviderRow
           credentialsActive={credentialsActive}
           provider="openai"
           name="OpenAI"
-          desc={t('settings.models.providers.openai')}
+          desc={mobile ? 'https://api.openai.com/v1' : t('settings.models.providers.openai')}
         />
-        <ChatGptSubscriptionRow credentialsActive={credentialsActive} />
+        {mobile ? <CustomApiRow credentialsActive={credentialsActive} /> : <ChatGptSubscriptionRow credentialsActive={credentialsActive} />}
       </div>
     </section>
   );

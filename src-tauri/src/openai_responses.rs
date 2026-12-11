@@ -13,6 +13,7 @@ use crate::secure_storage;
 
 const OPENAI_RESPONSES_URL: &str = "https://api.openai.com/v1/responses";
 const OPENAI_KEY_ID: &str = "byok.openai";
+const CUSTOM_API_KEY_ID: &str = "byok.custom-api";
 const MAX_REQUEST_BYTES: usize = 8 * 1024 * 1024;
 const MAX_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_ERROR_BYTES: usize = 64 * 1024;
@@ -28,6 +29,37 @@ pub enum OpenAIResponsesCredentialSource {
     ApiKey,
     /// ChatGPT subscription OAuth token against the Codex backend.
     ChatgptSubscription,
+    CustomChat,
+    CustomModels,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CustomApiCredential {
+    connection_id: String,
+    base_url: String,
+    api_key: String,
+}
+
+fn custom_api_url(base: &str, endpoint: &str) -> Result<reqwest::Url, String> {
+    let invalid = || "CUSTOM_API_INVALID_URL: an HTTPS API base URL is required".to_string();
+    let mut url = reqwest::Url::parse(base).map_err(|_| invalid())?;
+    if url.scheme() != "https"
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(invalid());
+    }
+    let mut path = url.path_segments_mut().map_err(|_| invalid())?;
+    path.pop_if_empty();
+    for segment in endpoint.split('/') {
+        path.push(segment);
+    }
+    drop(path);
+    Ok(url)
 }
 
 #[derive(Debug, Deserialize)]
@@ -38,6 +70,7 @@ pub struct OpenAIResponsesRequestInput {
     timeout_ms: u64,
     #[serde(default)]
     credential_source: OpenAIResponsesCredentialSource,
+    custom_connection_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -181,14 +214,54 @@ async fn execute(
         OpenAIResponsesCredentialSource::ChatgptSubscription => {
             send_codex_request(&app, &client, &input.body, timeout).await?
         }
+        OpenAIResponsesCredentialSource::CustomChat
+        | OpenAIResponsesCredentialSource::CustomModels => {
+            let stored = tauri::async_runtime::spawn_blocking(move || {
+                secure_storage::read_secret(&app, CUSTOM_API_KEY_ID)
+            })
+            .await
+            .map_err(|_| "CUSTOM_API_CREDENTIAL_UNAVAILABLE")?
+            .map_err(|_| "CUSTOM_API_CREDENTIAL_UNAVAILABLE")?
+            .ok_or("CUSTOM_API_CREDENTIAL_MISSING")?;
+            let credential: CustomApiCredential =
+                serde_json::from_str(&stored).map_err(|_| "CUSTOM_API_CREDENTIAL_UNAVAILABLE")?;
+            if input.custom_connection_id.as_deref() != Some(credential.connection_id.as_str()) {
+                return Err("CUSTOM_API_CONNECTION_CHANGED".into());
+            }
+            let request =
+                if input.credential_source == OpenAIResponsesCredentialSource::CustomModels {
+                    client.get(custom_api_url(&credential.base_url, "models")?)
+                } else {
+                    client
+                        .post(custom_api_url(&credential.base_url, "chat/completions")?)
+                        .header(CONTENT_TYPE, "application/json")
+                        .body(input.body)
+                };
+            request
+                .bearer_auth(credential.api_key)
+                .timeout(timeout)
+                .send()
+                .await
+                .map_err(|_| "CUSTOM_API_REQUEST_FAILED")?
+        }
     };
 
     let status = response.status();
     let request_id = project_request_id(response.headers());
     if !status.is_success() {
         let body = read_bounded_error(response).await?;
-        let (error_code, error_message) =
-            project_upstream_error(status.as_u16(), &body, input.credential_source);
+        let (error_code, error_message) = if matches!(
+            input.credential_source,
+            OpenAIResponsesCredentialSource::CustomChat
+                | OpenAIResponsesCredentialSource::CustomModels
+        ) {
+            (
+                "CUSTOM_API_HTTP_ERROR".into(),
+                format!("Custom API returned HTTP {}.", status.as_u16()),
+            )
+        } else {
+            project_upstream_error(status.as_u16(), &body, input.credential_source)
+        };
         send_event(
             &on_event,
             OpenAIResponsesStreamEvent::Started {
@@ -435,6 +508,25 @@ fn validate_request(input: &OpenAIResponsesRequestInput) -> Result<(), String> {
     let Some(body) = body.as_object() else {
         return Err("OPENAI_INVALID_REQUEST: request body must be an object".into());
     };
+    if input.credential_source == OpenAIResponsesCredentialSource::CustomModels {
+        return Ok(());
+    }
+    if input.credential_source == OpenAIResponsesCredentialSource::CustomChat {
+        return if body
+            .get("model")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|model| {
+                !model.is_empty() && model.len() <= 200 && !model.chars().any(char::is_whitespace)
+            })
+            && body
+                .get("messages")
+                .is_some_and(serde_json::Value::is_array)
+        {
+            Ok(())
+        } else {
+            Err("CUSTOM_API_INVALID_REQUEST".into())
+        };
+    }
     if body.get("stream").and_then(serde_json::Value::as_bool) != Some(true)
         || body.get("store").and_then(serde_json::Value::as_bool) != Some(false)
     {
@@ -471,10 +563,34 @@ mod tests {
 
     fn input(body: &str) -> OpenAIResponsesRequestInput {
         OpenAIResponsesRequestInput {
+            custom_connection_id: None,
             request_id: "openai-request-1".into(),
             body: body.into(),
             timeout_ms: 60_000,
             credential_source: OpenAIResponsesCredentialSource::ApiKey,
+        }
+    }
+
+    #[test]
+    fn custom_api_keeps_the_configured_version_path_and_requires_https() {
+        assert_eq!(
+            custom_api_url("https://example.test/tenant/v1/", "chat/completions")
+                .unwrap()
+                .as_str(),
+            "https://example.test/tenant/v1/chat/completions"
+        );
+        assert_eq!(
+            custom_api_url("https://example.test/v1", "models")
+                .unwrap()
+                .as_str(),
+            "https://example.test/v1/models"
+        );
+        for address in [
+            "http://example.test",
+            "https://user@example.test",
+            "https://example.test/?key=x",
+        ] {
+            assert!(custom_api_url(address, "models").is_err());
         }
     }
 

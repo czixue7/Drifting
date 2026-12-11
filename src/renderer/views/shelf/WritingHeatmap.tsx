@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useCharSeaShape } from '../../components/char-sea/useCharSea';
@@ -101,12 +101,12 @@ export function WritingHeatmap({ year, books, focusId, compact = false }: {
   const wordsUnit = t('projectPicker.desk.wordsUnit');
   const daysUnit = t('projectPicker.heat.daysUnit');
 
-  const point = (event: PointerEvent<HTMLDivElement>) => {
+  const dayAt = (event: MouseEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const column = Math.floor((event.clientX - rect.left + 1.5) / HEAT_STEP);
     const row = Math.floor((event.clientY - rect.top + 1.5) / HEAT_STEP);
     const index = column * 7 + row;
-    setHot(column >= 0 && row >= 0 && row < 7 && index < year.days.length ? index : null);
+    return column >= 0 && row >= 0 && row < 7 && index < year.days.length ? index : null;
   };
 
   const hotDay = hot === null ? null : year.days[hot];
@@ -116,6 +116,19 @@ export function WritingHeatmap({ year, books, focusId, compact = false }: {
         .map((book) => ({ book, words: year.byProject[book.id]?.[hot] ?? 0 }))
         .filter((row) => row.words > 0)
         .sort((left, right) => right.words - left.words);
+  const details = hot !== null && hotDay ? (
+    <>
+      <HoverCardHeading title={formatShelfDay(hotDay, locale)} index={`${daily[hot].toLocaleString(locale)} ${wordsUnit}`} />
+      {hotRows.length > 0 && <div className="pp-heat__books">
+        {hotRows.map(({ book, words }) => (
+          <div key={book.id} className="pp-heat__books-row">
+            <i className="sand sand--blob-1 pp-heat__mark" style={{ '--sand-c': book.color } as CSSProperties} />
+            <span>{book.name}</span><b>{words.toLocaleString(locale)}</b>
+          </div>
+        ))}
+      </div>}
+    </>
+  ) : null;
 
   return (
     <section
@@ -146,8 +159,12 @@ export function WritingHeatmap({ year, books, focusId, compact = false }: {
               words: formatShelfWords(summary.words, locale),
               days: summary.daysWritten,
             })}
-            onPointerMove={point}
-            onPointerLeave={() => setHot(null)}
+            onPointerMove={compact ? undefined : (event) => setHot(dayAt(event))}
+            onPointerLeave={compact ? undefined : () => setHot(null)}
+            onClick={compact ? (event) => {
+              const next = dayAt(event);
+              if (next !== null) setHot((current) => current === next ? null : next);
+            } : undefined}
           >
             {shown && (
               <>
@@ -194,23 +211,10 @@ export function WritingHeatmap({ year, books, focusId, compact = false }: {
           <dd><b>{summary.todayWords.toLocaleString(locale)}</b>{wordsUnit}</dd>
         </div>
       </dl>
-      {hot !== null && hotDay && hotElement && (
+      {compact && details && <div className="pp-heat__selection" role="status">{details}</div>}
+      {!compact && hotDay && hotElement && (
         <HoverCardShell anchor={hotElement} placement="top-center" width={216} label={formatShelfDay(hotDay, locale)}>
-          <HoverCardHeading
-            title={formatShelfDay(hotDay, locale)}
-            index={`${daily[hot].toLocaleString(locale)} ${wordsUnit}`}
-          />
-          {hotRows.length > 0 && (
-            <div className="pp-heat__books">
-              {hotRows.map(({ book, words }) => (
-                <div key={book.id} className="pp-heat__books-row">
-                  <i className="sand sand--blob-1 pp-heat__mark" style={{ '--sand-c': book.color } as CSSProperties} />
-                  <span>{book.name}</span>
-                  <b>{words.toLocaleString(locale)}</b>
-                </div>
-              ))}
-            </div>
-          )}
+          {details}
         </HoverCardShell>
       )}
     </section>

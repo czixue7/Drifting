@@ -13,7 +13,6 @@ import '../../../../styles/mobile-settings.css';
 
 type MobileSettingsId =
   | 'account'
-  | 'subscription'
   | 'appearance'
   | 'editor'
   | 'language'
@@ -39,7 +38,6 @@ const MOBILE_SETTINGS_GROUPS: MobileSettingsGroup[] = [
     labelKey: 'settings.groups.account',
     items: [
       { id: 'account', icon: 'name-seal', labelKey: 'settings.rail.account' },
-      { id: 'subscription', icon: 'name-seal', labelKey: 'settings.rail.subscription' },
     ],
   },
   {
@@ -133,7 +131,7 @@ export function MobileSettingsView() {
             className="m-settings__content set-main"
             aria-label={activeItem && t(activeItem.labelKey)}
           >
-            {active !== 'subscription' && <StandaloneSettingsPanel id={active} />}
+            <StandaloneSettingsPanel id={active} />
           </main>
         ) : (
           <nav className="m-settings__index set-rail" aria-label={t('settings.title')}>

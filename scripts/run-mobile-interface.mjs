@@ -33,7 +33,7 @@ function syntheticData() {
     transform(code, id) {
       if (id.endsWith('/platform/runtime.ts')) return code.replace(
         '  return snapshot;\n}',
-        "  return new URLSearchParams(location.search).has('workspace-touch') ? { ...snapshot, isMobileShell: true } : snapshot;\n}",
+        "  return new URLSearchParams(location.search).has('desktop') ? snapshot : { ...snapshot, isMobile: true, isMobileShell: true };\n}",
       );
       if (id.endsWith('/lib/config.ts')) return code.replace(
         "return canUseNetwork('hosted-service');",
@@ -226,6 +226,30 @@ try {
     samples.push({ screen: 'shelf', width, theme: dark ? 'dark' : 'light', ...layout });
   }
 
+  await open(320, '', '.pp-heat__cells');
+  const heatPoint = await evaluate(`(() => {
+    const scroll = document.querySelector('.pp-heat__scroll').getBoundingClientRect();
+    const grid = document.querySelector('.pp-heat__cells').getBoundingClientRect();
+    return { x: Math.max(grid.left, scroll.left) + 32, y: grid.top + 4 };
+  })()`);
+  const tapHeatDay = async (point) => {
+    await client.Input.dispatchTouchEvent({ type: 'touchStart', touchPoints: [point] });
+    await client.Input.dispatchTouchEvent({ type: 'touchEnd', touchPoints: [] });
+    await settle();
+  };
+  await tapHeatDay(heatPoint);
+  const firstDay = await evaluate("document.querySelector('.pp-heat__selection')?.textContent");
+  assert(firstDay);
+  await client.Input.dispatchMouseEvent({ type: 'mouseMoved', x: 3, y: 3 });
+  assert.equal(await evaluate("document.querySelector('.pp-heat__selection')?.textContent"), firstDay);
+  const secondDayPoint = { ...heatPoint, x: heatPoint.x + 28 };
+  await tapHeatDay(secondDayPoint);
+  const secondDay = await evaluate("document.querySelector('.pp-heat__selection')?.textContent");
+  assert(secondDay && secondDay !== firstDay);
+  await tapHeatDay(secondDayPoint);
+  assert.equal(await evaluate("document.querySelector('.pp-heat__selection') === null"), true);
+  samples.push({ screen: 'shelfHeatmap', width: 320, persistsAfterTap: true, canSwitchAndDismiss: true });
+
   for (const width of [320, 430]) {
     const populated = width === 320;
     await open(width, populated ? '?notifications' : '', '.pp-card__title');
@@ -255,6 +279,18 @@ try {
     await waitFor('.m-settings__index');
     assert.equal(await evaluate("!!document.querySelector('.m-settings__content')"), false);
     if (populated) await screenshot('shelf-settings-index-320');
+    if (populated) {
+      await tap('.m-settings__index button', '模型与 API');
+      await waitFor('.set-custom-api');
+      const menu = await evaluate("[...document.querySelectorAll('.set-provider-line__name')].map(node => node.textContent)");
+      assert.deepEqual(menu, ['DeepSeek', 'Anthropic', 'OpenAI', '自定义 API']);
+      await tap('.set-custom-api button');
+      await waitFor('.set-custom-api input[type=url]');
+      assert.equal(await evaluate("!!document.querySelector('.set-custom-api input[type=password]')"), true);
+      await tap('.set-head__back');
+      await waitFor('.m-settings__index');
+      samples.push({ screen: 'mobileApiSettings', width, presets: 3, customAddressAndMaskedKey: true });
+    }
     await tap('.m-settings__index button', '同步与数据');
     await waitFor('.m-settings__content #sync');
     await tap('.set-head__back');

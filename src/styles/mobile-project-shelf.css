@@ -306,3 +306,9 @@ html[data-shell-mode='mobile'] .pp-dialog :is(input, textarea) {
 html[data-shell-mode='mobile'] .pp-dialog__kbd {
   display: none;
 }
+.pp-heat__selection {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--workspace-border);
+  font-size: var(--ui-font-caption, 13px);
+}
