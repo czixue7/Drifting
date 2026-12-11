@@ -57,7 +57,11 @@ function syntheticData() {
       if (id.endsWith('/usecase/useProject.ts')) return `
         const projects = ${JSON.stringify(books)};
         const useCases = {
-          loadProjectSummaries: async () => new URLSearchParams(location.search).has('empty') ? [] : projects,
+          loadProjectSummaries: async () => {
+            const params = new URLSearchParams(location.search);
+            if (params.has('slow-shelf')) await new Promise(resolve => setTimeout(resolve, 2000));
+            return params.has('empty') ? [] : projects;
+          },
           loadTrashedProjects: async () => [],
           purgeExpiredTrashedProjects: async () => [],
         };
@@ -641,6 +645,27 @@ try {
   })()`);
   assert(cardActionsReachable);
   samples.push({ screen: 'workspace-compact-type', width: 320, height: 620, titleFits, compactCardFits, cardActionsReachable });
+
+  await open(320, '?slow-shelf', '.loading-status__label', 620);
+  const mobileLoading = await evaluate(`new Promise((resolve) => {
+    setTimeout(() => {
+      const label = document.querySelector('.loading-status__label');
+      const status = label.closest('.loading-status');
+      const rect = label.getBoundingClientRect();
+      const style = getComputedStyle(status);
+      resolve({
+        text: label.textContent, visible: style.visibility === 'visible',
+        fits: rect.left >= 0 && rect.right <= innerWidth && rect.width > 0,
+        stableTextLayer: style.opacity === '1' && style.transform === 'none' &&
+          style.animationName === 'loading-status-reveal' && getComputedStyle(label).fontFamily.includes('system-ui'),
+      });
+    }, 330);
+  })`);
+  assert.deepEqual(mobileLoading, { text: '正在加载项目…', visible: true, fits: true, stableTextLayer: true });
+  await screenshot('mobile-loading-label');
+  await waitFor('.pp-hit');
+  assert(await evaluate("!document.querySelector('.loading-status')"));
+  samples.push({ screen: 'mobile-loading-label', width: 320, height: 620, ...mobileLoading, replacedByShelf: true });
 
   assert.deepEqual(errors, []);
   writeFileSync('docs/qa/mobile-interface-browser.json', JSON.stringify({

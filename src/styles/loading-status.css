@@ -29,9 +29,7 @@
   display: none;
 }
 
-/* Desktop: the brush loader in the secondary ink, turning evenly, shown only
-   once the wait passes 240ms (a quick read never flashes it). The paused
-   mobile shell keeps the ring above. */
+/* The brush loader turns in the secondary ink after the initial wait. */
 html[data-shell-mode] .loading-status {
   gap: 10px;
   color: var(--ui-text-muted, hsl(var(--ink-3)));
@@ -55,6 +53,24 @@ html[data-shell-mode] .loading-status__brush {
   display: block;
 }
 
+html[data-shell-mode='mobile'] .loading-status {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding-inline: 12px;
+  color: hsl(var(--ink-2));
+  /* Reveal without fading or transforming the text into a composited layer. */
+  animation: loading-status-reveal 1ms step-end var(--motion-loading-delay, 240ms) both;
+}
+
+html[data-shell-mode='mobile'] .loading-status__label {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font: 500 var(--ui-font-secondary, 14px)/1.5 system-ui, sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 @keyframes loading-status-spin {
   to { transform: rotate(360deg); }
 }
@@ -62,6 +78,11 @@ html[data-shell-mode] .loading-status__brush {
 @keyframes loading-status-appear {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@keyframes loading-status-reveal {
+  from { visibility: hidden; }
+  to { visibility: visible; }
 }
 
 @media (prefers-reduced-motion: reduce) {
