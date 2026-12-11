@@ -138,9 +138,6 @@ two rows: back and the view switcher, then the view's own controls.
   marker by the scrollbar to read the note before locating its text.
   Mobile previews use compact type and scroll when their contents exceed the
   viewport. Chapter titles use a smaller type scale and wrap if needed.
-- **Loading labels.** The brush spins by itself after the short loading delay.
-  On phones the label uses the system font, wraps to the available width and
-  is revealed without an opacity animation.
 - **Desk gestures.** A horizontal drag moves the paper on the next animation
   frame and settles from its last position. Vertical gestures keep scrolling
   the contents. A swipe on the desk's tab row switches panels.

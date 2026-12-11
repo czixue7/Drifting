@@ -265,16 +265,6 @@
       "titleFits": true,
       "compactCardFits": true,
       "cardActionsReachable": true
-    },
-    {
-      "screen": "mobile-loading-label",
-      "width": 320,
-      "height": 620,
-      "text": "正在加载项目…",
-      "visible": true,
-      "fits": true,
-      "stableTextLayer": true,
-      "replacedByShelf": true
     }
   ],
   "limitations": [

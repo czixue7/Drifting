@@ -1791,7 +1791,7 @@
       "invalid": "这个文件已损坏，无法导入。",
       "importFailed": "这本书没能导入，请稍后再试。"
     },
-    "loading": "正在加载项目…",
+    "loading": "Loading projects…",
     "backToShelf": "返回书架",
     "bookshelfShort": "书架",
     "untitledProject": "Untitled Project",
