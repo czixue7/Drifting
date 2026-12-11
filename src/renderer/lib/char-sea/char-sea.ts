@@ -139,6 +139,10 @@ export interface CharSeaOptions {
   density?: (width: number) => number;
   /** 0–1: how much heavier, darker and nearer the accent the risen word's own characters are. */
   wordInk?: number;
+  /** Upper bound for drawing-buffer pixels per CSS pixel. */
+  pixelRatioLimit?: number;
+  /** Raster samples per edge of a water cell in the word's silhouette. */
+  wordSamples?: number;
 }
 
 const VERTEX = '#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
@@ -317,7 +321,7 @@ function loadingWordShape(
   text: string,
 ): Float32Array {
   const shape = new Float32Array(water.cols * water.rows);
-  const samples = 4;
+  const samples = options.wordSamples ?? 4;
   const raster = document.createElement('canvas');
   raster.width = water.cols * samples;
   raster.height = water.rows * samples;
@@ -542,7 +546,7 @@ export function createCharSea(canvas: HTMLCanvasElement, options: CharSeaOptions
 
   function draw(): void {
     if (!alive || !active || !water || !layout) return;
-    const ratio = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(PIXEL_BUDGET / (width * height)));
+    const ratio = Math.min(options.pixelRatioLimit ?? 2, window.devicePixelRatio || 1, Math.sqrt(PIXEL_BUDGET / (width * height)));
     const pixelWidth = Math.round(width * ratio);
     const pixelHeight = Math.round(height * ratio);
     if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {

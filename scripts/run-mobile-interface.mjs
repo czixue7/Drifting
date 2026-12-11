@@ -111,9 +111,10 @@ try {
   const settle = () => evaluate('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
   const open = async (width, query, ready, height = 820) => {
     const mobile = width < 1000;
-    await client.Emulation.setDeviceMetricsOverride({ width, height, deviceScaleFactor: 1, mobile });
+    const seaLoading = query.includes('sea-loading');
+    await client.Emulation.setDeviceMetricsOverride({ width, height, deviceScaleFactor: seaLoading ? 3 : 1, mobile });
     await client.Emulation.setTouchEmulationEnabled({ enabled: mobile });
-    await client.Emulation.setEmulatedMedia({ features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await client.Emulation.setEmulatedMedia({ features: [{ name: 'prefers-reduced-motion', value: seaLoading ? 'no-preference' : 'reduce' }] });
     const loaded = client.Page.loadEventFired();
     await client.Page.navigate({ url: server.resolvedUrls.local[0] + entry + query });
     await loaded;
@@ -641,6 +642,23 @@ try {
   })()`);
   assert(cardActionsReachable);
   samples.push({ screen: 'workspace-compact-type', width: 320, height: 620, titleFits, compactCardFits, cardActionsReachable });
+
+  await client.close();
+  await browser.close();
+  browser = await launchHeadlessBrowser({ executable: browserExecutable, profile: path.join(temporary, 'profile-sea'), softwareWebGL: true });
+  client = await CDP({ port: browser.port, target: await CDP.New({ port: browser.port }) });
+  await client.Page.enable();
+  await client.Runtime.enable();
+  client.Runtime.exceptionThrown(({ exceptionDetails }) => errors.push(exceptionDetails.exception?.description ?? exceptionDetails.text));
+  await open(320, '?sea-loading', '.app-fullscreen-status--sea', 640);
+  const seaCanvas = await evaluate(`(() => {
+    const canvas = document.querySelector('.char-sea canvas');
+    return { cssWidth: canvas.clientWidth, cssHeight: canvas.clientHeight, pixelWidth: canvas.width, pixelHeight: canvas.height };
+  })()`);
+  assert.deepEqual(seaCanvas, { cssWidth: 320, cssHeight: 640, pixelWidth: 960, pixelHeight: 1920 });
+  await new Promise(resolve => setTimeout(resolve, 1250));
+  await screenshot('mobile-char-sea-loading');
+  samples.push({ screen: 'mobile-char-sea-loading', ...seaCanvas, softwareWebGL: true });
 
   assert.deepEqual(errors, []);
   writeFileSync('docs/qa/mobile-interface-browser.json', JSON.stringify({

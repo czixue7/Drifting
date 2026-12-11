@@ -265,6 +265,14 @@
       "titleFits": true,
       "compactCardFits": true,
       "cardActionsReachable": true
+    },
+    {
+      "screen": "mobile-char-sea-loading",
+      "cssWidth": 320,
+      "cssHeight": 640,
+      "pixelWidth": 960,
+      "pixelHeight": 1920,
+      "softwareWebGL": true
     }
   ],
   "limitations": [

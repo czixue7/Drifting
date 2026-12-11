@@ -33,6 +33,14 @@ type SeaWord = 'title' | 'loading' | null;
  */
 type SeaMode = 'off' | 'live' | 'ebb';
 
+const MOBILE_SEA_OPTIONS = {
+  wordSpan: (width: number) => Math.min(0.88, (width - 32) / width),
+  density: (width: number) => Math.max(1, Math.min(1.8, 640 / width)),
+  wordInk: 0.5,
+  pixelRatioLimit: 3,
+  wordSamples: 8,
+};
+
 function useHandedOver(value: boolean): boolean {
   const [held, setHeld] = useState(value);
   if (value && !held) setHeld(true);
@@ -70,7 +78,8 @@ export function CharSea() {
   // Made, coloured and switched on before paint, so the first frame shows it.
   useLayoutEffect(() => {
     if (!canvas.current) return undefined;
-    const handle = createCharSea(canvas.current);
+    const mobile = document.documentElement.dataset.shellMode === 'mobile';
+    const handle = createCharSea(canvas.current, mobile ? MOBILE_SEA_OPTIONS : undefined);
     if (!handle) return undefined;
     sea.current = handle;
     const theme = new MutationObserver(() => handle.refreshTheme());

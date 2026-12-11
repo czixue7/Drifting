@@ -36,10 +36,12 @@ export async function stopBrowserProcess(child, graceMs = 1500) {
     }
   } finally { child.removeListener('exit', onExit); }
 }
-export async function launchHeadlessBrowser({ executable = resolveHeadlessBrowser(), profile, launchTimeoutMs = 20000, spawnProcess = spawn }) {
+export async function launchHeadlessBrowser({ executable = resolveHeadlessBrowser(), profile, launchTimeoutMs = 20000, spawnProcess = spawn, softwareWebGL = false }) {
   let stderr = '', spawnError;
   const child = spawnProcess(executable, [
-    '--headless=new', '--disable-gpu', '--disable-extensions', '--disable-background-networking',
+    '--headless=new',
+    ...(softwareWebGL ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--disable-gpu']),
+    '--disable-extensions', '--disable-background-networking',
     '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0',
     `--user-data-dir=${profile}`, '--window-size=1280,900', 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });

@@ -253,7 +253,10 @@ describe('the sea of characters under the desktop window', () => {
     expect(engine).toContain('const density = options.density?.(width) ?? 1;');
     expect(engine).toContain('gl.uniform1f(U.wordInk, options.wordInk ?? 0);');
     expect(engine).toContain('float wk=uWordInk>0.?');
-    expect(read('src/renderer/components/char-sea/CharSea.tsx')).toContain('const handle = createCharSea(canvas.current);');
+    const sea = read('src/renderer/components/char-sea/CharSea.tsx');
+    expect(sea).toContain('createCharSea(canvas.current, mobile ? MOBILE_SEA_OPTIONS : undefined)');
+    expect(sea).toContain('pixelRatioLimit: 3');
+    expect(sea).toContain('wordSamples: 8');
     // The site raises its name from the same code, and asks nothing of another host.
     const entry = read('scripts/design-assets/landing/entry.mjs');
     expect(entry).toContain("from '../../../src/renderer/lib/char-sea/char-sea';");

@@ -138,6 +138,10 @@ two rows: back and the view switcher, then the view's own controls.
   marker by the scrollbar to read the note before locating its text.
   Mobile previews use compact type and scroll when their contents exceed the
   viewport. Chapter titles use a smaller type scale and wrap if needed.
+- **Full-screen loading.** The character sea keeps the complete word inside
+  the phone viewport. Narrow screens use closer glyph spacing and sample the
+  word silhouette more finely. The canvas can use up to 3 device pixels per
+  CSS pixel within its existing pixel budget.
 - **Desk gestures.** A horizontal drag moves the paper on the next animation
   frame and settles from its last position. Vertical gestures keep scrolling
   the contents. A swipe on the desk's tab row switches panels.

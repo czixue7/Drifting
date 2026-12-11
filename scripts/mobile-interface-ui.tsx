@@ -20,6 +20,8 @@ import { useAuthStore } from '../src/renderer/store/auth';
 import { useProjectStore } from '../src/renderer/store/project-store';
 import { useDataStore } from '../src/renderer/store/data-store';
 import { ChapterEndMenu } from '../src/renderer/components/editor/ChapterEndOrnament';
+import { CharSea } from '../src/renderer/components/char-sea/CharSea';
+import { FullScreenStatus } from '../src/renderer/app/components/FullScreenStatus';
 import { ImmersiveWritingToggle } from '../src/renderer/components/workspaceChrome/ImmersiveWriting';
 import { CommentAnchorHighlights } from '../src/renderer/components/editor/CommentAnchorHighlights';
 import { EditorScrollMarkers } from '../src/renderer/components/editor/EditorScrollMarkers';
@@ -247,6 +249,7 @@ createRoot(document.getElementById('root')!).render(
   <MemoryRouter initialEntries={[params.has('settings') ? '/settings' : '/']}>
     <Routes>
       <Route path="/" element={params.has('paper-scroll') ? <PaperScrollbarFixture />
+        : params.has('sea-loading') ? <><CharSea /><FullScreenStatus title="正在打开项目…" loading /></>
         : params.has('workspace-touch') ? <WorkspaceTouchFixture />
         : params.has('project-home') ? <ProjectHomeFixture />
         : params.has('dock') ? <DockFixture /> : <ProjectPickerView compact={compact} />} />
